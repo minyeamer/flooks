@@ -28,6 +28,18 @@ docker compose up -d --build
 
 ## 편집
 
+브라우저에서 편집하려면 프로젝트 루트에서 다음 명령을 실행합니다.
+
+```bash
+docker compose -f compose.yaml -f compose.editor.yaml up -d --build
+```
+
+[대시보드](http://localhost:5740)에서 **편집 → 카드 선택 → 복제**를 누릅니다. 오른쪽에서 지표를 선택한 뒤 **데이터 미리보기**로 결과를 확인하고 **저장**을 누릅니다. [화면 편집 안내](docs/editor.md)에 키보드 조작, 저장 위치와 외부 변경 충돌 처리 방법을 정리했습니다.
+
+편집 모드에서는 로컬 `config/`가 쓰기 가능하고 서비스 계정 파일은 계속 읽기 전용입니다. 기본 명령 `docker compose up -d`로 다시 실행하면 읽기 전용으로 돌아갑니다.
+
+### JSON과 SQL 직접 편집
+
 [결제금액 카드의 코드 흐름](docs/payment-scorecard.md)에서 설정 파일, API, SQL, React 표시 순서로 따라갈 수 있습니다.
 
 | 바꿀 내용 | 공개 예제 |
