@@ -13,6 +13,7 @@ import (
 )
 
 type Server struct {
+	editor bool
 	mu     sync.Mutex
 	config *Config
 	store  Store
@@ -21,6 +22,11 @@ type Server struct {
 func (s *Server) reload() (*Config, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.editor {
+		if err := recoverSave("config"); err != nil {
+			return s.config, err.Error()
+		}
+	}
 	c, e := load("config")
 	if e != nil {
 		return s.config, e.Error()
@@ -50,6 +56,14 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	reply := func(v any) { json.NewEncoder(w).Encode(v) }
 	fail := func(code int, msg string) { w.WriteHeader(code); reply(Row{"error": msg}) }
 	path := strings.TrimPrefix(h.URL.Path, "/api/")
+	if strings.HasPrefix(path, "editor/dashboards/") {
+		if !s.editor {
+			fail(404, "editor disabled")
+			return
+		}
+		s.edit(w, h, strings.TrimPrefix(path, "editor/dashboards/"))
+		return
+	}
 	c, warning := s.reload()
 	if c == nil {
 		fail(500, warning)
@@ -75,7 +89,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 			for _, p := range d.Panels {
 				charts[p.Chart] = c.Charts[p.Chart]
 			}
-			reply(Row{"dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
+			reply(Row{"editor": s.editor, "dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
 		}
 		return
 	}

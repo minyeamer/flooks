@@ -29,7 +29,7 @@ func main() {
 	}
 	defer client.Close()
 	client.Location = os.Getenv("BIGQUERY_LOCATION")
-	s := &Server{store: Store{client: client, slots: make(chan struct{}, 4)}}
+	s := &Server{editor: os.Getenv("FLOOKS_EDITOR") == "1", store: Store{client: client, slots: make(chan struct{}, 4)}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", s.handle)
 	mux.Handle("/", http.FileServer(http.Dir("dist")))

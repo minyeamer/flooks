@@ -1,0 +1,6 @@
+services:
+  flooks:
+    environment:
+      FLOOKS_EDITOR: "1"
+    volumes:
+      - ./config:/app/config:rw
