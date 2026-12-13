@@ -191,3 +191,125 @@
 .inspector .guide p {
   margin: 16px 0;
 }
+
+.studio[data-layers='true'] {
+  grid-template-columns: 224px minmax(0, 1fr) 324px;
+}
+.studio header {
+  padding: 0 12px;
+  gap: 10px;
+}
+.studio header span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 55px;
+}
+.studio nav {
+  gap: 3px;
+}
+.studio button[aria-pressed='true'] {
+  background: #e7edff;
+  color: #304ab3;
+  font-weight: 600;
+}
+.layers {
+  background: white;
+  overflow: auto;
+  border-right: 1px solid #d9ddeb;
+  font-size: 13px;
+  padding: 12px 10px;
+}
+.layers > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 8px;
+  margin-bottom: 10px;
+}
+.layers > div button {
+  color: #4056bb;
+}
+.layers summary {
+  padding: 10px 6px;
+  color: #697492;
+  cursor: pointer;
+  font-weight: 600;
+  border-top: 1px solid #eef0f6;
+}
+.layers details button {
+  display: block;
+  text-align: left;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 8px 12px 8px 20px;
+}
+.workspace {
+  touch-action: none;
+  user-select: none;
+}
+.workspace main {
+  overflow: clip;
+}
+.workspace article {
+  overflow: clip;
+}
+.workspace[data-pan='true'],
+.workspace[data-pan='true'] * {
+  cursor: grab !important;
+}
+.workspace[data-pan='true']:active {
+  cursor: grabbing !important;
+}
+.object[data-locked='true'] {
+  cursor: not-allowed;
+}
+.object[data-locked='true'][data-active='true'] {
+  outline: 2px dashed #888ea3;
+}
+.marquee,
+.snapline {
+  pointer-events: none;
+  z-index: 2147483647;
+}
+.marquee {
+  border: 1px solid #4666e8;
+  background: #4666e81a;
+}
+.snapline {
+  background: #e53892;
+}
+.snapline.horizontal {
+  left: 0;
+  width: 100%;
+  height: 1px;
+}
+.snapline.vertical {
+  top: 0;
+  height: 100%;
+  width: 1px;
+}
+.inspector .align {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 5px;
+}
+.align button {
+  grid-column: span 2;
+}
+.align button:nth-last-child(-n + 2) {
+  grid-column: span 3;
+}
+.inspector .tools {
+  align-items: center;
+}
+@media (max-width: 990px) {
+  .studio[data-layers='true'] {
+    grid-template-columns: 155px minmax(0, 1fr) 285px;
+  }
+  .studio header small,
+  .studio header span {
+    display: none;
+  }
+}

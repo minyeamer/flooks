@@ -6,7 +6,8 @@ import {
   begin,
   placeChart,
   operations,
-  copyItem,
+  clipboardJSON,
+  pasteJSON,
   move,
   serialize,
   selectionFor,
@@ -16,6 +17,8 @@ import {
   type Session,
 } from './model'
 import { Properties, createItem } from './Properties'
+import { expand, selectItems, translate, within, revise, removeSelected, type Guides } from './canvas'
+import { SelectionTools } from './SelectionTools'
 import './editor.css'
 
 const Preview = memo(function Preview({
@@ -40,9 +43,7 @@ const Preview = memo(function Preview({
   }
   const d = session.datasets[c.dataset]
   if (!result)
-    return (
-      <div className="loading">{c.title || d.metrics[c.metric]?.label || c.id} · 미리보기 필요</div>
-    )
+    return <div className="loading">{c.title || d.metrics[c.metric]?.label || c.id} · 미리보기 필요</div>
   return <Chart key={width + 'x' + height + JSON.stringify(c.sort)} c={c} d={d} result={result} />
 })
 
@@ -58,24 +59,53 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   const [history, setHistory] = useState({ past: [] as Draft[], now: base, future: [] as Draft[] })
   const draft = history.now
   const { items, charts } = draft
-  const [selected, select] = useState('')
-  const item = items.find((i) => i.key === selected)
-  const [fit, toggle] = useState(true),
+  const [keys, select] = useState<string[]>([])
+  const selected = expand(items, keys)
+    .map((k) => items.find((i) => i.key === k))
+    .filter((i): i is Item => !!i)
+  const item = selected.length === 1 ? selected[0] : undefined
+  const locked = selected.some((i) => i.box.locked)
+  const [layers, showLayers] = useState(true)
+  const [zoom, setZoom] = useState(0),
     [width, resize] = useState(innerWidth)
-  const scale = fit ? Math.max(0.4, Math.min(1, (width - 368) / d.canvas.width)) : 1
+  const [snap, setSnap] = useState(true)
+  const [pan, setPan] = useState(false)
+  const space = useRef(false)
+  const scale = zoom || Math.max(0.25, Math.min(1, (width - (layers ? 592 : 368)) / d.canvas.width))
+  const [outline, mark] = useState<Box>()
+  const [guides, guide] = useState<Guides>({})
+  const [transient, draw] = useState<Draft>()
+  const [clip, showClip] = useState<string>()
   const [message, report] = useState(''),
     [busy, wait] = useState(false)
   const [previews, setPreviews] = useState<Record<string, Result>>({})
   const dirty = base !== draft
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<{
-    item: Item
+    mode: 'pan' | 'select' | 'move'
     x: number
     y: number
     corner: string
-    target: HTMLElement
-    box?: Box
+    list: Item[]
+    originX: number
+    originY: number
+    next?: Draft
+    area?: Box
+    shift: boolean
   } | null>(null)
+  function choose(i: Item, shift = false) {
+    select(
+      selectItems(
+        items,
+        selected.map((a) => a.key),
+        i.key,
+        shift,
+      ),
+    )
+  }
+  function all() {
+    select(items.map((i) => i.key))
+  }
   const sel = selectionFor(s, draft, selection)
   const conditions = items
     .filter((i) => i.kind === 'filters')
@@ -114,7 +144,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     return '조회 기간'
   }
   function commit(next: Draft) {
-    if (busy) return
+    if (busy || next === draft) return
     report('')
     setHistory({ past: [...history.past.slice(-79), draft], now: next, future: [] })
   }
@@ -135,8 +165,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   }
   function add(next: Draft) {
     commit(next)
-    const a = next.items.at(-1)!
-    select(a.key)
+    select(next.items.slice(items.length).map((i) => i.key))
     requestAnimationFrame(() =>
       stage.current
         ?.querySelector('[data-active="true"]')
@@ -144,26 +173,48 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     )
   }
   function remove() {
-    if (!item || item.kind === 'datePicker') return
-    let rest = items.filter((i) => i !== item)
-    const id = item.box.chart
-    if (id && !rest.some((i) => i.box.chart === id)) {
-      if (!rest.some((i) => i.box.chart))
-        rest = rest.map((i) =>
-          i.kind === 'filters' && !i.box.dataset
-            ? { ...i, box: { ...i.box, dataset: charts[id].dataset } }
-            : i,
-        )
-      if (rest.some((i) => i.box.scope?.includes(id) && i.box.scope.length === 1))
-        return report('이 차트만 참조하는 필터의 적용 범위를 먼저 바꿔 주세요.')
-      rest = rest.map((i) =>
-        i.box.scope?.includes(id)
-          ? { ...i, box: { ...i.box, scope: i.box.scope.filter((v) => v !== id) } }
-          : i,
-      )
+    if (locked || !selected.some((i) => i.kind !== 'datePicker')) return
+    try {
+      commit(removeSelected(draft, selected))
+      select([])
+    } catch (e) {
+      report((e as Error).message)
     }
-    commit({ ...draft, items: rest })
-    select('')
+  }
+  function duplicate() {
+    if (locked) return
+    try {
+      add(pasteJSON(draft, s, clipboardJSON(draft, selected), true))
+    } catch (e) {
+      report((e as Error).message)
+    }
+  }
+  async function paste(text: string) {
+    if (busy) return
+    wait(true)
+    try {
+      const next = pasteJSON(draft, s, text)
+      const doc = serialize(s, next)
+      const response = await fetch('/api/v1/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: doc.revision, operations: operations(s, doc) }),
+      })
+      if (!response.ok) throw Error((await response.json()).error)
+      showClip(undefined)
+      add(next)
+    } catch (e) {
+      report((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  function copy() {
+    try {
+      showClip(clipboardJSON(draft, selected))
+    } catch (e) {
+      report((e as Error).message)
+    }
   }
   function layer(front: boolean) {
     if (!item) return
@@ -183,7 +234,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           revision: body.revision,
-          operations: operations(s,body),
+          operations: operations(s, body),
           preview: preview ? { ...sel, dashboard: d.id, charts: [c!.id] } : undefined,
         }),
       })
@@ -231,71 +282,164 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     }
   }, [dirty])
   useEffect(() => {
+    function ignore(e: Event) {
+      return (
+        busy ||
+        !!gesture.current ||
+        clip !== undefined ||
+        (e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable]'))
+      )
+    }
     function onKey(e: KeyboardEvent) {
-      if (busy || gesture.current || (e.target as HTMLElement).matches('input,textarea,select')) return
-      const mod = e.ctrlKey || e.metaKey
-      const k = e.key.toLowerCase()
+      if (ignore(e)) return
+      const mod = e.ctrlKey || e.metaKey,
+        k = e.key.toLowerCase()
       if (mod && k === 'z') step(e.shiftKey)
       else if (mod && k === 'y') step(true)
       else if (mod && k === 's') {
         if (dirty) void request()
-      } else if (k === 'escape') select('')
-      else if (item && mod && k === 'd' && item.kind !== 'datePicker') add(copyItem(draft, item, s))
-      else if (item && (k === 'delete' || k === 'backspace')) remove()
-      else if (item && k.startsWith('arrow')) {
+      } else if (mod && k === 'a') all()
+      else if (k === 'escape') {
+        select([])
+        setPan(false)
+      } else if (k === ' ' && !(e.target instanceof HTMLButtonElement)) space.current = true
+      else if (!locked && selected.length && mod && k === 'd') duplicate()
+      else if (!locked && selected.length && mod && k === 'g') {
+        if (!e.shiftKey && (selected.length < 2 || selected.some((i) => i.kind === 'datePicker'))) return
+        const group = e.shiftKey ? undefined : crypto.randomUUID()
+        commit(revise(draft, selected, () => ({ group })))
+      } else if (k === 'delete' || k === 'backspace') remove()
+      else if (selected.length && !locked && k.startsWith('arrow')) {
         const n = e.shiftKey ? 10 : 1
-        patch(
-          item,
-          move(
-            item.box,
-            k === 'arrowleft' ? -n : k === 'arrowright' ? n : 0,
-            k === 'arrowup' ? -n : k === 'arrowdown' ? n : 0,
-            '',
-            d.canvas,
-          ),
+        const { next } = translate(
+          draft,
+          selected,
+          k === 'arrowleft' ? -n : k === 'arrowright' ? n : 0,
+          k === 'arrowup' ? -n : k === 'arrowdown' ? n : 0,
+          d.canvas,
         )
+        if (next !== draft) commit(next)
       } else return
       e.preventDefault()
     }
+    function onCopy(e: ClipboardEvent) {
+      if (ignore(e) || !selected.length || !e.clipboardData) return
+      try {
+        e.clipboardData.setData('text/plain', clipboardJSON(draft, selected))
+        e.preventDefault()
+      } catch (e) {
+        report(String(e))
+      }
+    }
+    function onPaste(e: ClipboardEvent) {
+      if (ignore(e) || !e.clipboardData) return
+      e.preventDefault()
+      void paste(e.clipboardData.getData('text/plain'))
+    }
+    function release(e: KeyboardEvent) {
+      if (e.key === ' ') space.current = false
+    }
+    function blur() {
+      space.current = false
+    }
     addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    addEventListener('keyup', release)
+    addEventListener('blur', blur)
+    addEventListener('copy', onCopy)
+    addEventListener('paste', onPaste)
+    return () => {
+      removeEventListener('keydown', onKey)
+      removeEventListener('keyup', release)
+      removeEventListener('blur', blur)
+      removeEventListener('copy', onCopy)
+      removeEventListener('paste', onPaste)
+    }
   })
-  function start(e: PointerEvent<HTMLElement>, i: Item) {
-    if (busy || e.button !== 0 || !e.isPrimary) return
+  function start(e: PointerEvent<HTMLElement>, i?: Item) {
+    if (busy || !e.isPrimary || e.button > 1) return
     e.stopPropagation()
     e.preventDefault()
-    stage.current?.focus({ preventScroll: true })
-    select(i.key)
-    e.currentTarget.setPointerCapture(e.pointerId)
+    const root = stage.current!
+    root.focus({ preventScroll: true })
+    const rect = root.querySelector('article')!.getBoundingClientRect()
+    const mode = pan || space.current || e.button === 1 ? 'pan' : i ? 'move' : 'select'
+    let list = selected
+    if (mode === 'move' && i) {
+      if (e.shiftKey) {
+        choose(i, true)
+        return
+      }
+      if (!selected.includes(i)) {
+        const members = expand(items, [i.key])
+        list = items.filter((a) => members.includes(a.key))
+        choose(i)
+      }
+      if (list.some((a) => a.box.locked)) return
+    }
+    if (mode === 'select' && !e.shiftKey) select([])
+    root.setPointerCapture(e.pointerId)
     gesture.current = {
-      item: i,
+      mode,
       x: e.clientX,
       y: e.clientY,
       corner: (e.target as HTMLElement).dataset.corner || '',
-      target: e.currentTarget,
+      list,
+      shift: e.shiftKey,
+      originX: mode === 'pan' ? root.scrollLeft : (e.clientX - rect.left) / scale,
+      originY: mode === 'pan' ? root.scrollTop : (e.clientY - rect.top) / scale,
     }
   }
   function drag(e: PointerEvent) {
     const g = gesture.current
     if (!g || !e.isPrimary) return
-    g.box = move(
-      g.item.box,
-      Math.round((e.clientX - g.x) / scale),
-      Math.round((e.clientY - g.y) / scale),
-      g.corner,
-      d.canvas,
-    )
-    for (const [k, v] of Object.entries(place(g.box)))
-      if (k !== 'zIndex') g.target.style.setProperty(k, v + 'px')
+    const dx = e.clientX - g.x,
+      dy = e.clientY - g.y
+    if (g.mode === 'pan') {
+      stage.current!.scrollTo(g.originX - dx, g.originY - dy)
+      return
+    }
+    const x = Math.round(dx / scale),
+      y = Math.round(dy / scale)
+    if (g.mode === 'select') {
+      g.area = {
+        x: g.originX + Math.min(0, x),
+        y: g.originY + Math.min(0, y),
+        width: Math.abs(x),
+        height: Math.abs(y),
+      }
+      mark(g.area)
+      return
+    }
+    if (!x && !y) {
+      draw(undefined)
+      guide({})
+      g.next = undefined
+      return
+    }
+    if (g.corner) {
+      g.next = revise(draft, g.list, (i) =>
+        move({ ...i.box, x: i.box.x ?? 0, y: i.box.y ?? 0 }, x, y, g.corner, d.canvas),
+      )
+    } else {
+      const result = translate(draft, g.list, x, y, d.canvas, snap && !e.altKey ? 5 / scale : 0)
+      g.next = result.next
+      guide(result.guides)
+    }
+    draw(g.next)
   }
   function finish(cancel = false) {
     const g = gesture.current
     gesture.current = null
-    if (!g?.box) return
-    if (cancel) {
-      for (const [k, v] of Object.entries(place(g.item.box)))
-        if (k !== 'zIndex') g.target.style.setProperty(k, v + 'px')
-    } else if (JSON.stringify(g.box) !== JSON.stringify(g.item.box)) patch(g.item, g.box)
+    draw(undefined)
+    guide({})
+    mark(undefined)
+    if (cancel || !g) return
+    if (g.area && g.area.width > 1 && g.area.height > 1) {
+      select(
+        Array.from(new Set([...(g.shift ? g.list.map((i) => i.key) : []), ...within(items, g.area)])),
+      )
+    }
+    if (g.next && g.next !== draft) commit(g.next)
   }
   const c = item?.box.chart ? charts[item.box.chart] : null
   const kinds: Record<string, string> = {
@@ -308,7 +452,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     filters: '필터',
   }
   return (
-    <div className="studio">
+    <div className="studio" data-layers={layers}>
       <header>
         <b>
           <i>F</i> flooks
@@ -322,9 +466,25 @@ export default function Editor({ session: s, selection, data, close }: Props) {
           <button disabled={!history.future.length} onClick={() => step(true)}>
             ↷ 다시 실행
           </button>
-          <button onClick={() => toggle(!fit)}>
-            {fit ? '원본 크기' : '너비 맞춤'} · {Math.round(scale * 100)}%
+          <button aria-pressed={layers} onClick={() => showLayers(!layers)}>
+            레이어
           </button>
+          <button aria-pressed={snap} onClick={() => setSnap(!snap)}>
+            스냅
+          </button>
+          <button aria-pressed={pan} onClick={() => setPan(!pan)}>
+            화면 이동
+          </button>
+          <button aria-label="축소" onClick={() => setZoom(Math.max(0.25, scale - 0.1))}>
+            −
+          </button>
+          <button title="원본 크기" onClick={() => setZoom(1)}>
+            {Math.round(scale * 100)}%
+          </button>
+          <button aria-label="확대" onClick={() => setZoom(Math.min(3, scale + 0.1))}>
+            ＋
+          </button>
+          <button onClick={() => setZoom(0)}>너비 맞춤</button>
           <button
             disabled={busy}
             onClick={() => {
@@ -338,11 +498,57 @@ export default function Editor({ session: s, selection, data, close }: Props) {
           </button>
         </nav>
       </header>
+      {layers && (
+        <div className="layers">
+          <div>
+            <b>레이어 · {items.length}</b>
+            <button disabled={busy} onClick={all}>
+              전체 선택
+            </button>
+          </div>
+          {(['panels', 'filters', 'texts', 'datePicker'] as const).map((kind, n) => {
+            const rows = items.filter((i) => i.kind === kind)
+            return rows.length ? (
+              <details key={kind} open>
+                <summary>
+                  {['차트', '필터', '텍스트', '조회 기간'][n]} · {rows.length}
+                </summary>
+                {rows.map((i) => (
+                  <button
+                    key={i.key}
+                    disabled={busy}
+                    aria-pressed={selected.includes(i)}
+                    title={label(i)}
+                    onClick={(e) => {
+                      choose(i, e.shiftKey)
+                      stage.current?.focus({ preventScroll: true })
+                      stage.current
+                        ?.querySelector('[data-key="' + i.key + '"]')
+                        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                    }}
+                  >
+                    {i.box.locked ? '🔒 ' : i.box.group ? '▣ ' : ''}
+                    {label(i)}
+                  </button>
+                ))}
+              </details>
+            ) : null
+          })}
+        </div>
+      )}
       <div
         className="workspace"
+        data-pan={pan}
         tabIndex={-1}
         ref={stage}
-        onPointerDown={() => select('')}
+        onPointerDown={(e) => {
+          const root = e.currentTarget
+          const rect = root.getBoundingClientRect()
+          if (e.clientX - rect.left < root.clientWidth && e.clientY - rect.top < root.clientHeight) start(e)
+        }}
+        onLostPointerCapture={() => {
+          if (gesture.current) finish(true)
+        }}
         onPointerMove={drag}
         onPointerUp={() => finish()}
         onPointerCancel={() => finish(true)}
@@ -350,7 +556,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
         <main style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}>
           <article style={{ ...d.canvas, transform: 'scale(' + scale + ')' }}>
             {(['texts', 'datePicker', 'filters', 'panels'] as const).flatMap((kind) =>
-              items
+              (transient || draft).items
                 .filter((i) => i.kind === kind)
                 .map((i) => {
                   const b = i.box,
@@ -359,7 +565,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                     <div
                       className={'object ' + kind}
                       key={i.key}
-                      data-active={selected === i.key}
+                      data-key={i.key}
+                      data-locked={!!b.locked}
+                      data-active={selected.some((a) => a.key === i.key)}
                       aria-label={label(i)}
                       style={place(b)}
                       onPointerDown={(e) => start(e, i)}
@@ -385,7 +593,8 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                           </div>
                         )}
                       </section>
-                      {selected === i.key &&
+                      {!locked &&
+                        item?.key === i.key &&
                         ['nw', 'ne', 'sw', 'se'].map((k) => (
                           <i key={k} data-corner={k} style={{ cursor: k + '-resize' }} />
                         ))}
@@ -393,6 +602,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                   )
                 }),
             )}
+            {outline && <div className="marquee" style={place(outline)} />}
+            {guides.x !== undefined && <div className="snapline vertical" style={{ left: guides.x }} />}
+            {guides.y !== undefined && <div className="snapline horizontal" style={{ top: guides.y }} />}
           </article>
         </main>
       </div>
@@ -427,7 +639,10 @@ export default function Editor({ session: s, selection, data, close }: Props) {
             <select
               aria-label="배치 선택"
               value={item?.key || ''}
-              onChange={(e) => select(e.target.value)}
+              onChange={(e) => {
+                select(expand(items, e.target.value ? [e.target.value] : []))
+                stage.current?.focus()
+              }}
             >
               <option value="">전체 배치 ({items.length})</option>
               {items.map((i, n) => (
@@ -451,10 +666,74 @@ export default function Editor({ session: s, selection, data, close }: Props) {
               </option>
             ))}
           </select>
-          {!item ? (
+          <div className="tools">
+            <button onClick={copy} disabled={!selected.some((i) => i.kind !== 'datePicker')}>
+              JSON 복사
+            </button>
+            <button onClick={() => showClip('')}>JSON 붙여넣기</button>
+          </div>
+          {clip !== undefined && (
+            <div className="list">
+              <label>
+                클립보드 JSON
+                <textarea
+                  rows={7}
+                  value={clip}
+                  autoFocus
+                  onFocus={(e) => e.target.select()}
+                  onChange={(e) => showClip(e.target.value)}
+                />
+              </label>
+              <div>
+                <button onClick={() => showClip(undefined)}>닫기</button>
+                <button
+                  disabled={!clip}
+                  onClick={() =>
+                    navigator.clipboard
+                      .writeText(clip)
+                      .then(() => showClip(undefined))
+                      .catch(() => report('텍스트를 선택해 직접 복사하세요.'))
+                  }
+                >
+                  복사하기
+                </button>
+                <button disabled={!clip} onClick={() => paste(clip)}>
+                  붙여넣기
+                </button>
+              </div>
+            </div>
+          )}
+          {selected.length > 0 && (
+            <div className="tools">
+              <b>{selected.length}개 선택</b>
+              <button
+                onClick={() =>
+                  commit(revise(draft, selected, () => ({ locked: locked ? undefined : true })))
+                }
+              >
+                {locked ? '잠금 해제' : '잠금'}
+              </button>
+            </div>
+          )}
+          {locked ? (
+            <p>잠긴 배치는 잠금을 해제한 후 편집할 수 있습니다.</p>
+          ) : selected.length > 1 ? (
+            <SelectionTools
+              draft={draft}
+              session={s}
+              list={selected}
+              commit={commit}
+              duplicate={duplicate}
+              remove={remove}
+            />
+          ) : !item ? (
             <div className="guide">
               <h2>캔버스 편집</h2>보고서에서 요소를 선택하거나 위 목록에서 원하는 배치를 찾으세요.
-              <p>드래그로 이동하고 모서리로 크기를 조절할 수 있습니다.</p>방향키　1 px 이동
+              <p>
+                Shift 클릭 또는 빈 곳을 드래그해 여러 요소를 선택하세요. Space를 누른 채 드래그하면
+                화면을 이동합니다.
+              </p>
+              방향키　1 px 이동
               <br />
               Shift + 방향키　10 px 이동
               <br />⌘ / Ctrl + D　복제
@@ -464,10 +743,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
             <>
               <h2>{kinds[c?.type || item.kind] || '조회 기간'}</h2>
               <div className="actions">
-                <button
-                  disabled={item.kind === 'datePicker'}
-                  onClick={() => add(copyItem(draft, item, s))}
-                >
+                <button disabled={item.kind === 'datePicker'} onClick={duplicate}>
                   복제
                 </button>
                 <button onClick={() => layer(true)}>맨 앞</button>

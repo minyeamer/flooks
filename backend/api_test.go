@@ -103,6 +103,12 @@ func TestResources(t *testing.T) {
 	call("PATCH", "dashboards/empty", `{"filters":[{"id":"day","field":"day","type":"multiSelect","width":100,"height":40}]}`, 400)
 	call("POST", "batch", `{"operations":[{"action":"addPanel","dashboard":"empty","data":{"chart":"c","width":100,"height":50}}]}`, 200)
 	call("PATCH", "dashboards/empty", `{"canvas":{"width":90}}`, 400)
+	call("PATCH", "dashboards/empty", `{"panels":[{"chart":"c","width":100,"height":50,"group":"pair","locked":true}],"texts":[{"text":"label","width":50,"height":30,"group":"pair","locked":true}]}`, 200)
+	rendered := call("GET", "dashboards/empty?view=render", "", 200).Body.String()
+	if strings.Count(rendered, `"group":"pair"`) != 2 || strings.Count(rendered, `"locked":true`) != 2 {
+		t.Fatal("missing group or lock metadata")
+	}
+	call("PATCH", "dashboards/empty", `{"panels":[{"chart":"c","width":100,"height":50,"locked":"yes"}]}`, 400)
 	call("PATCH", "dashboards/empty", `{"panels":[]}`, 200)
 	call("DELETE", "dashboards/empty", "", 200)
 	call("DELETE", "dashboards/b", "", 400)

@@ -47,6 +47,8 @@
           "type": "integer",
           "minimum": 0
         },
+        "group": { "type": "string" },
+        "locked": { "type": "boolean" },
         "z": {
           "type": "integer"
         },
@@ -75,6 +77,8 @@
             "type": "integer",
             "minimum": 0
           },
+          "group": { "type": "string" },
+          "locked": { "type": "boolean" },
           "z": {
             "type": "integer"
           },
@@ -131,6 +135,8 @@
             "type": "integer",
             "minimum": 0
           },
+          "group": { "type": "string" },
+          "locked": { "type": "boolean" },
           "z": {
             "type": "integer"
           },
@@ -170,6 +176,8 @@
             "type": "integer",
             "minimum": 0
           },
+          "group": { "type": "string" },
+          "locked": { "type": "boolean" },
           "z": {
             "type": "integer"
           },

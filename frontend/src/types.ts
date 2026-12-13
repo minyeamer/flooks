@@ -1,4 +1,4 @@
-export type Box = { z?: number; x: number; y: number; width: number; height: number }
+export type Box = { group?: string; locked?: boolean; z?: number; x: number; y: number; width: number; height: number }
 export type Field = { label: string; format: string }
 export type Dataset = {
   name: string

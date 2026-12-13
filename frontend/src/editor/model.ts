@@ -126,23 +126,6 @@ export function fresh(prefix: string, used: object) {
   for (let i = 1; ; i++) if (!(prefix + '_' + i in used)) return prefix + '_' + i
 }
 
-export function copyItem(draft: Draft, item: Item, s: Session): Draft {
-  const box = { ...item.box, ...move(item.box, 20, 20, '', s.resolved.canvas) }
-  let { charts, items } = draft
-  if (box.chart) {
-    const source = box.chart
-    const id = fresh(source, { ...s.usage, ...charts })
-    charts = { ...charts, [id]: { ...charts[source], id } }
-    box.chart = id
-    items = items.map((i) =>
-      i.box.scope?.includes(source) ? { ...i, box: { ...i.box, scope: [...i.box.scope, id] } } : i,
-    )
-  }
-  if (item.kind === 'filters')
-    box.id = fresh('filter', Object.fromEntries(items.map((i) => [i.box.id, true])))
-  return { charts, items: [...items, { key: key(), kind: item.kind, box }] }
-}
-
 // 사용자 파일에서 생략한 속성은 그대로 두고 실제로 바뀐 문서만 전송한다.
 export function operations(s: Session, body: Document) {
   const ops: { action: string; resource: string; id: string; data: Definition | Board }[] = []
@@ -154,4 +137,95 @@ export function operations(s: Session, body: Document) {
   if (JSON.stringify(s.document.dashboard) !== JSON.stringify(body.dashboard))
     ops.push({ action: 'replace', resource: 'dashboard', id: body.dashboard.id, data: body.dashboard })
   return ops
+}
+
+// 조회 기간 선택기는 보고서마다 하나만 존재한다.
+export function clipboardJSON(draft: Draft, selected: Item[]) {
+  const first = draft.items.find((i) => i.box.chart)?.box.chart
+  const items = draft.items
+    .filter((i) => selected.includes(i) && i.kind !== 'datePicker')
+    .map(({ kind, box }) => ({
+      kind,
+      box:
+        kind === 'filters' && !box.dataset && first
+          ? { ...box, dataset: draft.charts[first].dataset }
+          : box,
+    }))
+  if (!items.length) throw Error('복사할 요소를 선택하세요.')
+  const charts = Object.fromEntries(
+    items.flatMap(({ box: b }) => (b.chart ? [[b.chart, draft.charts[b.chart]]] : [])),
+  )
+  return JSON.stringify({ format: 'flooks/1', items, charts }, null, 2)
+}
+
+export function pasteJSON(draft: Draft, s: Session, text: string, duplicate = false): Draft {
+  if (text.length > 4194304) throw Error('클립보드가 너무 큽니다.')
+  const input = JSON.parse(text)
+  if (
+    input?.format !== 'flooks/1' ||
+    !Array.isArray(input.items) ||
+    !input.items.length ||
+    input.items.length > 500
+  )
+    throw Error('Flooks에서 복사한 JSON을 사용하세요.')
+  const charts = { ...draft.charts }
+  const remap = new Map<string, string>(),
+    groups = new Map<string, string>()
+  const filters = new Set(draft.items.map((i) => i.box.id))
+  const copied: Item[] = input.items.map(({ kind, box }: Item) => {
+    if (
+      !['texts', 'filters', 'panels'].includes(kind) ||
+      !box ||
+      typeof box !== 'object' ||
+      ![box.x ?? 0, box.y ?? 0, box.width, box.height].every(Number.isSafeInteger) ||
+      box.width <= 0 ||
+      box.height <= 0 ||
+      (kind === 'panels') !== !!box.chart
+    )
+      throw Error('배치 정보가 올바르지 않습니다.')
+    const next = { ...box, x: box.x ?? 0, y: box.y ?? 0 }
+    if (box.group) {
+      if (!groups.has(box.group)) groups.set(box.group, key())
+      next.group = groups.get(box.group)
+    }
+    if (box.chart) {
+      const source = box.chart
+      const c = input.charts?.[source]
+      if (!c || c.id !== source || !Object.hasOwn(s.datasets, c.dataset))
+        throw Error('차트에 필요한 데이터셋을 찾을 수 없습니다.')
+      if (!remap.has(source)) {
+        const id = fresh(source, { ...s.usage, ...charts })
+        remap.set(source, id)
+        charts[id] = { ...c, id }
+      }
+      next.chart = remap.get(source)
+    }
+    if (kind === 'filters') {
+      next.id = fresh('filter', Object.fromEntries([...filters].map((k) => [k, true])))
+      filters.add(next.id)
+    }
+    return { key: key(), kind, box: next }
+  })
+  const { width, height } = s.resolved.canvas
+  const dx = Math.min(20, width - Math.max(...copied.map((i) => i.box.x + i.box.width)))
+  const dy = Math.min(20, height - Math.max(...copied.map((i) => i.box.y + i.box.height)))
+  for (const { box: b } of copied) {
+    b.x += dx
+    b.y += dy
+    if (b.x < 0 || b.y < 0) throw Error('복사한 영역이 캔버스보다 큽니다.')
+    if (b.scope?.length) {
+      b.scope = b.scope.map((id) => remap.get(id) ?? id)
+      const existing = draft.items.map((i) => i.box.chart)
+      if (b.scope.some((id) => !existing.includes(id) && !copied.some((i) => i.box.chart === id)))
+        throw Error('필터가 참조하는 차트도 함께 복사하세요.')
+    }
+  }
+  const original = duplicate
+    ? draft.items.map((i) => {
+        const scope = i.box.scope
+        const extra = scope?.flatMap((k) => (remap.has(k) ? [remap.get(k)!] : []))
+        return extra?.length ? { ...i, box: { ...i.box, scope: [...scope!, ...extra] } } : i
+      })
+    : draft.items
+  return { charts, items: [...original, ...copied] }
 }

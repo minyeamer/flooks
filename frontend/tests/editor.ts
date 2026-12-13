@@ -5,7 +5,8 @@ import {
   operations,
   serialize,
   move,
-  copyItem,
+  clipboardJSON,
+  pasteJSON,
   signature,
   type Session,
 } from '../src/editor/model.ts'
@@ -21,7 +22,8 @@ function example() {
     filters: [{ ...box, id: 'scope', scope: ['a'] }],
   }
   return {
-    document: { dashboard, revision: 'v', charts: { a: { id: 'a', metric: 'value' } } },
+    document: { dashboard, revision: 'v', charts: { a: { id: 'a', metric: 'value', dataset: 'demo' } } },
+    datasets: { demo: {} },
     usage: { a: 2, a_1: 1 },
     resolved: { canvas: { width: 500, height: 300 }, datePicker: box },
   } as unknown as Session
@@ -32,7 +34,7 @@ test('preserve raw documents, implicit defaults and separate placement keys', ()
   const panels = draft.items.filter((i) => i.kind === 'panels')
   assert.notEqual(panels[0].key, panels[1].key)
   assert.deepEqual(serialize(session, draft), session.document)
-  const next = copyItem(draft, panels[0], session)
+  const next = pasteJSON(draft, session, clipboardJSON(draft, [panels[0]]), true)
   const saved = serialize(session, next)
   assert.equal(saved.dashboard.panels.at(-1)?.chart, 'a_2')
   assert.deepEqual(saved.dashboard.filters[0].scope, ['a', 'a_2'])
@@ -52,11 +54,8 @@ test('send only changed resources in a single API batch', () => {
   const s = example()
   const draft = begin(s)
   assert.deepEqual(operations(s, serialize(s, draft)), [])
-  const copy = copyItem(
-    draft,
-    draft.items.find((i) => i.box.chart)!,
-    s,
-  )
+  const panel = draft.items.find((i) => i.box.chart)!
+  const copy = pasteJSON(draft, s, clipboardJSON(draft, [panel]), true)
   assert.deepEqual(
     operations(s, serialize(s, copy)).map((op) => [op.action, op.id]),
     [
