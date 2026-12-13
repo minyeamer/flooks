@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "sql", "dateField", "dimensions", "metrics"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$" },
+    "name": { "type": "string" },
+    "sql": { "type": "string", "pattern": "^[^/\\\\]+\\.sql$" },
+    "dateField": { "type": "string", "description": "기준 날짜 차원의 ID" },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["label", "type"],
+        "additionalProperties": false,
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["date", "string", "number"] }
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["label", "expression"],
+        "additionalProperties": false,
+        "properties": {
+          "label": { "type": "string", "minLength": 1 },
+          "expression": { "type": "string", "minLength": 1 },
+          "format": { "enum": ["number", "compact_ko", "percent", "currency_krw", "date", ""] }
+        }
+      }
+    }
+  }
+}

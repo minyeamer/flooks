@@ -11,7 +11,7 @@ test -e .env || cp .env.example .env
 test -e config || cp -R examples/config config
 ```
 
-.env의 빈 항목 세 개에 본인의 작업 프로젝트, 실행 리전, 서비스 계정 파일의 절대 경로를 입력합니다. 예제도 BigQuery에서 SQL을 실행하므로 인증과 쿼리 실행 권한이 필요합니다.
+.env에 본인의 작업 프로젝트, 실행 리전, 서비스 계정 파일의 절대 경로를 입력합니다. API 토큰과 데이터셋 쓰기 설정은 선택 사항입니다. 예제도 BigQuery에서 SQL을 실행하므로 인증과 쿼리 실행 권한이 필요합니다.
 
 ```bash
 docker compose up -d --build
@@ -37,6 +37,10 @@ docker compose -f compose.yaml -f compose.editor.yaml up -d --build
 [대시보드](http://localhost:5740)에서 **편집 → 카드 선택 → 복제**를 누릅니다. 오른쪽에서 지표를 선택한 뒤 **데이터 미리보기**로 결과를 확인하고 **저장**을 누릅니다. [화면 편집 안내](docs/editor.md)에 키보드 조작, 저장 위치와 외부 변경 충돌 처리 방법을 정리했습니다.
 
 편집 모드에서는 로컬 `config/`가 쓰기 가능하고 서비스 계정 파일은 계속 읽기 전용입니다. 기본 명령 `docker compose up -d`로 다시 실행하면 읽기 전용으로 돌아갑니다.
+
+### REST API
+
+UI와 자동화 프로그램이 같은 [REST API](docs/api.md)를 사용합니다. [Swagger UI](http://localhost:5740/api/docs)에서 요청을 확인할 수 있습니다. 외부 프로그램에서 설정을 변경하려면 로컬 API 토큰을 설정하세요. [Python 예제](examples/create_card.py)는 기본적으로 저장 없이 검증만 합니다.
 
 ### JSON과 SQL 직접 편집
 

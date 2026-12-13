@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "dataset"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$" },
+    "type": { "enum": ["scorecard", "line", "bar", "table", "pivot"] },
+    "title": { "type": ["string", "null"] },
+    "dataset": { "type": "string" },
+    "metric": { "type": "string" },
+    "comparison": { "enum": ["", "previous_period"] },
+    "comparisonMode": { "enum": ["", "points"] },
+    "format": { "enum": ["", "number", "compact_ko", "percent", "currency_krw", "date"] },
+    "decimals": { "type": ["integer", "null"], "minimum": 0, "maximum": 12 },
+    "style": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "padding": { "type": ["integer", "null"], "minimum": 0 },
+        "background": { "type": "string" },
+        "color": { "type": "string" },
+        "titleSize": { "type": "integer", "minimum": 0 },
+        "valueSize": { "type": "integer", "minimum": 0 },
+        "comparisonSize": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "filters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "operator", "value"],
+        "properties": {
+          "field": { "type": "string" },
+          "operator": { "enum": ["eq", "contains", "in", "between"] },
+          "value": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+        }
+      }
+    },
+    "x": { "type": "string" },
+    "y": { "type": "string" },
+    "series": { "type": "string" },
+    "timeRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "days"],
+      "properties": {
+        "mode": { "const": "trailing" },
+        "days": { "type": "integer", "minimum": 1, "maximum": 90 }
+      }
+    },
+    "topN": { "type": "integer", "minimum": 0 },
+    "other": { "type": "boolean" },
+    "xFormat": { "type": "string" },
+    "yFormat": { "type": "string" },
+    "tooltipFormat": { "type": "string" },
+    "legend": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "position": { "enum": ["top", "bottom"] } }
+    },
+    "inset": { "type": "integer" },
+    "denominator": { "type": "string" },
+    "sort": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "field": { "type": "string" }, "direction": { "enum": ["asc", "desc", ""] } }
+    },
+    "metrics": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+    "rows": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+    "columns": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
+    "heatmap": { "type": "object", "additionalProperties": { "type": "string" } },
+    "pageSize": { "type": "integer", "minimum": 0 },
+    "showTotals": { "type": "boolean" }
+  },
+  "oneOf": [
+    { "properties": { "type": { "const": "scorecard" } }, "required": ["metric"] },
+    { "properties": { "type": { "const": "line" } }, "required": ["x", "y", "series"] },
+    { "properties": { "type": { "const": "bar" } }, "required": ["x", "metrics"] },
+    { "properties": { "type": { "const": "table" } }, "required": ["rows", "metrics"] },
+    { "properties": { "type": { "const": "pivot" } }, "required": ["rows", "columns", "metrics"] }
+  ]
+}

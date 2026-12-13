@@ -126,3 +126,16 @@ export function copyItem(draft: Draft, item: Item, s: Session): Draft {
     box.id = fresh('filter', Object.fromEntries(items.map((i) => [i.box.id, true])))
   return { charts, items: [...items, { key: key(), kind: item.kind, box }] }
 }
+
+// 사용자 파일에서 생략한 속성은 그대로 두고 실제로 바뀐 문서만 전송한다.
+export function operations(s: Session, body: Document) {
+  const ops: { action: string; resource: string; id: string; data: Definition | Board }[] = []
+  for (const [id, data] of Object.entries(body.charts)) {
+    const old = s.document.charts[id]
+    if (JSON.stringify(old) !== JSON.stringify(data))
+      ops.push({ action: old ? 'replace' : 'create', resource: 'chart', id, data })
+  }
+  if (JSON.stringify(s.document.dashboard) !== JSON.stringify(body.dashboard))
+    ops.push({ action: 'replace', resource: 'dashboard', id: body.dashboard.id, data: body.dashboard })
+  return ops
+}

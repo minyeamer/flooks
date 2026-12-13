@@ -1,0 +1,220 @@
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"mime"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
+	send := func(code int, v any) { w.WriteHeader(code); json.NewEncoder(w).Encode(v) }
+	fail := func(code int, msg string) { send(code, Row{"error": msg, "status": code}) }
+	if path == "docs" || path == "openapi.json" {
+		apiDocs(w, r, path)
+		return
+	}
+	token := os.Getenv("FLOOKS_API_TOKEN")
+	auth := r.Header.Get("Authorization")
+	trusted := token != "" && subtle.ConstantTimeCompare([]byte(auth), []byte("Bearer "+token)) == 1
+	if auth != "" && !trusted {
+		fail(401, "invalid API token")
+		return
+	}
+	if !localRequest(r) && !(trusted && r.Header.Get("Origin") == "" && localHost(r.Host)) {
+		fail(403, "local origin or API token required")
+		return
+	}
+	name, id, detail := strings.Cut(path, "/")
+	kind := map[string]string{"datasets": "dataset", "charts": "chart", "dashboards": "dashboard"}[name]
+	multi := path == "batch" || path == "validate"
+	if !multi && kind == "" || detail && !validID.MatchString(id) {
+		fail(404, "unknown endpoint")
+		return
+	}
+	read := r.Method == "GET"
+	edit := r.URL.Query().Get("view") == "edit"
+	if (!read || edit) && !s.editor {
+		fail(403, "editor disabled")
+		return
+	}
+	admin := trusted && os.Getenv("FLOOKS_DATASET_WRITE") == "1"
+	var b batch
+	if !read {
+		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if r.Method != "DELETE" && media != "application/json" {
+			fail(415, "expected application/json")
+			return
+		}
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
+		if err != nil {
+			fail(413, "request too large")
+			return
+		}
+		if multi {
+			if r.Method != "POST" {
+				fail(405, "expected POST")
+				return
+			}
+			if err = decode(data, &b); err != nil {
+				fail(400, err.Error())
+				return
+			}
+		} else {
+			action := map[string]string{"POST": "create", "PATCH": "patch", "DELETE": "delete"}[r.Method]
+			if action == "" || detail == (action == "create") {
+				fail(405, "invalid resource method")
+				return
+			}
+			b.Operations = []operation{{Action: action, Resource: kind, ID: id, Data: data}}
+		}
+		if len(b.Operations) > 500 || len(b.Operations) == 0 && path != "validate" && b.Revision == "" {
+			fail(400, "expected up to 500 operations")
+			return
+		}
+		if match := r.Header.Get("If-Match"); match != "" {
+			tag := strings.Trim(match, "\"")
+			if tag == "" || b.Revision != "" && tag != b.Revision {
+				fail(409, conflict.Error())
+				return
+			}
+			b.Revision = tag
+		}
+		b.DryRun = b.DryRun || path == "validate" || r.URL.Query().Get("dryRun") == "true"
+		if b.Preview != nil && !b.DryRun {
+			fail(400, "preview requires validation")
+			return
+		}
+	} else if multi {
+		fail(405, "expected POST")
+		return
+	}
+
+	s.mu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			s.mu.Unlock()
+		}
+	}()
+	if s.editor {
+		if err := recoverSave("config"); err != nil {
+			fail(500, err.Error())
+			return
+		}
+	}
+	all, rev, err := snapshot("config")
+	if err != nil {
+		fail(500, err.Error())
+		return
+	}
+	if read {
+		w.Header().Set("ETag", `"`+rev+`"`)
+		cfg, e := all.validate()
+		if e != nil {
+			fail(400, e.Error())
+			return
+		}
+		if kind == "dashboard" && detail && edit {
+			doc, usage, e := all.document(id, rev)
+			if e != nil {
+				fail(404, e.Error())
+				return
+			}
+			send(200, Row{"document": doc, "usage": usage, "datasets": public(cfg), "resolved": cfg.Dashboards[id]})
+			return
+		}
+		entries, e := all.resources(kind)
+		if e != nil {
+			fail(400, e.Error())
+			return
+		}
+		result := Row{}
+		if kind == "dataset" && !admin {
+			for k, v := range public(cfg) {
+				result[k] = v
+			}
+		} else {
+			for k, v := range entries {
+				result[k] = v.value
+			}
+		}
+		if detail {
+			if _, ok := result[id]; !ok {
+				fail(404, notFound.Error())
+				return
+			}
+			send(200, result[id])
+			return
+		}
+		send(200, result)
+		return
+	}
+	if b.Revision != "" && b.Revision != rev {
+		fail(409, conflict.Error())
+		return
+	}
+	before := maps.Clone(all)
+	for i, op := range b.Operations {
+		if err = all.change(op, admin); err != nil {
+			code := 400
+			switch {
+			case errors.Is(err, duplicate):
+				code = 409
+			case errors.Is(err, notFound):
+				code = 404
+			case errors.Is(err, forbidden):
+				code = 403
+			}
+			fail(code, fmt.Sprintf("operations[%d]: %v", i, err))
+			return
+		}
+	}
+	cfg, err := all.validate()
+	if err != nil {
+		fail(400, err.Error())
+		return
+	}
+	if b.Preview != nil {
+		s.mu.Unlock()
+		locked = false
+		q := b.Preview
+		if len(q.Charts) != 1 {
+			fail(400, "expected one chart")
+			return
+		}
+		if err = q.validate(cfg); err != nil {
+			fail(400, err.Error())
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
+		defer cancel()
+		send(200, s.query(ctx, cfg, *q))
+		return
+	}
+	changes := difference(before, all)
+	code := 200
+	if !b.DryRun {
+		if err = saveFiles("config", rev, changes); err != nil {
+			if errors.Is(err, conflict) {
+				fail(409, err.Error())
+			} else {
+				fail(500, err.Error())
+			}
+			return
+		}
+		s.config = cfg
+		if !multi && r.Method == "POST" {
+			code = 201
+		}
+	}
+	send(code, Row{"saved": !b.DryRun, "valid": true, "changedFiles": len(changes)})
+}

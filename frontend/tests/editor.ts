@@ -1,10 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { begin, serialize, move, copyItem, signature, type Session } from '../src/editor/model.ts'
+import {
+  begin,
+  operations,
+  serialize,
+  move,
+  copyItem,
+  signature,
+  type Session,
+} from '../src/editor/model.ts'
 
 function example() {
   const box = { x: 10, y: 10, width: 90, height: 40 }
   const dashboard = {
+    id: 'dash',
     panels: [
       { ...box, chart: 'a' },
       { ...box, x: 140, chart: 'a' },
@@ -38,4 +47,26 @@ test('bound movement and corner resize to the canvas', () => {
   assert.deepEqual(move(box, 300, -50, '', canvas), { ...box, x: 160, y: 0 })
   assert.deepEqual(move(box, -25, 10, 'nw', canvas), { x: 0, y: 40, width: 100, height: 60 })
   assert.deepEqual(move(box, 200, -90, 'se', canvas), { ...box, width: 220, height: 1 })
+})
+test('send only changed resources in a single API batch', () => {
+  const s = example()
+  const draft = begin(s)
+  assert.deepEqual(operations(s, serialize(s, draft)), [])
+  const copy = copyItem(
+    draft,
+    draft.items.find((i) => i.box.chart)!,
+    s,
+  )
+  assert.deepEqual(
+    operations(s, serialize(s, copy)).map((op) => [op.action, op.id]),
+    [
+      ['create', 'a_2'],
+      ['replace', 'dash'],
+    ],
+  )
+  const styled = { ...draft, charts: { a: { ...draft.charts.a, title: 'Updated' } } }
+  assert.deepEqual(
+    operations(s, serialize(s, styled)).map((op) => op.id),
+    ['a'],
+  )
 })

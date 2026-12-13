@@ -56,6 +56,14 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	reply := func(v any) { json.NewEncoder(w).Encode(v) }
 	fail := func(code int, msg string) { w.WriteHeader(code); reply(Row{"error": msg}) }
 	path := strings.TrimPrefix(h.URL.Path, "/api/")
+	if path == "docs" || strings.HasPrefix(path, "v1/") {
+		if path == "v1/query" || path == "v1/values" || path == "v1/health" || h.Method == "GET" && strings.HasPrefix(path, "v1/dashboards/") && h.URL.Query().Get("view") == "render" {
+			path = strings.TrimPrefix(path, "v1/")
+		} else {
+			s.v1(w, h, strings.TrimPrefix(path, "v1/"))
+			return
+		}
+	}
 	if strings.HasPrefix(path, "editor/dashboards/") {
 		if !s.editor {
 			fail(404, "editor disabled")

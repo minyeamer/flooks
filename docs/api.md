@@ -1,0 +1,71 @@
+# Flooks REST API v1
+
+[Swagger UI](http://localhost:5740/api/docs) · [OpenAPI 3.1](http://localhost:5740/api/v1/openapi.json) · [Python 예제](../examples/create_card.py)
+
+기본 주소는 `http://127.0.0.1:5740/api/v1`입니다. 브라우저 편집기와 외부 프로그램은 같은 조회·검증·저장 경로를 사용합니다. 한 설정 디렉터리에 서버 하나만 실행하고 외부 네트워크에 공개하지 마세요.
+
+## 로컬 자동화
+
+기본 Compose에서는 설정을 읽을 수 있습니다. 차트와 대시보드 수정은 편집 모드가 필요합니다. 브라우저 UI는 로컬 동일 출처로 요청합니다. 자동화 프로그램은 Authorization 헤더에 Bearer 토큰을 보냅니다. 이 설정은 로컬의 다른 프로세스를 격리하는 사용자 인증 체계가 아닙니다.
+
+다음은 **공개 예제를 복사한 환경**에서 실행할 명령입니다. 토큰은 현재 셸과 컨테이너에만 전달합니다. 기존 토큰을 사용 중이면 새 토큰 생성 줄을 생략하세요.
+
+```bash
+export FLOOKS_API_TOKEN="$(openssl rand -hex 32)"
+docker compose -f compose.yaml -f compose.editor.yaml up -d --build
+python3 examples/create_card.py
+python3 examples/create_card.py --apply
+```
+
+두 번째 실행은 새 카드와 배치를 함께 저장합니다. 같은 ID로 다시 생성하면 409가 반환됩니다. 컨테이너 재생성 후에도 토큰을 유지하려면 Git에서 제외된 .env에 같은 값을 설정하세요. Python은 셸 환경변수에서 토큰과 선택적인 FLOOKS_PORT를 읽습니다.
+
+## 리소스
+
+| 요청 | 결과 |
+|---|---|
+| GET /datasets, /charts, /dashboards | ID를 키로 하는 객체와 전체 설정의 ETag |
+| GET /{종류}/{id} | 단일 정의와 ETag |
+| GET /dashboards/{id}?view=render | 보기용 배치, 참조 차트, 공개 필드와 경고 |
+| GET /dashboards/{id}?view=edit | 편집용 원문과 revision, 사용 횟수, 표시용 기본값 |
+| POST /{종류} | ID를 포함한 개별 객체 생성 |
+| PATCH /{종류}/{id} | 중첩 객체 병합, 배열 전체 교체, null인 키 삭제 |
+| DELETE /{종류}/{id} | 설정 삭제. 참조가 남거나 마지막 대시보드이면 거절 |
+| POST /batch | operations를 순서대로 적용한 뒤 전체 검증 및 저장 |
+| POST /validate | 같은 형식으로 저장 없이 검증. preview가 있으면 한 차트 조회 |
+| POST /query, /values | 등록 차트 조회, 필터 선택지 조회 |
+| GET /health | 설정 로드 상태 |
+
+종류는 datasets, charts, dashboards 중 하나입니다. JSON 요청에는 Content-Type을 application/json으로 지정합니다. 쓰기 요청에 `?dryRun=true`를 붙이면 저장을 생략합니다. 설정 검증만으로는 BigQuery SQL의 실행 가능 여부를 알 수 없습니다.
+
+```bash
+curl --fail-with-body -X PATCH http://127.0.0.1:5740/api/v1/charts/payment_amount \
+  -H "Authorization: Bearer $FLOOKS_API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"style":{"valueSize":32}}'
+```
+
+## 일괄 변경
+
+```json
+{
+  "dryRun": true,
+  "operations": [
+    {"resource":"chart","action":"create","data":{"id":"quantity_card","type":"scorecard","dataset":"sales","metric":"sku_quantity"}},
+    {"action":"addPanel","dashboard":"sales_summary","data":{"chart":"quantity_card","x":310,"y":100,"width":250,"height":90}}
+  ]
+}
+```
+
+resource는 단수형 dataset, chart, dashboard입니다. action은 create, replace, patch, delete 또는 addPanel입니다. replace와 patch, delete에는 id가 필요합니다. replace는 문서 전체를 교체합니다. 차트 정의를 삭제하지 않고 배치만 제거하려면 대시보드의 panels 배열을 수정합니다. 요청은 최대 4 MiB, 작업은 최대 500개입니다.
+
+동시 변경을 방지하려면 읽을 때 받은 ETag를 If-Match로 보내세요. 일괄 요청은 본문의 revision으로도 전달할 수 있습니다. UI는 항상 revision을 보냅니다. 409 충돌이면 최신 원문을 다시 읽고 변경을 검토하세요. 요청 오류의 error 필드에는 원인이 표시됩니다. 검증 오류는 400, 잘못된 토큰은 401, 권한 부족은 403, 없는 리소스는 404입니다.
+
+## 데이터셋과 SQL
+
+데이터셋 변경은 서버에 FLOOKS_DATASET_WRITE=1과 FLOOKS_API_TOKEN을 모두 설정하고 해당 토큰을 제공해야 합니다. SQL 및 집계식 변경은 서비스 계정 권한으로 실행될 수 있으므로 신뢰하는 환경에서만 잠시 켜세요. 일반 읽기에서는 SQL 파일명과 지표 식을 비웁니다.
+
+데이터셋 생성 시 [정의 예제](../examples/config/datasets/sales.json)의 sql에 기존 SQL 파일명을 넣거나 sqlText에 SQL 본문을 넣습니다. 새 SQL은 데이터셋 ID에 .sql을 붙인 파일로 생성됩니다. 수정 시 공유 SQL 덮어쓰기를 거절합니다. 데이터셋 삭제 후 SQL 파일은 보존하므로 재생성할 때 기존 파일명을 지정할 수 있습니다.
+
+## JSON 자동완성
+
+VS Code에서 저장소 루트를 열면 [스키마 연결](../.vscode/settings.json)이 config와 examples/config의 JSON에 적용됩니다. [데이터셋](../backend/schemas/dataset.schema.json), [차트](../backend/schemas/chart.schema.json), [대시보드](../backend/schemas/dashboard.schema.json)의 속성과 타입을 확인할 수 있습니다. 파일 간 참조와 캔버스 경계는 서버 검증 또는 Go validate 명령으로 검사합니다.

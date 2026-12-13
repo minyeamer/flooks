@@ -61,6 +61,11 @@ func (all files) validate() (*Config, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
+	for _, name := range []string{"datasets", "charts", "dashboards"} {
+		if err = os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
+			return nil, err
+		}
+	}
 	for k, b := range all {
 		path := filepath.Join(dir, k)
 		if err = os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -127,10 +132,12 @@ func recoverSave(root string) error {
 		return err
 	}
 	for k, v := range backup {
-		if !fs.ValidPath(k) || (!strings.HasPrefix(k, "charts/") && !strings.HasPrefix(k, "dashboards/")) || filepath.Ext(k) != ".json" {
+		dataset := strings.HasPrefix(k, "datasets/")
+		doc := dataset || strings.HasPrefix(k, "charts/") || strings.HasPrefix(k, "dashboards/")
+		if !fs.ValidPath(k) || !doc || (filepath.Ext(k) != ".json" && !(dataset && filepath.Ext(k) == ".sql")) {
 			return errors.New("invalid rollback path")
 		}
-		if v == nil && k == additions {
+		if v == nil {
 			err = os.Remove(filepath.Join(root, k))
 			if errors.Is(err, fs.ErrNotExist) {
 				err = nil
@@ -170,7 +177,12 @@ func saveFiles(root, revision string, changes files) error {
 		return err
 	}
 	for k, v := range changes {
-		if err = replace(root, k, v); err != nil {
+		if v == nil {
+			err = os.Remove(filepath.Join(root, k))
+		} else {
+			err = replace(root, k, v)
+		}
+		if err != nil {
 			return errors.Join(err, recoverSave(root))
 		}
 	}

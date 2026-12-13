@@ -4,6 +4,7 @@ import { place } from '../utils/place'
 import Chart from '../components/Chart'
 import {
   begin,
+  operations,
   copyItem,
   move,
   serialize,
@@ -164,11 +165,12 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     report('')
     try {
       const body = serialize(s, draft)
-      const response = await fetch('/api/editor/dashboards/' + d.id, {
-        method: preview ? 'POST' : 'PUT',
+      const response = await fetch('/api/v1/' + (preview ? 'validate' : 'batch'), {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...body,
+          revision: body.revision,
+          operations: operations(s,body),
           preview: preview ? { ...sel, dashboard: d.id, charts: [c!.id] } : undefined,
         }),
       })

@@ -7,7 +7,7 @@ export default function App() {
     [error, fail] = useState('')
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('dashboard') || 'sales_summary'
-    api<Config>('dashboards/' + encodeURIComponent(id))
+    api<Config>('dashboards/' + encodeURIComponent(id) + '?view=render')
       .then((c) => {
         document.title = c.dashboard.title + ' · Flooks'
         set(c)

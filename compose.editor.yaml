@@ -2,5 +2,7 @@ services:
   flooks:
     environment:
       FLOOKS_EDITOR: "1"
+      FLOOKS_API_TOKEN: ${FLOOKS_API_TOKEN:-}
+      FLOOKS_DATASET_WRITE: ${FLOOKS_DATASET_WRITE:-0}
     volumes:
       - ./config:/app/config:rw

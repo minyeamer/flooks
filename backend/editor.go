@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
@@ -95,67 +96,45 @@ func (all files) apply(old, next draft, used map[string]int) (files, error) {
 	for _, p := range d.Panels {
 		refs[p.Chart] = true
 	}
-	var extra []json.RawMessage
+	before := maps.Clone(all)
 	for k, a := range next.Charts {
 		if k != objectID(a) || !refs[k] {
 			return nil, fmt.Errorf("invalid chart reference %q", k)
 		}
+		action := "create"
 		if _, exists := used[k]; exists {
 			if old.Charts[k] == nil {
 				return nil, fmt.Errorf("duplicate chart id %q", k)
 			}
-		} else {
-			extra = append(extra, a)
-		}
-	}
-	changes := files{}
-	for path, b := range all {
-		if !strings.HasSuffix(path, ".json") {
-			continue
-		}
-		if strings.HasPrefix(path, "dashboards/") && objectID(b) == d.Id {
-			if !bytes.Equal(pretty(next.Dashboard), pretty(old.Dashboard)) {
-				changes[path] = pretty(next.Dashboard)
+			if bytes.Equal(pretty(old.Charts[k]), pretty(a)) {
+				continue
 			}
+			action = "replace"
 		}
-		if !strings.HasPrefix(path, "charts/") {
-			continue
-		}
-		var list []json.RawMessage
-		if err := decode(b, &list); err != nil {
+		if err := all.change(operation{Resource: "chart", ID: k, Action: action, Data: a}, false); err != nil {
 			return nil, err
 		}
-		dirty := false
-		for i, a := range list {
-			if v := next.Charts[objectID(a)]; v != nil && !bytes.Equal(pretty(a), pretty(v)) {
-				list[i] = v
-				dirty = true
-			}
-		}
-		if path == additions && len(extra) > 0 {
-			list = append(list, extra...)
-			extra = nil
-			dirty = true
-		}
-		if dirty {
-			changes[path] = pretty(list)
+	}
+	if !bytes.Equal(pretty(next.Dashboard), pretty(old.Dashboard)) {
+		if err := all.change(operation{Resource: "dashboard", ID: d.Id, Action: "replace", Data: next.Dashboard}, false); err != nil {
+			return nil, err
 		}
 	}
-	if len(extra) > 0 {
-		changes[additions] = pretty(extra)
-	}
-	for k, b := range changes {
-		all[k] = b
-	}
-	return changes, nil
+	return difference(before, all), nil
 }
 
-func localRequest(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.Host)
+func localHost(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
-		host = r.Host
+		host = addr
 	}
 	if host != "localhost" && host != "127.0.0.1" && host != "::1" {
+		return false
+	}
+	return true
+}
+func localRequest(r *http.Request) bool {
+	if !localHost(r.Host) {
 		return false
 	}
 	origin := r.Header.Get("Origin")

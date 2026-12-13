@@ -1,0 +1,16 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": ["/config/datasets/**/*.json", "/examples/config/datasets/**/*.json"],
+      "url": "./backend/schemas/dataset.schema.json"
+    },
+    {
+      "fileMatch": ["/config/charts/**/*.json", "/examples/config/charts/**/*.json"],
+      "url": "./backend/schemas/charts.schema.json"
+    },
+    {
+      "fileMatch": ["/config/dashboards/**/*.json", "/examples/config/dashboards/**/*.json"],
+      "url": "./backend/schemas/dashboard.schema.json"
+    }
+  ]
+}

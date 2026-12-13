@@ -76,7 +76,7 @@ export default function Dashboard({ config }: { config: Config }) {
   async function start() {
     report('편집 설정을 불러오는 중…')
     try {
-      open(await api<Session>('editor/dashboards/' + d.id))
+      open(await api<Session>('dashboards/' + d.id + '?view=edit'))
       report('')
     } catch (e) {
       report(String(e))
