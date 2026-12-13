@@ -2,6 +2,7 @@ import type { Props } from '../types'
 import { format } from '../utils/format'
 import Plot from './Plot'
 export default function BarChart({ c, d, rows }: Props) {
+  const bottom = c.legend.position === 'bottom'
   const key = c.sort.field || c.metrics[0]
   const data = rows
     .slice()
@@ -36,7 +37,14 @@ export default function BarChart({ c, d, rows }: Props) {
                 '#aaa',
               ]
             : ['#64b5f6', '#ffc107', '#4caf50', '#f44336', '#ad65bb', '#aaa'],
-        legend: { left: 8, top: 2, itemWidth: 15, itemHeight: 10, textStyle: { fontSize: 11 } },
+        ...(bottom && { grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true } }),
+        legend: {
+          left: 8,
+          [bottom ? 'bottom' : 'top']: 2,
+          itemWidth: 15,
+          itemHeight: 10,
+          textStyle: { fontSize: 11 },
+        },
         tooltip: {
           trigger: 'axis',
           confine: true,

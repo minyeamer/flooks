@@ -5,6 +5,8 @@ import { api } from '../api'
 import { initialRange } from '../utils/date'
 import Chart from './Chart'
 import Filter from './Filter'
+import Editor from '../editor/Editor'
+import type { Session } from '../editor/model'
 
 function initial({ dashboard: d }: Config): Selection {
   const p = new URLSearchParams(location.search)
@@ -69,6 +71,19 @@ export default function Dashboard({ config }: { config: Config }) {
     reload(0)
     set({ ...sel, filters })
   }
+  const [session, open] = useState<Session>()
+  const [message, report] = useState('')
+  async function start() {
+    report('편집 설정을 불러오는 중…')
+    try {
+      open(await api<Session>('editor/dashboards/' + d.id))
+      report('')
+    } catch (e) {
+      report(String(e))
+    }
+  }
+  if (session)
+    return <Editor session={session} selection={sel} data={data} close={() => open(undefined)} />
   const scale = fit ? Math.max(0.68, Math.min(1, (width - 36) / d.canvas.width)) : 1
   const invalid =
     !range.start ||
@@ -83,6 +98,7 @@ export default function Dashboard({ config }: { config: Config }) {
         </b>
         <span>{d.title}</span>
         <nav>
+          {config.editor && <button onClick={start}>편집</button>}
           <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
           <button onClick={() => location.assign('?dashboard=' + d.id)}>초기화</button>
           <button className="primary" onClick={() => reload((x) => x + 1)}>
@@ -90,6 +106,7 @@ export default function Dashboard({ config }: { config: Config }) {
           </button>
         </nav>
       </header>
+      {message && <div className="notice">{message}</div>}
       {config.warning && <div className="notice">마지막 정상 설정을 표시합니다 · {config.warning}</div>}
       <main style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}>
         <article style={{ ...d.canvas, transform: 'scale(' + scale + ')' }}>

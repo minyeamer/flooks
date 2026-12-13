@@ -81,6 +81,7 @@ type Legend struct {
 }
 
 type Box struct {
+	Z      int `json:"z,omitempty"`
 	X      int `json:"x"`
 	Y      int `json:"y"`
 	Width  int `json:"width"`

@@ -1,6 +1,7 @@
-export type Box = { x: number; y: number; width: number; height: number }
+export type Box = { z?: number; x: number; y: number; width: number; height: number }
 export type Field = { label: string; format: string }
 export type Dataset = {
+  name: string
   dateField: string
   dimensions: Record<string, Field>
   metrics: Record<string, Field>
@@ -27,7 +28,8 @@ export type Definition = {
   y: string
   series: string
   metrics: string[]
-  timeRange: { days: number }
+  filters: { field: string; operator: string; value: string[] }[]
+  timeRange: { mode: string; days: number }
   topN: number
   other: boolean
   xFormat: string
@@ -53,6 +55,7 @@ export type FilterDef = Box & {
   scope: string[]
 }
 export type Config = {
+  editor: boolean
   warning: string
   datasets: Record<string, Dataset>
   charts: Record<string, Definition>
