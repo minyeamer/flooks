@@ -17,13 +17,13 @@ test -e config || cp -R examples/config config
 docker compose up -d --build
 ```
 
-[매출 요약 열기](http://localhost:5740) · [상태 확인](http://localhost:5740/api/health)
+[홈](http://localhost:5740) · [매출 요약 열기](http://localhost:5740/?dashboard=sales_summary) · [상태 확인](http://localhost:5740/api/health)
 
 - .env의 GOOGLE_SERVICE_ACCOUNT_FILE은 호스트에 있는 서비스 계정 JSON의 절대 경로입니다. Compose가 이 파일과 config 디렉터리를 읽기 전용으로 연결합니다. 키 파일을 저장소에 복사하지 마세요.
 - BIGQUERY_PROJECT_ID는 작업 실행 프로젝트이고 BIGQUERY_LOCATION은 실행 리전입니다. 실제 테이블을 연결하려면 로컬 config/datasets 안의 SQL을 수정합니다.
 - FLOOKS_PORT 기본값은 5740입니다. 로그인 없는 개인용 서비스로 127.0.0.1에서만 접속합니다. 외부에 공개하지 마세요.
 - 입력 검색은 Enter 또는 포커스 이동으로, 선택 목록과 날짜는 적용 버튼으로 반영됩니다. 목록에서 전체를 누르고 적용하면 해당 제한이 해제됩니다.
-- URL에 필터와 날짜가 남습니다. 매일 어제를 보려면 주소에 날짜가 없는 루트를 북마크하거나 초기화를 누르세요.
+- URL에 필터와 날짜가 남습니다. 매일 어제를 보려면 날짜가 없는 대시보드 링크를 북마크하거나 초기화를 누르세요.
 - 브라우저 새로고침은 설정을 다시 읽습니다. 보고서 상단의 새로고침은 현재 조건으로 Go와 BigQuery 결과 캐시를 건너뜁니다. 실제 BigQuery 작업 비용이 발생할 수 있습니다.
 
 ## 편집
@@ -34,7 +34,7 @@ docker compose up -d --build
 docker compose -f compose.yaml -f compose.editor.yaml up -d --build
 ```
 
-[대시보드](http://localhost:5740)에서 **편집 → 카드 선택 → 복제**를 누릅니다. 오른쪽에서 지표를 선택한 뒤 **데이터 미리보기**로 결과를 확인하고 **저장**을 누릅니다. [화면 편집 안내](docs/editor.md)에 키보드 조작, 저장 위치와 외부 변경 충돌 처리 방법을 정리했습니다.
+[홈](http://localhost:5740)에서 대시보드를 열고 **편집 → 카드 선택 → 복제**를 누릅니다. 오른쪽에서 지표를 선택한 뒤 **데이터 미리보기**로 결과를 확인하고 **저장**을 누릅니다. [화면 편집 안내](docs/editor.md)에 키보드 조작, 저장 위치와 외부 변경 충돌 처리 방법을 정리했습니다.
 
 편집 모드에서는 로컬 `config/`가 쓰기 가능하고 서비스 계정 파일은 계속 읽기 전용입니다. 기본 명령 `docker compose up -d`로 다시 실행하면 읽기 전용으로 돌아갑니다.
 

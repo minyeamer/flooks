@@ -3,6 +3,7 @@ import type { Box, Config, Definition, FilterDef, Selection } from '../types'
 type Board = Config['dashboard']
 type Document = Pick<Config, 'dashboard' | 'charts'> & { revision: string }
 export type Session = {
+  availableCharts?: Config['charts']
   document: Document
   datasets: Config['datasets']
   usage: Record<string, number>
@@ -23,7 +24,22 @@ export function begin(s: Session): Draft {
     const boxes = kind === 'datePicker' ? [d.datePicker ?? s.resolved.datePicker] : (d[kind] ?? [])
     for (const box of boxes) items.push({ key: key(), kind, box })
   }
-  return { items, charts }
+  return { items, charts: { ...s.availableCharts, ...charts } }
+}
+
+export function placeChart(draft: Draft, id: string, canvas: Board['canvas']): Draft {
+  const card = draft.charts[id].type === 'scorecard'
+  const width = Math.min(canvas.width, card ? 220 : 460)
+  const height = Math.min(canvas.height, card ? 96 : 260)
+  const offset = (draft.items.filter((i) => i.kind === 'panels').length % 10) * 18
+  const box = {
+    chart: id,
+    width,
+    height,
+    x: Math.min(12 + offset, canvas.width - width),
+    y: Math.min(72 + offset, canvas.height - height),
+  }
+  return { ...draft, items: [...draft.items, { kind: 'panels', key: key(), box }] }
 }
 
 export function serialize(s: Session, draft: Draft) {
@@ -131,7 +147,7 @@ export function copyItem(draft: Draft, item: Item, s: Session): Draft {
 export function operations(s: Session, body: Document) {
   const ops: { action: string; resource: string; id: string; data: Definition | Board }[] = []
   for (const [id, data] of Object.entries(body.charts)) {
-    const old = s.document.charts[id]
+    const old = s.document.charts[id] ?? s.availableCharts?.[id]
     if (JSON.stringify(old) !== JSON.stringify(data))
       ops.push({ action: old ? 'replace' : 'create', resource: 'chart', id, data })
   }

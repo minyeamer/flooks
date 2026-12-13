@@ -94,5 +94,16 @@ func TestResources(t *testing.T) {
 	call("GET", "datasets/another", "", 200)
 	call("DELETE", "datasets/another", "", 200)
 	call("GET", "datasets/another", "", 404)
+	const empty = `{"id":"empty","timezone":"UTC","defaultDateRange":"yesterday","canvas":{"width":800,"height":400},"panels":[]}`
+	call("POST", "dashboards", empty, 201)
+	edit := call("GET", "dashboards/empty?view=edit", "", 200)
+	if !strings.Contains(edit.Body.String(), `"sibling"`) || edit.Header().Get("X-Flooks-Editor") != "enabled" {
+		t.Fatal("missing chart catalog or editor mode")
+	}
+	call("PATCH", "dashboards/empty", `{"filters":[{"id":"day","field":"day","type":"multiSelect","width":100,"height":40}]}`, 400)
+	call("POST", "batch", `{"operations":[{"action":"addPanel","dashboard":"empty","data":{"chart":"c","width":100,"height":50}}]}`, 200)
+	call("PATCH", "dashboards/empty", `{"canvas":{"width":90}}`, 400)
+	call("PATCH", "dashboards/empty", `{"panels":[]}`, 200)
+	call("DELETE", "dashboards/empty", "", 200)
 	call("DELETE", "dashboards/b", "", 400)
 }

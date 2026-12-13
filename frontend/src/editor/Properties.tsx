@@ -1,9 +1,9 @@
 import type { Definition, Dataset } from '../types'
 import { fresh, key, type Draft, type Item, type Session } from './model'
 
-function newChart(type: string, d: Dataset, dataset: string, id: string) {
+export function newChart(type: string, d: Dataset, dataset: string, id: string) {
   const [first, second] = Object.keys(d.dimensions)
-  const metric = Object.keys(d.metrics)[0]
+  const metric = Object.keys(d.metrics || {})[0]
   const x = d.dateField,
     series = Object.keys(d.dimensions).find((k) => k !== x)
   if (!metric) throw Error('등록된 지표가 없습니다.')
@@ -18,17 +18,19 @@ function newChart(type: string, d: Dataset, dataset: string, id: string) {
   return { id, type, dataset, ...options[type] } as Definition
 }
 export function createItem(type: string, draft: Draft, s: Session): Draft {
-  const first = draft.items.find((i) => i.box.chart)!.box.chart!
+  const first = draft.items.find((i) => i.box.chart)?.box.chart
   const dataset =
     Object.keys(s.datasets).find(
       (k) =>
-        Object.keys(s.datasets[k].dimensions).length >= (type === 'line' || type === 'pivot' ? 2 : 1) &&
-        Object.keys(s.datasets[k].metrics).length > 0 &&
+        Object.keys(s.datasets[k].dimensions).length >=
+          (type === 'line' || type === 'pivot' ? 2 : 1) &&
+        Object.keys(s.datasets[k].metrics || {}).length > 0 &&
         draft.items.every(
           (i) => i.kind !== 'filters' || i.box.scope?.length || s.datasets[k].dimensions[i.box.field!],
         ),
-    ) || draft.charts[first].dataset
+    ) || (first ? draft.charts[first].dataset : Object.keys(s.datasets)[0])
   const d = s.datasets[dataset]
+  if (!d && type !== 'texts') throw Error('먼저 데이터셋을 등록하세요.')
   const { canvas } = s.resolved
   const box: Item['box'] = {
     x: 12,

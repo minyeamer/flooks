@@ -26,7 +26,7 @@ python3 examples/create_card.py --apply
 | GET /datasets, /charts, /dashboards | ID를 키로 하는 객체와 전체 설정의 ETag |
 | GET /{종류}/{id} | 단일 정의와 ETag |
 | GET /dashboards/{id}?view=render | 보기용 배치, 참조 차트, 공개 필드와 경고 |
-| GET /dashboards/{id}?view=edit | 편집용 원문과 revision, 사용 횟수, 표시용 기본값 |
+| GET /dashboards/{id}?view=edit | 편집용 원문과 revision, 사용 횟수, 표시용 기본값, 미배치 차트(availableCharts) |
 | POST /{종류} | ID를 포함한 개별 객체 생성 |
 | PATCH /{종류}/{id} | 중첩 객체 병합, 배열 전체 교체, null인 키 삭제 |
 | DELETE /{종류}/{id} | 설정 삭제. 참조가 남거나 마지막 대시보드이면 거절 |
@@ -34,6 +34,8 @@ python3 examples/create_card.py --apply
 | POST /validate | 같은 형식으로 저장 없이 검증. preview가 있으면 한 차트 조회 |
 | POST /query, /values | 등록 차트 조회, 필터 선택지 조회 |
 | GET /health | 설정 로드 상태 |
+
+리소스 조회 응답은 편집 모드에서 X-Flooks-Editor 헤더를, 데이터셋 쓰기까지 허용된 경우 X-Flooks-Dataset-Write 헤더도 반환합니다. 값은 enabled입니다. 대시보드는 빈 panels 배열로 생성할 수 있습니다. 배치가 없을 때 필터에는 dataset을 명시하세요.
 
 종류는 datasets, charts, dashboards 중 하나입니다. JSON 요청에는 Content-Type을 application/json으로 지정합니다. 쓰기 요청에 `?dryRun=true`를 붙이면 저장을 생략합니다. 설정 검증만으로는 BigQuery SQL의 실행 가능 여부를 알 수 없습니다.
 

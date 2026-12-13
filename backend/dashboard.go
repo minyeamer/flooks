@@ -10,7 +10,7 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 	if !validID.MatchString(d.Id) || c.Dashboards[d.Id].Id != "" {
 		return fmt.Errorf("invalid or duplicate dashboard id %q", d.Id)
 	}
-	if d.Canvas.Width <= 0 || d.Canvas.Height <= 0 || len(d.Panels) == 0 || d.DefaultDateRange != "yesterday" {
+	if d.Canvas.Width <= 0 || d.Canvas.Height <= 0 || d.Panels == nil || d.DefaultDateRange != "yesterday" {
 		return fmt.Errorf("invalid canvas, panels or defaultDateRange")
 	}
 	if _, e := time.LoadLocation(d.Timezone); e != nil {
@@ -42,7 +42,7 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 	}
 	seen := map[string]bool{}
 	for i, f := range d.Filters {
-		if f.Dataset == "" {
+		if f.Dataset == "" && len(d.Panels) > 0 {
 			f.Dataset = c.Charts[d.Panels[0].Chart].Dataset
 		}
 		if f.Operator == "" {

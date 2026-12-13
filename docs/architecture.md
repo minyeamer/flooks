@@ -1,6 +1,6 @@
 # 조회 흐름
 
-1. 브라우저의 App이 GET /api/v1/dashboards/sales_summary?view=render를 요청합니다. backend/config.go가 datasets, charts, dashboards 순으로 읽습니다. dataset.go는 JSON 자료형, dashboard.go는 참조 검증과 필드 선택을 담당합니다.
+1. 홈은 /api/v1/dashboards, /api/v1/charts, /api/v1/datasets의 ETag가 같은 목록을 표시합니다. 예제 보고서를 열면 App이 GET /api/v1/dashboards/sales_summary?view=render를 요청합니다. backend/config.go가 datasets, charts, dashboards 순으로 읽습니다. dataset.go는 JSON 자료형, dashboard.go는 참조 검증과 필드 선택을 담당합니다.
 2. Dashboard.tsx가 URL과 기본값으로 조건을 구성합니다. 먼저 끝나는 결과부터 그리기 위해 KPI와 나머지 패널을 별도로 요청합니다. Filter.tsx는 목록을 열 때만 값을 조회합니다.
 3. handler.go가 요청을 검증하고 기간과 필터 적용 대상이 같은 카드를 묶습니다. query.go는 로컬 SQL을 공통 테이블 식으로 감싸고 날짜 및 검색값을 바인딩합니다. 조건부 SUM은 일치 행이 없으면 NULL입니다.
 4. bigquery.go는 공식 클라이언트 한 개를 재사용합니다. 인증과 토큰 갱신은 이 클라이언트에 맡깁니다. 동시 작업 4개, 작업 제한 120초, 결과 25만 행, 기본 구간 최대 90일입니다. 같은 요청이 진행 중이면 완료를 기다립니다. cache.go는 SQL 및 바인딩 값으로 키를 만들고 정상 결과의 직렬화 본문을 최대 128 MiB, 10분간 보관합니다.
@@ -24,7 +24,7 @@ curl -sS http://localhost:5740/api/query -H 'Content-Type: application/json' -d 
 
 ## 편집 API
 
-1. UI는 [REST API](api.md)의 GET /api/v1/dashboards/{id}?view=edit로 대시보드와 차트 원문, 해시, 표시용 기본값과 참조 횟수를 받습니다.
+1. UI는 [REST API](api.md)의 GET /api/v1/dashboards/{id}?view=edit로 대시보드와 차트 원문, 배치 가능한 차트 목록(availableCharts), 해시, 표시용 기본값과 참조 횟수를 받습니다.
 2. [model.ts](../frontend/src/editor/model.ts)가 배치에 임시 키를 붙이고 [Editor.tsx](../frontend/src/editor/Editor.tsx)가 초안과 실행 취소 이력을 관리합니다. 저장할 때 임시 키를 빼고 원문과 달라진 차트와 배치만 operations로 만듭니다.
 3. 미리보기는 POST /api/v1/validate, 저장은 POST /api/v1/batch로 전달합니다. [api.go](../backend/api.go)는 인증 및 권한을 확인한 뒤 개별 변경도 같은 작업 형식으로 변환합니다. [resources.go](../backend/resources.go)가 메모리 사본에 변경을 적용하고 기존 Go 로더가 전체 설정을 검증합니다.
 4. 미리보기는 파일 잠금을 해제하고 한 차트의 조회를 실행합니다. 저장은 [editor_files.go](../backend/editor_files.go)에서 원본 해시를 다시 비교한 뒤 변경된 파일만 교체합니다. 이전 버전의 편집 경로는 호환용으로 유지합니다.

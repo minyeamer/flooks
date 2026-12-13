@@ -1,0 +1,134 @@
+import type { Config, Dataset, Definition } from '../types'
+
+export const labels = { dashboard: '대시보드', chart: '차트', dataset: '데이터셋' }
+export type Kind = keyof typeof labels
+export const types: Record<string, string> = {
+  scorecard: '스코어카드',
+  line: '선 그래프',
+  bar: '막대그래프',
+  table: '표',
+  pivot: '피벗 표',
+}
+export type Board = Config['dashboard']
+export type Resource = Board | Definition | (Dataset & { id: string })
+export type Entry = {
+  kind: Kind
+  id: string
+  name: string
+  key: string
+  data: Resource
+  info: string
+}
+export type Library = {
+  entries: Entry[]
+  editor: boolean
+  admin: boolean
+  revision: string
+  datasets: Config['datasets']
+}
+
+export function readList(key: string): string[] {
+  try {
+    const data = JSON.parse(localStorage.getItem('flooks.' + key) || '[]')
+    if (Array.isArray(data)) return data.filter((v) => typeof v === 'string')
+  } catch {}
+  return []
+}
+export function storeList(key: string, list: string[]) {
+  try {
+    localStorage.setItem('flooks.' + key, JSON.stringify(list))
+  } catch {}
+}
+export function visit(key: string) {
+  storeList('recent', [key, ...readList('recent').filter((v) => v !== key)].slice(0, 20))
+}
+export function link(kind: Kind, id: string) {
+  return kind === 'dashboard'
+    ? '?dashboard=' + encodeURIComponent(id)
+    : '?home=' + kind + '&id=' + encodeURIComponent(id)
+}
+export function matches(entry: Entry, query: string) {
+  return [entry.id, entry.name, entry.info].some((s) =>
+    s.toLowerCase().includes(query.trim().toLowerCase()),
+  )
+}
+export function blank(id: string, title: string, width: number, height: number) {
+  return {
+    id,
+    title,
+    timezone: 'Asia/Seoul',
+    defaultDateRange: 'yesterday',
+    canvas: { width, height, background: '#ffffff' },
+    panels: [],
+  }
+}
+
+export function imported(kind: Kind, input: unknown) {
+  const rows = kind === 'chart' && Array.isArray(input) ? input : [input]
+  if (
+    !rows.length ||
+    rows.some((v) => !v || typeof v.id !== 'string' || !/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(v.id))
+  )
+    throw Error('유효한 ID가 있는 JSON 파일을 선택하세요.')
+  return rows.map((data) => ({ resource: kind, action: 'create', data }))
+}
+
+export async function loadLibrary(token: string): Promise<Library> {
+  const responses = await Promise.all(
+    ['dashboards', 'charts', 'datasets'].map((path) =>
+      fetch('/api/v1/' + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} }),
+    ),
+  )
+  const [boards, charts, datasets] = (await Promise.all(
+    responses.map(async (r) => {
+      const value = await r.json()
+      if (!r.ok) throw Error(value.error)
+      return value
+    }),
+  )) as [Record<string, Board>, Config['charts'], Config['datasets']]
+  const headers = responses[0].headers
+  const tag = headers.get('ETag')
+  if (!tag || responses.some((r) => r.headers.get('ETag') !== tag))
+    throw Error('목록을 불러오는 중 설정이 변경되었습니다. 새로고침하세요.')
+  const entries: Entry[] = []
+  function append(kind: Kind, data: Resource, title: string, info: string) {
+    entries.push({
+      kind,
+      id: data.id,
+      key: kind + '/' + data.id,
+      name: title || data.id,
+      data,
+      info,
+    })
+  }
+  for (const d of Object.values(boards))
+    append(
+      'dashboard',
+      d,
+      d.title,
+      `차트 ${d.panels.length}개 · ${d.canvas.width} × ${d.canvas.height}`,
+    )
+  for (const c of Object.values(charts)) {
+    const ds = datasets[c.dataset]
+    append(
+      'chart',
+      c,
+      c.title || ds.metrics?.[c.metric]?.label,
+      `${types[c.type]} · ${ds.name || c.dataset}`,
+    )
+  }
+  for (const [id, d] of Object.entries(datasets))
+    append(
+      'dataset',
+      { ...d, id },
+      d.name,
+      `차원 ${Object.keys(d.dimensions).length}개 · 지표 ${Object.keys(d.metrics || {}).length}개`,
+    )
+  return {
+    entries,
+    editor: headers.has('X-Flooks-Editor'),
+    admin: headers.has('X-Flooks-Dataset-Write'),
+    revision: tag.replaceAll('"', ''),
+    datasets,
+  }
+}

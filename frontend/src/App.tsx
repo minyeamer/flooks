@@ -2,7 +2,15 @@ import { useState, useEffect } from 'react'
 import Dashboard from './components/Dashboard'
 import { api } from './api'
 import type { Config } from './types'
+import Home from './home/Home'
+import { visit } from './home/library'
+
 export default function App() {
+  const p = new URLSearchParams(location.search)
+  return p.has('dashboard') || (p.size && !p.has('home')) ? <Report /> : <Home />
+}
+
+function Report() {
   const [config, set] = useState<Config>(),
     [error, fail] = useState('')
   useEffect(() => {
@@ -10,6 +18,7 @@ export default function App() {
     api<Config>('dashboards/' + encodeURIComponent(id) + '?view=render')
       .then((c) => {
         document.title = c.dashboard.title + ' · Flooks'
+        visit('dashboard/' + c.dashboard.id)
         set(c)
       })
       .catch((e) => fail(e.message))
@@ -17,6 +26,8 @@ export default function App() {
   return config ? (
     <Dashboard config={config} />
   ) : (
-    <p className="notice">{error || '보고서를 불러오는 중…'}</p>
+    <p className="notice">
+      {error || '보고서를 불러오는 중…'} {error && <a href="/">홈</a>}
+    </p>
   )
 }

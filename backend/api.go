@@ -117,6 +117,12 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	if read {
+		if s.editor {
+			w.Header().Set("X-Flooks-Editor", "enabled")
+			if admin {
+				w.Header().Set("X-Flooks-Dataset-Write", "enabled")
+			}
+		}
 		w.Header().Set("ETag", `"`+rev+`"`)
 		cfg, e := all.validate()
 		if e != nil {
@@ -129,7 +135,19 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 				fail(404, e.Error())
 				return
 			}
-			send(200, Row{"document": doc, "usage": usage, "datasets": public(cfg), "resolved": cfg.Dashboards[id]})
+			// 공유할 차트도 동일한 revision의 원문을 사용한다.
+			catalog, err := all.resources("chart")
+			if err != nil {
+				fail(400, err.Error())
+				return
+			}
+			available := map[string]json.RawMessage{}
+			for key, entry := range catalog {
+				if _, used := doc.Charts[key]; !used {
+					available[key] = entry.value
+				}
+			}
+			send(200, Row{"document": doc, "availableCharts": available, "usage": usage, "datasets": public(cfg), "resolved": cfg.Dashboards[id]})
 			return
 		}
 		entries, e := all.resources(kind)

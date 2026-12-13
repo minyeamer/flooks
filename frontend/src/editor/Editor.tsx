@@ -4,6 +4,7 @@ import { place } from '../utils/place'
 import Chart from '../components/Chart'
 import {
   begin,
+  placeChart,
   operations,
   copyItem,
   move,
@@ -39,11 +40,18 @@ const Preview = memo(function Preview({
   }
   const d = session.datasets[c.dataset]
   if (!result)
-    return <div className="loading">{c.title || d.metrics[c.metric]?.label || c.id} · 미리보기 필요</div>
+    return (
+      <div className="loading">{c.title || d.metrics[c.metric]?.label || c.id} · 미리보기 필요</div>
+    )
   return <Chart key={width + 'x' + height + JSON.stringify(c.sort)} c={c} d={d} result={result} />
 })
 
-type Props = { session: Session; selection: Selection; data: Record<string, Result>; close: () => void }
+type Props = {
+  session: Session
+  selection: Selection
+  data: Record<string, Result>
+  close: () => void
+}
 export default function Editor({ session: s, selection, data, close }: Props) {
   const d = s.resolved
   const [base] = useState(() => begin(s))
@@ -140,7 +148,12 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     let rest = items.filter((i) => i !== item)
     const id = item.box.chart
     if (id && !rest.some((i) => i.box.chart === id)) {
-      if (!rest.some((i) => i.box.chart)) return report('차트가 한 개 이상 필요합니다.')
+      if (!rest.some((i) => i.box.chart))
+        rest = rest.map((i) =>
+          i.kind === 'filters' && !i.box.dataset
+            ? { ...i, box: { ...i.box, dataset: charts[id].dataset } }
+            : i,
+        )
       if (rest.some((i) => i.box.scope?.includes(id) && i.box.scope.length === 1))
         return report('이 차트만 참조하는 필터의 적용 범위를 먼저 바꿔 주세요.')
       rest = rest.map((i) =>
@@ -424,6 +437,20 @@ export default function Editor({ session: s, selection, data, close }: Props) {
               ))}
             </select>
           </div>
+          <select
+            aria-label="기존 차트 배치"
+            value=""
+            onChange={(e) => add(placeChart(draft, e.target.value, d.canvas))}
+          >
+            <option value="" disabled>
+              ＋ 기존 차트 배치 (공유)
+            </option>
+            {Object.values(charts).map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.title || s.datasets[a.dataset].metrics[a.metric]?.label || a.type} · {a.id}
+              </option>
+            ))}
+          </select>
           {!item ? (
             <div className="guide">
               <h2>캔버스 편집</h2>보고서에서 요소를 선택하거나 위 목록에서 원하는 배치를 찾으세요.

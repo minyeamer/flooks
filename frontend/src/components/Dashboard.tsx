@@ -93,9 +93,11 @@ export default function Dashboard({ config }: { config: Config }) {
   return (
     <>
       <header>
-        <b>
-          <i>F</i> flooks
-        </b>
+        <a href="/" aria-label="홈" style={{ textDecoration: 'none' }}>
+          <b>
+            <i>F</i> flooks
+          </b>
+        </a>
         <span>{d.title}</span>
         <nav>
           {config.editor && <button onClick={start}>편집</button>}
@@ -107,9 +109,21 @@ export default function Dashboard({ config }: { config: Config }) {
         </nav>
       </header>
       {message && <div className="notice">{message}</div>}
-      {config.warning && <div className="notice">마지막 정상 설정을 표시합니다 · {config.warning}</div>}
+      {config.warning && (
+        <div className="notice">마지막 정상 설정을 표시합니다 · {config.warning}</div>
+      )}
       <main style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}>
         <article style={{ ...d.canvas, transform: 'scale(' + scale + ')' }}>
+          {!d.panels.length && !d.texts?.length && !d.filters.length && (
+            <div style={{ top: '40%', width: '100%', textAlign: 'center', color: '#697189' }}>
+              <h2>빈 대시보드</h2>
+              {config.editor && (
+                <button className="primary" onClick={start}>
+                  첫 차트 배치하기
+                </button>
+              )}
+            </div>
+          )}
           {d.texts?.map((t, i) => (
             <strong key={i} style={{ ...place(t), fontSize: t.size, color: t.color }}>
               {t.text}
