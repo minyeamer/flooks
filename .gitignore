@@ -3,6 +3,7 @@
 !.env.example
 /config/
 /docs/draft/
+/scripts/
 *.local.*
 /private/
 /secrets/

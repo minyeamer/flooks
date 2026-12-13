@@ -60,8 +60,14 @@ func load(root string) (*Config, error) {
 				if e = decode(b, &d); e != nil {
 					return e
 				}
-				if !validID.MatchString(d.Id) || c.Datasets[d.Id].Id != "" || d.Dimensions[d.DateField].Type != "date" || filepath.Base(d.Sql) != d.Sql || filepath.Ext(d.Sql) != ".sql" {
-					return fmt.Errorf("%s: invalid or duplicate id, dateField or sql", d.Id)
+				if !validID.MatchString(d.Id) || c.Datasets[d.Id].Id != "" {
+					return fmt.Errorf("invalid or duplicate dataset id %q", d.Id)
+				}
+				if d.Dimensions[d.DateField].Type != "date" {
+					return fmt.Errorf("invalid dateField %q", d.DateField)
+				}
+				if filepath.Base(d.Sql) != d.Sql || filepath.Ext(d.Sql) != ".sql" {
+					return fmt.Errorf("%s: invalid sql filename", d.Id)
 				}
 				sql, e := os.ReadFile(filepath.Join(filepath.Dir(path), d.Sql))
 				if e != nil {
@@ -93,7 +99,7 @@ func load(root string) (*Config, error) {
 						return fmt.Errorf("[%d] %s: %w", i, a.Id, e)
 					}
 					if e = c.check(a); e != nil {
-						return fmt.Errorf("%s: %w", a.Id, e)
+						return fmt.Errorf("[%d] %s: %w", i, a.Id, e)
 					}
 					c.Charts[a.Id] = a
 				}

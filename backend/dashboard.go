@@ -7,8 +7,11 @@ import (
 )
 
 func (c *Config) checkDashboard(d *Dashboard) error {
-	if !validID.MatchString(d.Id) || c.Dashboards[d.Id].Id != "" || d.Canvas.Width <= 0 || d.Canvas.Height <= 0 || len(d.Panels) == 0 || d.DefaultDateRange != "yesterday" {
-		return fmt.Errorf("invalid dashboard id, canvas, panels or defaultDateRange")
+	if !validID.MatchString(d.Id) || c.Dashboards[d.Id].Id != "" {
+		return fmt.Errorf("invalid or duplicate dashboard id %q", d.Id)
+	}
+	if d.Canvas.Width <= 0 || d.Canvas.Height <= 0 || len(d.Panels) == 0 || d.DefaultDateRange != "yesterday" {
+		return fmt.Errorf("invalid canvas, panels or defaultDateRange")
 	}
 	if _, e := time.LoadLocation(d.Timezone); e != nil {
 		return e
@@ -28,9 +31,12 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 		}
 	}
 	ids := map[string]bool{}
-	for _, p := range d.Panels {
-		if c.Charts[p.Chart].Id == "" || !p.Box.valid(d.Canvas) {
-			return fmt.Errorf("invalid panels.chart or position: %s", p.Chart)
+	for i, p := range d.Panels {
+		if c.Charts[p.Chart].Id == "" {
+			return fmt.Errorf("panels[%d].chart: unknown chart %q", i, p.Chart)
+		}
+		if !p.Box.valid(d.Canvas) {
+			return fmt.Errorf("panels[%d] %s: check x, y, width and height against canvas", i, p.Chart)
 		}
 		ids[p.Chart] = true
 	}
@@ -46,8 +52,26 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 			}
 		}
 		d.Filters[i] = f
-		if !validID.MatchString(f.Id) || seen[f.Id] || !f.Box.valid(d.Canvas) || !operatorOK(f.Operator) || !slices.Contains([]string{"text", "multiSelect"}, f.Type) || c.Datasets[f.Dataset].Dimensions[f.Field].Label == "" {
-			return fmt.Errorf("invalid filters.%s field, type, operator or position", f.Id)
+		if !validID.MatchString(f.Id) || seen[f.Id] {
+			return fmt.Errorf("filters[%d].id: invalid or duplicate id %q", i, f.Id)
+		}
+		if c.Datasets[f.Dataset].Id == "" {
+			return fmt.Errorf("filters[%d].dataset: unknown dataset", i)
+		}
+		if c.Datasets[f.Dataset].Dimensions[f.Field].Label == "" {
+			return fmt.Errorf("filters[%d].field: unknown dimension %q", i, f.Field)
+		}
+		if !f.Box.valid(d.Canvas) {
+			return fmt.Errorf("filters[%d]: invalid x, y, width or height", i)
+		}
+		if !operatorOK(f.Operator) {
+			return fmt.Errorf("filters[%d].operator: invalid operator", i)
+		}
+		if !slices.Contains([]string{"text", "multiSelect"}, f.Type) {
+			return fmt.Errorf("filters[%d].type: invalid type", i)
+		}
+		if len(f.Default) > 0 && !arity(f.Operator, len(f.Default)) {
+			return fmt.Errorf("filters[%d].default: wrong number of values", i)
 		}
 		seen[f.Id] = true
 		for _, k := range f.Scope {
@@ -66,7 +90,7 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 }
 
 func (b Box) valid(c Canvas) bool {
-	return b.X >= 0 && b.Y >= 0 && b.Width > 0 && b.Height > 0 && b.X+b.Width <= c.Width && b.Y+b.Height <= c.Height
+	return b.X >= 0 && b.Y >= 0 && b.Width > 0 && b.Height > 0 && b.X <= c.Width-b.Width && b.Y <= c.Height-b.Height
 }
 func applies(f Filter, id string) bool { return len(f.Scope) == 0 || slices.Contains(f.Scope, id) }
 func operatorOK(s string) bool {
@@ -77,8 +101,11 @@ func formatOK(s string) bool {
 }
 func (c *Config) check(a Chart) error {
 	d := c.Datasets[a.Dataset]
-	if d.Id == "" || !validID.MatchString(a.Id) || c.Charts[a.Id].Id != "" {
-		return fmt.Errorf("invalid dataset or duplicate id")
+	if d.Id == "" {
+		return fmt.Errorf("unknown dataset %q", a.Dataset)
+	}
+	if !validID.MatchString(a.Id) || c.Charts[a.Id].Id != "" {
+		return fmt.Errorf("invalid or duplicate chart id")
 	}
 	if a.TimeRange.Mode != "" && (a.TimeRange.Mode != "trailing" || a.TimeRange.Days < 1 || a.TimeRange.Days > 90) {
 		return fmt.Errorf("invalid timeRange")
@@ -135,9 +162,12 @@ func (c *Config) check(a Chart) error {
 			return fmt.Errorf("unknown metric %q", k)
 		}
 	}
-	for _, f := range a.Filters {
-		if d.Dimensions[f.Field].Label == "" || !operatorOK(f.Operator) || !arity(f.Operator, len(f.Value)) {
-			return fmt.Errorf("invalid filters.%s", f.Field)
+	for i, f := range a.Filters {
+		if d.Dimensions[f.Field].Label == "" {
+			return fmt.Errorf("filters[%d].field: unknown dimension %q", i, f.Field)
+		}
+		if !operatorOK(f.Operator) || !arity(f.Operator, len(f.Value)) {
+			return fmt.Errorf("filters[%d]: invalid operator or value count", i)
 		}
 	}
 	if a.Type == "scorecard" && len(a.Filters) > 0 && !sumExpr.MatchString(d.Metrics[a.Metric].Expression) {

@@ -2,15 +2,14 @@ import { useState, useEffect } from 'react'
 import { place } from '../utils/place'
 import type { Config, Selection, Result } from '../types'
 import { api } from '../api'
-import { yesterday } from '../utils/date'
+import { initialRange } from '../utils/date'
 import Chart from './Chart'
 import Filter from './Filter'
 
 function initial({ dashboard: d }: Config): Selection {
-  const p = new URLSearchParams(location.search),
-    day = yesterday(d.timezone)
+  const p = new URLSearchParams(location.search)
   return {
-    dateRange: { start: p.get('start') || day, end: p.get('end') || day },
+    dateRange: initialRange(p, d.timezone),
     filters: Object.fromEntries(
       d.filters.map((f) => [f.id, p.has(f.id) ? p.getAll(f.id).filter(Boolean) : f.default || []]),
     ),

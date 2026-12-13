@@ -11,6 +11,18 @@ import (
 )
 
 func main() {
+	// 오프라인 검사에서는 인증이나 HTTP 서버 초기화가 필요 없다.
+	if len(os.Args) > 1 {
+		if len(os.Args) != 3 || os.Args[1] != "validate" {
+			log.Fatal("Usage: flooks validate <config-directory>")
+		}
+		cfg, err := load(os.Args[2])
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.Printf("Valid configuration: %d datasets, %d charts, %d dashboards", len(cfg.Datasets), len(cfg.Charts), len(cfg.Dashboards))
+		return
+	}
 	client, e := bq.NewClient(context.Background(), os.Getenv("BIGQUERY_PROJECT_ID"))
 	if e != nil {
 		log.Fatal(e)
