@@ -1,0 +1,99 @@
+import type { Props } from '../types'
+import { format } from '../utils/format'
+import { shift } from '../utils/date'
+import Plot from './Plot'
+export default function LineChart({ c, rows, end }: Props) {
+  const sums = new Map<string, number>(),
+    series = new Map<string, Map<string, number>>()
+  const dates = [...new Set(rows.map((r) => String(r[c.x])))].sort()
+  for (const r of rows) {
+    const key = String(r[c.series])
+    sums.set(key, (sums.get(key) || 0) + Number(r[c.y]))
+  }
+  const keys = [...sums.keys()]
+    .sort((a, b) => sums.get(b)! - sums.get(a)! || a.localeCompare(b))
+    .slice(0, c.topN || undefined)
+  for (const key of keys) series.set(key, new Map())
+  for (const r of rows) {
+    const name = String(r[c.series]),
+      day = String(r[c.x])
+    if (!keys.includes(name) && !c.other) continue
+    const key = keys.includes(name) ? name : '기타'
+    if (!series.has(key)) series.set(key, new Map())
+    const values = series.get(key)!
+    values.set(day, (values.get(day) || 0) + Number(r[c.y]))
+  }
+  const bottom = c.legend.position === 'bottom'
+  const days =
+    c.timeRange.days && /^\d{4}-/.test(dates[0])
+      ? Array.from({ length: c.timeRange.days }, (_, i) =>
+          shift(end || dates.at(-1)!, 1 - c.timeRange.days + i),
+        )
+      : dates
+  return (
+    <Plot
+      title={c.title}
+      inset={c.inset}
+      options={{
+        color: [
+          '#2679ff',
+          '#ff9844',
+          '#af74ef',
+          '#93bd42',
+          '#f868a3',
+          '#5859bb',
+          '#e4b46c',
+          '#b2c4e0',
+          '#319996',
+        ],
+        grid: {
+          top: bottom ? 6 : c.inset ? 54 : 46,
+          bottom: bottom ? 54 : 6,
+          left: 6,
+          right: 18,
+          containLabel: true,
+        },
+        legend: {
+          type: 'plain',
+          orient: 'horizontal',
+          left: 0,
+          width: c.inset ? 246 : 450,
+          itemGap: 6,
+          [bottom ? 'bottom' : 'top']: 0,
+          itemWidth: 13,
+          itemHeight: 3,
+          icon: 'roundRect',
+          textStyle: { width: c.inset ? 53 : 62, overflow: 'truncate', fontSize: 11 },
+          tooltip: { show: true },
+        },
+        tooltip: {
+          trigger: 'axis',
+          confine: true,
+          renderMode: 'richText',
+          valueFormatter: (v: number) => format(v, c.tooltipFormat),
+        },
+        xAxis: {
+          type: 'category',
+          data: days,
+          boundaryGap: false,
+          axisLabel: {
+            fontSize: 11,
+            formatter: (s: string) => (c.xFormat === 'MM/DD' ? s.slice(5).replace('-', '/') : s),
+          },
+        },
+        yAxis: {
+          type: 'value',
+          splitNumber: 4,
+          axisLabel: { formatter: (n: number) => format(n, c.yFormat) },
+        },
+        series: [...series].map(([name, v]) => ({
+          name,
+          type: 'line',
+          showSymbol: false,
+          lineStyle: { width: 1.7 },
+          data: days.map((day) => v.get(day) ?? null),
+        })),
+      }}
+    />
+  )
+}

@@ -1,0 +1,64 @@
+# Flooks
+
+Flooks는 BigQuery 데이터를 조회하고 시각화하는 로컬 대시보드입니다. JSON으로 데이터셋, 차트, 대시보드 배치를 정의하고 SQL로 조회할 데이터를 지정합니다. 매출 요약 예제는 가상 데이터를 사용합니다.
+
+## 실행
+
+저장소 루트에서 처음 실행할 때만 아래 명령으로 빈 환경 파일과 예제를 준비합니다. 기존 파일이나 설정 폴더가 있으면 그대로 유지합니다.
+
+```bash
+test -e .env || cp .env.example .env
+test -e config || cp -R examples/config config
+```
+
+.env의 빈 항목 세 개에 본인의 작업 프로젝트, 실행 리전, 서비스 계정 파일의 절대 경로를 입력합니다. 예제도 BigQuery에서 SQL을 실행하므로 인증과 쿼리 실행 권한이 필요합니다.
+
+```bash
+docker compose up -d --build
+```
+
+[매출 요약 열기](http://localhost:5740) · [상태 확인](http://localhost:5740/api/health)
+
+- .env의 GOOGLE_SERVICE_ACCOUNT_FILE은 호스트에 있는 서비스 계정 JSON의 절대 경로입니다. Compose가 이 파일과 config 디렉터리를 읽기 전용으로 연결합니다. 키 파일을 저장소에 복사하지 마세요.
+- BIGQUERY_PROJECT_ID는 작업 실행 프로젝트이고 BIGQUERY_LOCATION은 실행 리전입니다. 실제 테이블을 연결하려면 로컬 config/datasets 안의 SQL을 수정합니다.
+- FLOOKS_PORT 기본값은 5740입니다. 로그인 없는 개인용 서비스로 127.0.0.1에서만 접속합니다. 외부에 공개하지 마세요.
+- 입력 검색은 Enter 또는 포커스 이동으로, 선택 목록과 날짜는 적용 버튼으로 반영됩니다. 목록에서 전체를 누르고 적용하면 해당 제한이 해제됩니다.
+- URL에 필터와 날짜가 남습니다. 매일 어제를 보려면 주소에 날짜가 없는 루트를 북마크하거나 초기화를 누르세요.
+- 브라우저 새로고침은 설정을 다시 읽습니다. 보고서 상단의 새로고침은 현재 조건으로 Go와 BigQuery 결과 캐시를 건너뜁니다. 실제 BigQuery 작업 비용이 발생할 수 있습니다.
+
+## 편집
+
+[결제금액 카드의 코드 흐름](docs/payment-scorecard.md)에서 설정 파일, API, SQL, React 표시 순서로 따라갈 수 있습니다.
+
+| 바꿀 내용 | 공개 예제 |
+|---|---|
+| 배치와 필터 | [sales_summary.json](examples/config/dashboards/sales_summary.json) |
+| 카드와 표시 단위 | [scorecards.json](examples/config/charts/sales/scorecards.json) |
+| 필드명과 계산식 | [sales.json](examples/config/datasets/sales.json) |
+| 조회 SQL | [sales.sql](examples/config/datasets/sales.sql) |
+
+설정은 `config/`에서 편집합니다. `.env`와 `config/`는 Git에서 제외되므로 별도로 백업하세요. 필터 값과 날짜가 URL에 포함되므로 링크를 공유하기 전에 내용을 확인하세요.
+
+[카드 추가 예시와 설정 안내](docs/configuration.md) · [코드 구조와 API](docs/architecture.md)
+
+## 운영과 개발
+
+```bash
+docker compose logs --tail 40 flooks
+docker compose down
+```
+
+Go 또는 React 변경 후에는 실행 명령으로 다시 빌드합니다. React만 개발할 때는 컨테이너를 실행해 둔 채 아래 명령을 사용합니다. Vite는 기본 포트 5740으로 API를 전달합니다.
+
+```bash
+(cd frontend && npm ci && npm run dev)
+```
+
+로컬 테스트는 Go 1.26.3 이상과 Node 22.13 이상에서 실행합니다. 테스트 자체는 BigQuery를 호출하지 않습니다.
+
+```bash
+(cd backend && go test -race ./... && go vet ./...)
+(cd frontend && npm ci && npm test && npm run build)
+```
+
+설정 경고가 보이면 표시된 파일을 고치고 브라우저를 다시 로드하세요. SQL 오류는 해당 차트에 표시됩니다. 시작에 실패하면 서비스 계정 파일 존재 여부, 프로젝트와 리전, 쿼리 작업 및 테이블 함수 접근 권한을 확인하세요. 상태 API는 서버와 설정만 점검합니다.

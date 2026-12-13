@@ -1,0 +1,144 @@
+import { useState } from 'react'
+import type { Props, Row } from '../types'
+import { format } from '../utils/format'
+
+type Group = { path: string[]; cells: Map<string, Row>; children: Set<string> }
+export default function PivotTable({ c, d, rows }: Props) {
+  const [fold, set] = useState<string[]>([])
+  const tree = new Map<string, Group>(),
+    names = new Map<string, string>(),
+    max = new Map<string, number>()
+  function group(path: string[]) {
+    const key = JSON.stringify(path)
+    if (!tree.has(key)) tree.set(key, { path, cells: new Map(), children: new Set() })
+    return tree.get(key)!
+  }
+  for (const r of rows) {
+    const path = c.rows.slice(0, Number(r._depth)).map((k) => String(r[k] ?? '—'))
+    const labels = c.columns.map((k) => String(r[k] ?? '—')),
+      col = JSON.stringify(labels)
+    names.set(col, labels.join(' / '))
+    group(path).cells.set(col, r)
+    if (path.length) group(path.slice(0, -1)).children.add(JSON.stringify(path))
+    if (path.length === c.rows.length)
+      for (const k of c.metrics)
+        max.set(col + k, Math.max(max.get(col + k) || 0, Math.abs(Number(r[k]))))
+  }
+  const root = group([]),
+    sort = c.sort.field || c.metrics[0],
+    dir = c.sort.direction === 'asc' ? 1 : -1
+  const cols = [...names.keys()]
+    .sort((a, b) => dir * (Number(root.cells.get(a)?.[sort]) - Number(root.cells.get(b)?.[sort])))
+    .slice(0, c.topN || undefined)
+  const sum = (g: Group) => Array.from(g.cells.values()).reduce((s, r) => s + Number(r[sort]), 0)
+  const visible: Group[] = []
+  function visit(g: Group) {
+    if (g.path.length && (!g.children.size || fold.includes(JSON.stringify(g.path)))) {
+      visible.push(g)
+      return
+    }
+    const children = [...g.children].map((id) => tree.get(id)!)
+    children.sort(
+      (a, b) => dir * (sum(a) - sum(b)) || JSON.stringify(a.path).localeCompare(JSON.stringify(b.path)),
+    )
+    children.forEach(visit)
+  }
+  visit(root)
+  function cells(g: Group) {
+    return cols.flatMap((col) =>
+      c.metrics.map((k) => {
+        const r = g.cells.get(col),
+          val = r ? r[k] : 0,
+          color = c.heatmap?.[k],
+          weight = Math.min(1, Math.abs(Number(val)) / (max.get(col + k) || 1))
+        return (
+          <td
+            className="num"
+            key={col + k}
+            style={{
+              background:
+                color && g !== root
+                  ? 'color-mix(in srgb, ' + color + ' ' + weight * 100 + '%, white)'
+                  : undefined,
+            }}
+          >
+            {format(val, d.metrics[k].format)}
+          </td>
+        )
+      }),
+    )
+  }
+  return (
+    <>
+      <div className="strip">
+        {c.topN ? '상위 ' + c.topN + '개 · ' : ''}
+        {[...c.columns, ...c.metrics].map((k) => (d.dimensions[k] || d.metrics[k]).label).join(' / ')}
+      </div>
+      <div className="scroll pivot">
+        <table aria-label={c.title}>
+          <thead>
+            <tr>
+              <th colSpan={c.rows.length} />
+              {cols.map((col) => (
+                <th className="num" key={col} colSpan={c.metrics.length}>
+                  {names.get(col)}
+                </th>
+              ))}
+            </tr>
+            <tr>
+              {c.rows.map((k) => (
+                <th key={k}>{d.dimensions[k].label}</th>
+              ))}
+              {cols.flatMap((col) =>
+                c.metrics.map((k) => (
+                  <th className="num" key={col + k}>
+                    {d.metrics[k].label}
+                  </th>
+                )),
+              )}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((g, i) => (
+              <tr key={JSON.stringify(g.path)}>
+                {c.rows.map((k, j) => {
+                  const path = g.path.slice(0, j + 1),
+                    key = JSON.stringify(path),
+                    same = i > 0 && JSON.stringify(visible[i - 1].path.slice(0, j + 1)) === key
+                  return (
+                    <td key={k} title={g.path[j]}>
+                      {!same && j < g.path.length && (
+                        <>
+                          {j < c.rows.length - 1 && (
+                            <button
+                              aria-expanded={!fold.includes(key)}
+                              onClick={() =>
+                                set(fold.includes(key) ? fold.filter((x) => x !== key) : [...fold, key])
+                              }
+                            >
+                              {fold.includes(key) ? '⊞' : '⊟'}
+                            </button>
+                          )}
+                          {g.path[j]}
+                        </>
+                      )}
+                    </td>
+                  )
+                })}
+                {cells(g)}
+              </tr>
+            ))}
+          </tbody>
+          {c.showTotals && (
+            <tfoot>
+              <tr>
+                <td colSpan={c.rows.length}>총 합계</td>
+                {cells(root)}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </>
+  )
+}

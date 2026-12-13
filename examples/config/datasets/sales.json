@@ -1,0 +1,13 @@
+{
+  "id": "sales",
+  "name": "가상 매출",
+  "sql": "sales.sql",
+  "dateField": "order_date",
+  "dimensions": {
+    "order_date": {"label": "주문일자", "type": "date"}
+  },
+  "metrics": {
+    "payment_amount": {"label": "결제금액", "expression": "SUM(payment_amount)", "format": "number"},
+    "sku_quantity": {"label": "확정수량", "expression": "SUM(sku_quantity)", "format": "number"}
+  }
+}

@@ -1,0 +1,77 @@
+package main
+
+import (
+	bq "cloud.google.com/go/bigquery"
+	"context"
+	"encoding/json"
+	"fmt"
+	"google.golang.org/api/iterator"
+	"log"
+	"math/big"
+	"time"
+)
+
+type Row map[string]any
+type Store struct {
+	client *bq.Client
+	slots  chan struct{}
+	cache  Cache
+}
+
+func (s *Store) run(ctx context.Context, q Query, refresh bool) ([]Row, error) {
+	key, _ := json.Marshal(q)
+	return s.cache.get(key, refresh, func() ([]Row, error) {
+		// 같은 쿼리를 기다리는 다른 요청은 최초 탭을 닫아도 결과를 받는다.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 120*time.Second)
+		defer cancel()
+		select {
+		case s.slots <- struct{}{}:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		defer func() { <-s.slots }()
+		start := time.Now()
+		query := s.client.Query(q.SQL)
+		query.Parameters = q.Params
+		query.DisableQueryCache = refresh
+		job, e := query.Run(ctx)
+		if e != nil {
+			return nil, e
+		}
+		status, e := job.Wait(ctx)
+		if e != nil {
+			return nil, e
+		}
+		if status.Err() != nil {
+			return nil, status.Err()
+		}
+		it, e := job.Read(ctx)
+		if e != nil {
+			return nil, e
+		}
+		if it.TotalRows > 250000 {
+			return nil, fmt.Errorf("too many rows, narrow the date range")
+		}
+		rows := []Row{}
+		for {
+			var v map[string]bq.Value
+			e = it.Next(&v)
+			if e == iterator.Done {
+				break
+			}
+			if e != nil {
+				return nil, e
+			}
+			row := Row{}
+			for k, x := range v {
+				if r, ok := x.(*big.Rat); ok {
+					x, _ = r.Float64()
+				}
+				row[k] = x
+			}
+			rows = append(rows, row)
+		}
+		log.Printf("job=%s bytes=%d elapsed=%s rows=%d", job.ID(), status.Statistics.TotalBytesProcessed, time.Since(start), len(rows))
+		return rows, nil
+	})
+}

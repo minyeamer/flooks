@@ -1,0 +1,14 @@
+{
+  "id": "sales_summary",
+  "title": "가상 매출",
+  "canvas": {"width": 900, "height": 240, "background": "#FFFFFF"},
+  "timezone": "Asia/Seoul",
+  "defaultDateRange": "yesterday",
+  "filters": [],
+  "texts": [
+    {"text": "가상 매출", "size": 24, "color": "#28326A", "x": 24, "y": 12, "width": 210, "height": 40}
+  ],
+  "panels": [
+    {"chart": "payment_amount", "x": 24, "y": 100, "width": 260, "height": 90}
+  ]
+}

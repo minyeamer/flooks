@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+/config/
+/docs/draft/
+*.local.*
+/private/
+/secrets/
+*service*account*.json
+*credentials*.json
+*.pem
+*.key
+*.p12
+*.log
+node_modules/
+dist/
+.DS_Store

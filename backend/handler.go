@@ -1,0 +1,179 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+type Server struct {
+	mu     sync.Mutex
+	config *Config
+	store  Store
+}
+
+func (s *Server) reload() (*Config, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, e := load("config")
+	if e != nil {
+		return s.config, e.Error()
+	}
+	s.config = c
+	return c, ""
+}
+
+func public(c *Config) map[string]Dataset {
+	out := map[string]Dataset{}
+	for id, d := range c.Datasets {
+		ms := map[string]Field{}
+		for k, v := range d.Metrics {
+			v.Expression = ""
+			ms[k] = v
+		}
+		d.Metrics = ms
+		d.Sql = ""
+		out[id] = d
+	}
+	return out
+}
+
+func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	reply := func(v any) { json.NewEncoder(w).Encode(v) }
+	fail := func(code int, msg string) { w.WriteHeader(code); reply(Row{"error": msg}) }
+	path := strings.TrimPrefix(h.URL.Path, "/api/")
+	c, warning := s.reload()
+	if c == nil {
+		fail(500, warning)
+		return
+	}
+	if h.Method == "GET" {
+		switch path {
+		case "health":
+			reply(Row{"status": "ok", "warning": warning})
+		case "datasets":
+			reply(public(c))
+		case "charts":
+			reply(c.Charts)
+		case "dashboards":
+			reply(c.Dashboards)
+		default:
+			d, ok := c.Dashboards[strings.TrimPrefix(path, "dashboards/")]
+			if !ok || !strings.HasPrefix(path, "dashboards/") {
+				fail(404, "unknown dashboard")
+				return
+			}
+			charts := map[string]Chart{}
+			for _, p := range d.Panels {
+				charts[p.Chart] = c.Charts[p.Chart]
+			}
+			reply(Row{"dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
+		}
+		return
+	}
+	if h.Method != "POST" || !strings.HasPrefix(h.Header.Get("Content-Type"), "application/json") || path != "values" && path != "query" {
+		fail(400, "expected JSON POST")
+		return
+	}
+	var r Request
+	b, e := io.ReadAll(http.MaxBytesReader(w, h.Body, 128<<10))
+	if e != nil || decode(b, &r) != nil {
+		fail(400, "invalid request body")
+		return
+	}
+	if r.Filters == nil {
+		r.Filters = map[string][]string{}
+	}
+	for _, f := range c.Dashboards[r.Dashboard].Filters {
+		if _, ok := r.Filters[f.Id]; !ok && len(f.Default) > 0 {
+			r.Filters[f.Id] = f.Default
+		}
+	}
+	if e = r.validate(c); e != nil {
+		fail(400, e.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(h.Context(), 120*time.Second)
+	defer cancel()
+	d := c.Dashboards[r.Dashboard]
+	if path == "values" {
+		for _, f := range d.Filters {
+			if f.Id == r.Filter {
+				id := ""
+				if len(f.Scope) > 0 {
+					id = f.Scope[0]
+				}
+				q := c.build(r, []Chart{{Id: id, Dataset: f.Dataset}}, &f)
+				rows, e := s.store.run(ctx, q, r.Refresh)
+				if e != nil {
+					fail(502, e.Error())
+					return
+				}
+				reply(rows)
+				return
+			}
+		}
+		fail(400, "unknown filter")
+		return
+	}
+	reply(s.query(ctx, c, r))
+}
+
+func (s *Server) query(ctx context.Context, c *Config, r Request) Row {
+	d := c.Dashboards[r.Dashboard]
+	groups := map[string][]Chart{}
+	slices.Sort(r.Charts)
+	for _, id := range slices.Compact(r.Charts) {
+		a := c.Charts[id]
+		key := "single:" + id
+		if a.Type == "scorecard" {
+			key = a.Dataset + ":" + a.TimeRange.Mode + ":" + strconv.Itoa(a.TimeRange.Days)
+			for _, f := range d.Filters {
+				if applies(f, id) {
+					key += ":" + f.Id
+				}
+			}
+		}
+		groups[key] = append(groups[key], a)
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	out := Row{}
+	for _, group := range groups {
+		wg.Go(func() {
+			q := c.build(r, group, nil)
+			rows, err := s.store.run(ctx, q, r.Refresh)
+			mu.Lock()
+			defer mu.Unlock()
+			for _, a := range group {
+				if err != nil {
+					out[a.Id] = Row{"error": err.Error()}
+					continue
+				}
+				if a.Type != "scorecard" {
+					out[a.Id] = Row{"rows": rows, "end": r.DateRange.End}
+					continue
+				}
+				v := Row{}
+				for _, row := range rows {
+					if row["is_current"] == true {
+						v["value"] = row[a.Id]
+					} else {
+						v["previous"] = row[a.Id]
+					}
+				}
+				out[a.Id] = v
+			}
+		})
+	}
+	wg.Wait()
+	return out
+}

@@ -1,0 +1,10 @@
+[
+  {
+    "id": "payment_amount",
+    "type": "scorecard",
+    "dataset": "sales",
+    "metric": "payment_amount",
+    "comparison": "previous_period",
+    "style": {"padding": 10, "valueSize": 28}
+  }
+]

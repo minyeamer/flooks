@@ -1,0 +1,12 @@
+services:
+  flooks:
+    build: .
+    ports:
+      - "127.0.0.1:${FLOOKS_PORT:-5740}:5740"
+    environment:
+      BIGQUERY_PROJECT_ID: ${BIGQUERY_PROJECT_ID:?Set BIGQUERY_PROJECT_ID in .env}
+      BIGQUERY_LOCATION: ${BIGQUERY_LOCATION:?Set BIGQUERY_LOCATION in .env}
+      GOOGLE_APPLICATION_CREDENTIALS: /run/secrets/google.json
+    volumes:
+      - ./config:/app/config:ro
+      - ${GOOGLE_SERVICE_ACCOUNT_FILE:?Set GOOGLE_SERVICE_ACCOUNT_FILE in .env}:/run/secrets/google.json:ro

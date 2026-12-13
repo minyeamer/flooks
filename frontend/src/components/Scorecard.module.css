@@ -1,0 +1,26 @@
+.card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1.22;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.card > div:first-child {
+  opacity: 0.84;
+}
+.card > div:nth-child(2) {
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+.card > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+.card small {
+  color: #757d90;
+  font-size: 11px;
+}

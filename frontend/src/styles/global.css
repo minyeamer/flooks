@@ -1,0 +1,284 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: #eee;
+  color: #303441;
+  font:
+    14px 'Pretendard Variable',
+    sans-serif;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: transparent;
+}
+button {
+  cursor: pointer;
+  padding: 5px 9px;
+  border-radius: 5px;
+}
+button:hover {
+  background: #e7edff;
+  color: #28326a;
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+header,
+nav,
+header b,
+article > strong,
+.control,
+.picker,
+.control > button,
+footer {
+  display: flex;
+  align-items: center;
+}
+header {
+  background: white;
+  height: 54px;
+  padding: 0 24px;
+  gap: 18px;
+  border-bottom: 1px solid #ddd;
+}
+header b {
+  font-size: 21px;
+  color: #28326a;
+  gap: 8px;
+  letter-spacing: -0.6px;
+}
+header i {
+  background: #3f51b5;
+  color: white;
+  border-radius: 8px;
+  padding: 3px 9px;
+}
+header span {
+  border-left: 1px solid #ddd;
+  padding-left: 18px;
+  font-weight: 600;
+}
+nav {
+  margin-left: auto;
+  gap: 10px;
+}
+.primary,
+.picker button {
+  background: #3f51b5;
+  color: white;
+}
+main {
+  margin: 18px auto 36px;
+  position: relative;
+  overflow: clip;
+}
+article {
+  position: relative;
+  transform-origin: top left;
+  box-shadow: 0 2px 8px #0002;
+}
+article > * {
+  position: absolute;
+}
+section {
+  overflow: hidden;
+}
+h3 {
+  font-size: 17px;
+  color: #3f51b5;
+  margin: 0;
+  height: 25px;
+}
+.control,
+.picker {
+  background: white;
+  box-shadow: 0 1px 4px #17234730;
+  border: 1px solid #dadde5;
+  border-radius: 5px;
+  gap: 10px;
+  white-space: nowrap;
+  z-index: 2;
+}
+label.control,
+.picker {
+  padding: 0 9px;
+}
+.picker {
+  justify-content: space-between;
+  gap: 2px;
+}
+.picker input {
+  width: 136px;
+}
+.picker small {
+  position: absolute;
+  top: 46px;
+  color: #c33;
+}
+.control > button {
+  width: 100%;
+  justify-content: space-between;
+  height: 100%;
+}
+.control span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.control > input,
+aside > input {
+  border-bottom: 1px solid #ccc;
+  width: 100%;
+  min-width: 0;
+  padding: 4px;
+}
+.control:has(aside) {
+  z-index: 8;
+}
+aside {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  background: white;
+  width: max(100%, 225px);
+  box-shadow: 0 6px 24px #17234733;
+  padding: 12px;
+  border-radius: 6px;
+}
+aside div {
+  overflow: auto;
+  max-height: 240px;
+  margin: 10px 0;
+  white-space: normal;
+}
+aside label {
+  display: block;
+  padding: 4px;
+}
+aside button:last-child {
+  float: right;
+}
+.notice,
+.error,
+.loading {
+  padding: 10px;
+  background: #fff2ef;
+  color: #b3322d;
+  overflow: auto;
+  max-height: 100%;
+  word-break: break-word;
+}
+.loading {
+  background: #f5f7fc;
+  color: #607095;
+  height: 100%;
+}
+.scroll {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.strip,
+thead,
+.strip + div th {
+  background: #c5cae9;
+  color: #161c34;
+  font-weight: 600;
+}
+.strip {
+  padding: 6px 10px;
+  text-align: right;
+  height: 30px;
+}
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13.5px;
+  table-layout: fixed;
+}
+th,
+td {
+  padding: 7px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  height: 31px;
+}
+th button,
+td button {
+  padding: 0;
+  margin-right: 3px;
+}
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+thead,
+tfoot {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+}
+tfoot {
+  bottom: 0;
+  top: auto;
+  background: white;
+  font-weight: 700;
+  box-shadow: 0 -1px #dfe4f0;
+}
+tbody tr:nth-child(even) {
+  background: #f7f8fa;
+}
+tbody tr:hover {
+  background: #edf1ff;
+}
+footer {
+  justify-content: flex-end;
+  gap: 10px;
+  height: 32px;
+}
+footer button {
+  font-size: 22px;
+  padding: 0 10px;
+}
+.pivot {
+  height: calc(100% - 30px);
+}
+.pivot table {
+  table-layout: auto;
+}
+.pivot th,
+.pivot td {
+  min-width: 96px;
+  max-width: 230px;
+}
+.pivot thead,
+.pivot thead th {
+  background: white;
+  font-weight: 500;
+}
+.pivot td {
+  border: 1px solid white;
+}
+.pivot td button {
+  font-size: 15px;
+}
+
+.pivot td,
+.pivot th {
+  height: 29px;
+  padding: 5px 5px;
+  min-width: 92px;
+}
+.pivot td button {
+  line-height: 1;
+}
+main {
+  box-shadow: 0 1px 6px #0002;
+}

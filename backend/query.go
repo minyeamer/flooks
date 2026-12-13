@@ -1,0 +1,173 @@
+package main
+
+import (
+	bq "cloud.google.com/go/bigquery"
+	"cloud.google.com/go/civil"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+type Query struct {
+	SQL    string
+	Params []bq.QueryParameter
+}
+
+func (q *Query) bind(name string, v any) string {
+	if name == "" {
+		name = fmt.Sprintf("p%d", len(q.Params))
+	}
+	q.Params = append(q.Params, bq.QueryParameter{Name: name, Value: v})
+	return "@" + name
+}
+
+func arity(op string, n int) bool {
+	return op == "in" && n > 0 || op == "between" && n == 2 || (op == "eq" || op == "contains") && n == 1
+}
+func (q *Query) condition(f Condition, kind string) string {
+	col := "`" + f.Field + "`"
+	s := "CAST(" + col + " AS STRING)"
+	switch f.Operator {
+	case "eq":
+		return s + " = " + q.bind("", f.Value[0])
+	case "contains":
+		return "STRPOS(LOWER(" + s + "),LOWER(" + q.bind("", f.Value[0]) + ")) > 0"
+	case "between":
+		t := map[string]string{"date": "DATE", "number": "NUMERIC", "string": "STRING"}[kind]
+		return col + " BETWEEN CAST(" + q.bind("", f.Value[0]) + " AS " + t + ") AND CAST(" + q.bind("", f.Value[1]) + " AS " + t + ")"
+	default:
+		return s + " IN UNNEST(" + q.bind("", f.Value) + ")"
+	}
+}
+
+var sumExpr = regexp.MustCompile("(?i)^SUM[(](.+)[)]$")
+
+func date(t time.Time) civil.Date { return civil.DateOf(t) }
+func (r Request) validate(c *Config) error {
+	d, ok := c.Dashboards[r.Dashboard]
+	if !ok {
+		return fmt.Errorf("unknown dashboard")
+	}
+	from, e := time.Parse(time.DateOnly, r.DateRange.Start)
+	end, e2 := time.Parse(time.DateOnly, r.DateRange.End)
+	if e != nil || e2 != nil || end.Before(from) || end.Sub(from) >= 90*24*time.Hour {
+		return fmt.Errorf("invalid date range (1-90 days)")
+	}
+	for k, v := range r.Filters {
+		i := slices.IndexFunc(d.Filters, func(f Filter) bool { return f.Id == k })
+		if i < 0 || len(v) > 500 || len(v) > 0 && !arity(d.Filters[i].Operator, len(v)) {
+			return fmt.Errorf("invalid filter %s", k)
+		}
+		if d.Filters[i].Field == c.Datasets[d.Filters[i].Dataset].DateField {
+			for _, s := range v {
+				t, e := time.Parse(time.DateOnly, s)
+				if e != nil || t.Before(from) || t.After(end) {
+					return fmt.Errorf("invalid date selection")
+				}
+			}
+		}
+	}
+	if len(r.Charts) > len(d.Panels) {
+		return fmt.Errorf("too many charts")
+	}
+	for _, id := range r.Charts {
+		if !slices.ContainsFunc(d.Panels, func(p Panel) bool { return p.Chart == id }) {
+			return fmt.Errorf("unknown chart %q", id)
+		}
+	}
+	return nil
+}
+
+// 같은 데이터셋과 필터를 사용하는 카드들을 한 쿼리에서 계산한다.
+func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
+	a := charts[0]
+	d := c.Datasets[a.Dataset]
+	q := Query{}
+	start, _ := time.Parse(time.DateOnly, r.DateRange.Start)
+	end, _ := time.Parse(time.DateOnly, r.DateRange.End)
+	if a.TimeRange.Mode == "trailing" {
+		start = end.AddDate(0, 0, 1-a.TimeRange.Days)
+	}
+	days := int(end.Sub(start).Hours()/24) + 1
+	scores := a.Type == "scorecard"
+	first := start
+	if scores {
+		first = start.AddDate(0, 0, -days)
+	}
+	q.bind("start_date", date(first))
+	q.bind("end_date", date(end))
+	where := []string{"TRUE"}
+	for _, f := range c.Dashboards[r.Dashboard].Filters {
+		// 분류 선택지를 조회할 때 하위 분류 조건은 적용하지 않는다.
+		if option != nil && option.Id == f.Id && len(f.Scope) > 0 {
+			break
+		}
+		v := slices.Clone(r.Filters[f.Id])
+		if len(v) == 0 || !applies(f, a.Id) || option != nil && option.Id == f.Id {
+			continue
+		}
+		if scores && f.Field == d.DateField && f.Operator == "in" {
+			for _, s := range v {
+				t, _ := time.Parse(time.DateOnly, s)
+				v = append(v, date(t.AddDate(0, 0, -days)).String())
+			}
+		}
+		where = append(where, q.condition(Condition{f.Field, f.Operator, v}, d.Dimensions[f.Field].Type))
+	}
+	var cols []string
+	suffix := ""
+	switch {
+	case option != nil:
+		cols = []string{"DISTINCT CAST(`" + option.Field + "` AS STRING) AS choice"}
+		suffix = " ORDER BY choice LIMIT 5000"
+	case scores:
+		cols = append(cols, "`"+d.DateField+"` >= "+q.bind("current_start", date(start))+" AS is_current")
+		suffix = " GROUP BY is_current"
+		for _, card := range charts {
+			expr := d.Metrics[card.Metric].Expression
+			if len(card.Filters) > 0 {
+				var tests []string
+				for _, f := range card.Filters {
+					tests = append(tests, q.condition(f, d.Dimensions[f.Field].Type))
+				}
+				expr = "SUM(IF(" + strings.Join(tests, " AND ") + "," + sumExpr.FindStringSubmatch(expr)[1] + ",NULL))"
+			}
+			cols = append(cols, expr+" AS `"+card.Id+"`")
+		}
+	default:
+		for _, f := range a.Filters {
+			where = append(where, q.condition(f, d.Dimensions[f.Field].Type))
+		}
+		dims, ms := a.fields()
+		quoted := []string{}
+		for _, k := range dims {
+			quoted = append(quoted, "`"+k+"`")
+		}
+		cols = append(cols, quoted...)
+		for _, k := range ms {
+			cols = append(cols, d.Metrics[k].Expression+" AS `"+k+"`")
+		}
+		suffix = " GROUP BY " + strings.Join(quoted, ",")
+		// 각 단계 소계도 원본 행에서 집계해야 비율과 고유 개수가 정확하다.
+		if a.Type == "pivot" || a.Type == "table" {
+			n := len(a.Rows)
+			sets := []string{}
+			depth := fmt.Sprint(n)
+			for i := 0; i < n; i++ {
+				depth += "-GROUPING(" + quoted[i] + ")"
+			}
+			for i := n; i >= 0; i-- {
+				if i != n && a.Type == "table" && i != 0 {
+					continue
+				}
+				sets = append(sets, "("+strings.Join(slices.Concat(quoted[:i], quoted[n:]), ",")+")")
+			}
+			cols = append(cols, depth+" AS _depth")
+			suffix = " GROUP BY GROUPING SETS (" + strings.Join(sets, ",") + ")"
+		}
+	}
+	q.SQL = "WITH base AS (\n" + d.source + "\n) SELECT " + strings.Join(cols, ", ") + " FROM base WHERE " + strings.Join(where, " AND ") + suffix
+	return q
+}

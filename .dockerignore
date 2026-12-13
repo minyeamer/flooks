@@ -1,0 +1,7 @@
+*
+!backend/
+!frontend/
+frontend/node_modules
+frontend/dist
+**/.env*
+**/service_account.json
