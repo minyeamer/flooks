@@ -28,6 +28,7 @@ import {
   removeSelected,
   type Guides,
 } from './canvas'
+import DeveloperTools from './DeveloperTools'
 import { SelectionTools } from './SelectionTools'
 import './editor.css'
 
@@ -97,6 +98,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   const [outline, mark] = useState<Box>()
   const [guides, guide] = useState<Guides>({})
   const [transient, draw] = useState<Draft>()
+  const [tools, openTools] = useState(false)
   const [clip, showClip] = useState<string>()
   const [message, report] = useState(''),
     [busy, wait] = useState(false)
@@ -321,6 +323,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
       return (
         busy ||
         !!gesture.current ||
+        tools ||
         clip !== undefined ||
         (e.target instanceof Element &&
           e.target.matches('input,textarea,select,[contenteditable]'))
@@ -495,6 +498,16 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   }
   return (
     <div className="studio" data-layers={layers}>
+      {tools && item && (
+        <DeveloperTools
+          {...{ item, draft, session: s, selection: sel }}
+          close={() => openTools(false)}
+          apply={(next) => {
+            commit(next)
+            openTools(false)
+          }}
+        />
+      )}
       <header>
         <b>
           <i>F</i> flooks
@@ -794,6 +807,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
             </div>
           ) : (
             <>
+              <button onClick={() => openTools(true)}>개발자 도구</button>
               <h2>{kinds[c?.type || item.kind] || '조회 기간'}</h2>
               <div className="actions">
                 <button disabled={item.kind === 'datePicker'} onClick={duplicate}>

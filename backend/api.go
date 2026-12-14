@@ -58,6 +58,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(405, "expected POST")
 		return
 	}
+	inspect := r.URL.Query().Get("inspect")
 	var b batch
 	if !read {
 		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -114,6 +115,10 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			b.Revision = tag
 		}
 		b.DryRun = b.DryRun || path == "validate" || r.URL.Query().Get("dryRun") == "true"
+		if inspect != "" && (path != "validate" || b.Preview == nil || inspect != "sql" && inspect != "run") {
+			fail(400, "inspection requires validate, one preview and sql or run")
+			return
+		}
 		if b.Preview != nil && !b.DryRun {
 			fail(400, "preview requires validation")
 			return
@@ -249,6 +254,15 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 120*time.Second)
 		defer cancel()
+		if inspect != "" {
+			result, err := s.inspect(ctx, cfg, *q, inspect == "run")
+			if err != nil {
+				fail(502, "chart execution failed")
+				return
+			}
+			send(200, result)
+			return
+		}
 		send(200, s.query(ctx, cfg, *q))
 		return
 	}

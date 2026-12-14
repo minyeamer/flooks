@@ -19,6 +19,10 @@ type Store struct {
 }
 
 func (s *Store) run(ctx context.Context, q Query, refresh bool) ([]Row, error) {
+	return s.measured(ctx, q, refresh, nil)
+}
+
+func (s *Store) measured(ctx context.Context, q Query, refresh bool, info *execution) ([]Row, error) {
 	key, _ := json.Marshal(q)
 	return s.cache.get(key, refresh, func() ([]Row, error) {
 		// 같은 쿼리를 기다리는 다른 요청은 최초 탭을 닫아도 결과를 받는다.
@@ -31,6 +35,9 @@ func (s *Store) run(ctx context.Context, q Query, refresh bool) ([]Row, error) {
 		}
 		defer func() { <-s.slots }()
 		start := time.Now()
+		if info != nil {
+			info.Source = "BigQuery"
+		}
 		query := s.client.Query(q.SQL)
 		query.Parameters = q.Params
 		query.DisableQueryCache = refresh
@@ -44,6 +51,13 @@ func (s *Store) run(ctx context.Context, q Query, refresh bool) ([]Row, error) {
 		}
 		if status.Err() != nil {
 			return nil, status.Err()
+		}
+		if info != nil {
+			bytes := status.Statistics.TotalBytesProcessed
+			info.Bytes = &bytes
+			if stats, ok := status.Statistics.Details.(*bq.QueryStatistics); ok && stats.CacheHit {
+				info.Source = "BigQuery cache"
+			}
 		}
 		it, e := job.Read(ctx)
 		if e != nil {

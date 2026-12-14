@@ -92,7 +92,7 @@ func openAPI() Row {
 		add(path+"/{id}", "delete", "Delete "+k, nil, obj, id, dry, match)
 	}
 	add("/dataset-preview", "post", "Check SQL or execute a bounded preview (dataset token required)", Row{"type": "object", "required": []string{"sqlText", "dateRange"}, "properties": Row{"sqlText": str, "parameters": parameters, "dateRange": dateRange, "execute": Row{"type": "boolean"}}}, obj)
-	add("/validate", "post", "Validate operations or preview one chart", ref("batch"), obj, match)
+	add("/validate", "post", "Validate operations or preview one chart", ref("batch"), obj, match, Row{"name": "inspect", "in": "query", "description": "Return masked SQL only, or run the selected chart and include execution statistics", "schema": Row{"enum": []string{"sql", "run"}}})
 	add("/batch", "post", "Commit operations together", ref("batch"), obj, dry, match)
 	add("/query", "post", "Run chart queries", ref("request"), obj)
 	add("/values", "post", "List filter choices", ref("request"), array(obj))

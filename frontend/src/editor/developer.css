@@ -1,0 +1,108 @@
+.devTools {
+  width: min(1120px, 94vw);
+  height: min(780px, 90vh);
+  border: none;
+  border-radius: 16px;
+  padding: 20px;
+  color: #202c48;
+  background: white;
+  font-size: 14px;
+}
+.devTools[open],
+.devSplit > div {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.devTools::backdrop {
+  background: #10193780;
+}
+.devSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  flex: 1;
+  min-height: 0;
+}
+.devSplit > div {
+  min-height: 0;
+  overflow: auto;
+}
+.devRow,
+.devWords {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.devRow {
+  min-height: 34px;
+}
+.devTools strong {
+  font-size: 19px;
+}
+.devTools span,
+.devTools > .devRow code {
+  flex: 1;
+  overflow: auto;
+  max-height: 72px;
+  overflow-wrap: anywhere;
+}
+.devTools small {
+  font-size: 13px;
+  color: #526180;
+  line-height: 1.5;
+}
+.devTools button {
+  padding: 7px 11px;
+  border: 1px solid #d5dcea;
+  background: white;
+  border-radius: 7px;
+  color: #354565;
+  cursor: pointer;
+  font: inherit;
+}
+.devTools button:hover,
+.devTools button[aria-pressed='true'] {
+  background: #eef1ff;
+  color: #3049ba;
+  border-color: #acb8fb;
+}
+.devTools button.devApply {
+  background: #394ec0;
+  color: white;
+}
+.devTools button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.devTools textarea,
+.devTools pre {
+  flex: 1;
+  min-height: 120px;
+  resize: none;
+  padding: 14px;
+  border: 1px solid #dae0ee;
+  border-radius: 9px;
+  margin: 0;
+  background: #f6f8fc;
+  color: #263755;
+  overflow: auto;
+  white-space: pre;
+  font:
+    13px/1.65 ui-monospace,
+    monospace;
+}
+.devTools textarea {
+  background: white;
+}
+.devTools textarea:focus {
+  outline: 2px solid #6172dd;
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  .devSplit {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
+}
