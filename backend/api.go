@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -171,7 +172,11 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 					available[key] = entry.value
 				}
 			}
-			send(200, Row{"document": doc, "availableCharts": available, "usage": usage, "datasets": public(cfg), "resolved": cfg.Dashboards[id]})
+			params := map[string]any{}
+			for k, d := range cfg.Datasets {
+				params[k] = slices.Sorted(maps.Keys(d.Parameters))
+			}
+			send(200, Row{"parameterNames": params, "document": doc, "availableCharts": available, "usage": usage, "datasets": public(cfg), "resolved": cfg.Dashboards[id]})
 			return
 		}
 		entries, e := all.resources(kind)

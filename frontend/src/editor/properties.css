@@ -1,0 +1,33 @@
+.propertyTabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 4px;
+  background: #edf1ff;
+  border-radius: 9px;
+  gap: 4px;
+}
+.inspector .propertyTabs button[aria-pressed='true'] {
+  background: white;
+  color: #344ab6;
+  box-shadow: 0 1px 4px #18275726;
+}
+.styleField {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: end;
+}
+.chartSurface table {
+  font-size: var(--bodySize, 13.5px);
+}
+.chartSurface h3 {
+  font-size: var(--headingSize, 17px);
+}
+.chartSurface th,
+.chartSurface .strip {
+  font-size: var(--headingSize, inherit);
+}
+.chartSurface th button {
+  white-space: inherit;
+  text-align: inherit;
+}

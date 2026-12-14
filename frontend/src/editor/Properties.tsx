@@ -1,4 +1,7 @@
-import type { Definition, Dataset } from '../types'
+import { useState } from 'react'
+import { types } from '../home/library'
+import { conversions, resolvedChart } from '../utils/chart'
+import type { Definition, Dataset, ColumnStyle } from '../types'
 import { fresh, key, type Draft, type Item, type Session } from './model'
 
 export function newChart(type: string, d: Dataset, dataset: string, id: string) {
@@ -7,10 +10,18 @@ export function newChart(type: string, d: Dataset, dataset: string, id: string) 
   const x = d.dateField,
     series = Object.keys(d.dimensions).find((k) => k !== x)
   if (!metric) throw Error('등록된 지표가 없습니다.')
-  if ((type === 'line' || type === 'pivot') && !second) throw Error('두 개 이상의 차원이 필요합니다.')
+  if ((type === 'line' || type === 'pivot') && !second)
+    throw Error('두 개 이상의 차원이 필요합니다.')
   const options: Record<string, object> = {
     scorecard: { metric, comparison: 'previous_period' },
-    line: { x, series, y: metric, xFormat: 'MM/DD', yFormat: 'compact_ko', legend: { position: 'top' } },
+    line: {
+      x,
+      series,
+      y: metric,
+      xFormat: 'MM/DD',
+      yFormat: 'compact_ko',
+      legend: { position: 'top' },
+    },
     bar: { x: series || first, metrics: [metric] },
     table: { rows: [first], metrics: [metric], showTotals: true },
     pivot: { rows: [first], columns: [second], metrics: [metric], showTotals: true },
@@ -26,7 +37,10 @@ export function createItem(type: string, draft: Draft, s: Session): Draft {
           (type === 'line' || type === 'pivot' ? 2 : 1) &&
         Object.keys(s.datasets[k].metrics || {}).length > 0 &&
         draft.items.every(
-          (i) => i.kind !== 'filters' || i.box.scope?.length || s.datasets[k].dimensions[i.box.field!],
+          (i) =>
+            i.kind !== 'filters' ||
+            i.box.scope?.length ||
+            s.datasets[k].dimensions[i.box.field!],
         ),
     ) || (first ? draft.charts[first].dataset : Object.keys(s.datasets)[0])
   const d = s.datasets[dataset]
@@ -61,7 +75,7 @@ export function createItem(type: string, draft: Draft, s: Session): Draft {
       box.height = Math.min(260, canvas.height - 12)
     }
   }
-  return { charts, items: [...draft.items, item] }
+  return { ...draft, charts, items: [...draft.items, item] }
 }
 type Options = Record<string, string>
 const labels = (fields: Dataset['metrics']) =>
@@ -98,7 +112,12 @@ function field(
   return (
     <label>
       {label}
-      <input type={type} value={value ?? ''} placeholder={hint} onChange={(e) => set(e.target.value)} />
+      <input
+        type={type}
+        value={value ?? ''}
+        placeholder={hint}
+        onChange={(e) => set(e.target.value)}
+      />
     </label>
   )
 }
@@ -110,8 +129,15 @@ function flag(label: string, v: boolean, set: (v: boolean) => void) {
     </label>
   )
 }
-function list(label: string, values: string[], options: Options, update: (v: string[]) => void) {
-  const available = Object.fromEntries(Object.entries(options).filter(([k]) => !values.includes(k)))
+function list(
+  label: string,
+  values: string[],
+  options: Options,
+  update: (v: string[]) => void,
+) {
+  const available = Object.fromEntries(
+    Object.entries(options).filter(([k]) => !values.includes(k)),
+  )
   return (
     <div className="list">
       <b>{label}</b>
@@ -156,13 +182,15 @@ function values(label: string, current: string[], update: (v: string[]) => void)
   )
 }
 type Props = {
+  tab: string
+  commit: (v: Draft) => void
   session: Session
   draft: Draft
   item: Item
   patch: (v: Partial<Item['box']>) => void
   chart: (v: Definition) => void
 }
-export function Properties({ session: s, draft, item, patch, chart }: Props) {
+export function Properties({ session: s, draft, item, patch, chart, tab, commit }: Props) {
   const b = item.box
   const sets = Object.fromEntries(Object.entries(s.datasets).map(([k, d]) => [k, d.name || k]))
   const panels = draft.items.filter((i) => i.box.chart)
@@ -174,7 +202,64 @@ export function Properties({ session: s, draft, item, patch, chart }: Props) {
         {field('글자색', b.color!, (color) => patch({ color }), 'color')}
       </>
     )
-  if (item.kind === 'datePicker') return <p>조회 기간은 보기 모드에서 선택합니다.</p>
+  if (item.kind === 'datePicker') {
+    const names = new Set(
+      panels.flatMap((i) => s.parameterNames?.[draft.charts[i.box.chart!].dataset] || []),
+    )
+    const options = b.options || []
+    return (
+      <>
+        {flag('하루만 선택', !!b.single, (single) => patch({ single }))}
+        {pick(
+          '조회 배치 파라미터',
+          b.parameter || '',
+          { '': '사용 안 함', ...Object.fromEntries([...names].map((k) => [k, k])) },
+          (parameter) =>
+            patch({
+              parameter: parameter || undefined,
+              options: parameter ? [{ label: '기본', value: 0 }] : undefined,
+            }),
+        )}
+        {b.parameter && (
+          <>
+            <p>
+              첫 항목이 기본값입니다. 같은 이름의 정수 파라미터를 사용하는 차트에 적용됩니다.
+            </p>
+            {options.map((o, i) => {
+              const edit = (v: Partial<typeof o>) =>
+                patch({ options: options.map((a, j) => (i === j ? { ...a, ...v } : a)) })
+              return (
+                <div key={i} className="condition">
+                  <div className="tools">
+                    {field('배치 이름', o.label, (label) => edit({ label }))}
+                    {field('정수 값', o.value, (value) => edit({ value: +value }), 'number')}
+                  </div>
+                  <button
+                    disabled={options.length === 1}
+                    onClick={() => patch({ options: options.filter((_, j) => j !== i) })}
+                  >
+                    배치 삭제
+                  </button>
+                </div>
+              )
+            })}
+            <button
+              onClick={() =>
+                patch({
+                  options: [
+                    ...options,
+                    { label: '새 배치', value: Math.max(...options.map((o) => o.value)) + 1 },
+                  ],
+                })
+              }
+            >
+              ＋ 배치 추가
+            </button>
+          </>
+        )}
+      </>
+    )
+  }
   if (item.kind === 'filters') {
     const dataset = b.dataset || draft.charts[panels[0].box.chart!].dataset
     const choices = Object.fromEntries(
@@ -213,19 +298,75 @@ export function Properties({ session: s, draft, item, patch, chart }: Props) {
     (s.usage[c.id] || 0) -
     s.resolved.panels.filter((p) => p.chart === c.id).length +
     panels.filter((i) => i.box.chart === c.id).length
-  const style = c.style || {}
-  const design = (v: Partial<Definition['style']>) => update({ style: { ...style, ...v } })
   const conditions = c.filters || []
   const line = c.type === 'line',
     bar = c.type === 'bar',
     card = c.type === 'scorecard'
+  const variants = conversions(c, Object.keys(dims))
+  const changeFields = (rows: string[], metrics: string[], columns = c.columns) => {
+    const keys = [...rows, ...metrics, ...(columns || [])]
+    update({
+      rows,
+      metrics,
+      columns,
+      columnStyles:
+        c.columnStyles &&
+        Object.fromEntries(Object.entries(c.columnStyles).filter(([k]) => keys.includes(k))),
+      sort: c.sort && dims[c.sort.field] && !rows.includes(c.sort.field) ? undefined : c.sort,
+    })
+  }
+  if (tab === '스타일')
+    return (
+      <>
+        <Appearance {...{ draft, c, commit, chart }} />
+        {(line || bar) &&
+          pick(
+            '범례 위치',
+            c.legend?.position || 'top',
+            { top: '위', bottom: '아래' },
+            (position) => update({ legend: { position } }),
+          )}
+        {line && (
+          <>
+            {pick('세로축 형식', c.yFormat, formats, (yFormat) => update({ yFormat }))}
+            {pick('툴팁', c.tooltipFormat, formats, (tooltipFormat) =>
+              update({ tooltipFormat }),
+            )}
+            {flag('월/일 표시', c.xFormat === 'MM/DD', (v) =>
+              update({ xFormat: v ? 'MM/DD' : '' }),
+            )}
+          </>
+        )}
+        {!card && !line && !bar && (
+          <Columns {...{ c, update }} names={{ ...dims, ...metrics }} />
+        )}
+      </>
+    )
   return (
     <>
       <p>{c.id}</p>
       {count > 1 && (
-        <div className="notice">{count}개 배치에서 공유합니다. 별도로 수정하려면 복제하세요.</div>
+        <div className="notice">
+          {count}개 배치에서 공유합니다. 별도로 수정하려면 복제하세요.
+        </div>
       )}
-      {field('제목', c.title, (title) => update({ title }), 'text', metrics[c.metric] || '차트 제목')}
+      {Object.keys(variants).length > 0 &&
+        pick(
+          '차트 유형',
+          c.type,
+          Object.fromEntries([c.type, ...Object.keys(variants)].map((k) => [k, types[k]])),
+          (type) => {
+            const next = { ...c, ...variants[type], type }
+            chart(next)
+          },
+        )}
+      {field(
+        '제목',
+        c.title,
+        (title) => update({ title }),
+        'text',
+        metrics[c.metric] || '차트 제목',
+      )}
       {pick('데이터셋', c.dataset, sets, (k) => {
         try {
           const next = newChart(c.type, s.datasets[k], k, c.id)
@@ -237,6 +378,7 @@ export function Properties({ session: s, draft, item, patch, chart }: Props) {
               ...next,
               title: c.title,
               style: c.style,
+              preset: c.preset,
               format: c.format,
               decimals: c.decimals,
               comparison: c.comparison,
@@ -263,53 +405,18 @@ export function Properties({ session: s, draft, item, patch, chart }: Props) {
           {field(
             '소수 자릿수',
             c.decimals,
-            (v) => update({ decimals: v === '' ? null : Math.max(0, Math.min(12, Math.floor(+v))) }),
+            (v) =>
+              update({ decimals: v === '' ? null : Math.max(0, Math.min(12, Math.floor(+v))) }),
             'number',
             '자동',
           )}
-          <h4>스타일</h4>
-          <div className="tools">
-            {field('제목 크기', style.titleSize, (v) => design({ titleSize: +v }), 'number', '14')}
-            {field('숫자 크기', style.valueSize, (v) => design({ valueSize: +v }), 'number', '28')}
-            {field(
-              '비교 크기',
-              style.comparisonSize,
-              (v) => design({ comparisonSize: +v }),
-              'number',
-              '13',
-            )}
-            {field(
-              '안쪽 여백',
-              style.padding,
-              (v) => design({ padding: v === '' ? null : +v }),
-              'number',
-              '10',
-            )}
-            {field('글자색', style.color || '#353943', (color) => design({ color }), 'color')}
-            {field(
-              '배경색',
-              style.background || '#eceff8',
-              (background) => design({ background }),
-              'color',
-            )}
-          </div>
         </>
       )}
-      {(line || bar) && (
-        <>
-          {pick('가로축', c.x, dims, (x) => update({ x }))}
-          {pick('범례 위치', c.legend?.position || 'top', { top: '위', bottom: '아래' }, (position) =>
-            update({ legend: { position } }),
-          )}
-        </>
-      )}
+      {(line || bar) && <>{pick('가로축', c.x, dims, (x) => update({ x }))}</>}
       {line && (
         <>
           {pick('시리즈', c.series, dims, (series) => update({ series }))}
           {pick('세로축', c.y, metrics, (y) => update({ y }))}
-          {pick('세로축 형식', c.yFormat, formats, (yFormat) => update({ yFormat }))}
-          {pick('툴팁', c.tooltipFormat, formats, (tooltipFormat) => update({ tooltipFormat }))}
-          {flag('월/일 표시', c.xFormat === 'MM/DD', (v) => update({ xFormat: v ? 'MM/DD' : '' }))}
           {flag('나머지 합산', c.other, (other) => update({ other }))}
           {field(
             '최근 일수',
@@ -328,39 +435,33 @@ export function Properties({ session: s, draft, item, patch, chart }: Props) {
         field('상위 개수', c.topN, (v) => update({ topN: +v }), 'number', '전체')}
       {!card && !line && (
         <>
-          {!bar && list('행', c.rows, dims, (rows) => update({ rows }))}
+          {!bar && list('행', c.rows, dims, (rows) => changeFields(rows, c.metrics))}
           {c.type === 'pivot' && list('열', c.columns, dims, (columns) => update({ columns }))}
-          {list('지표', c.metrics, metrics, (metrics) => update({ metrics }))}
-          {pick('정렬 지표', c.sort?.field, { '': '기본값', ...metrics }, (field) =>
-            update({ sort: { field, direction: c.sort?.direction || 'desc' } }),
+          {list('지표', c.metrics, metrics, (metrics) =>
+            bar ? update({ metrics }) : changeFields(c.rows, metrics),
+          )}
+          {pick(
+            '정렬 기준',
+            c.sort?.field,
+            {
+              '': '기본값',
+              ...metrics,
+              ...(c.type === 'table'
+                ? Object.fromEntries(c.rows.map((k) => [k, dims[k]]))
+                : {}),
+            },
+            (field) => update({ sort: { field, direction: c.sort?.direction || 'desc' } }),
           )}
           {pick(
             '방향',
             c.sort?.direction || 'desc',
             { desc: '내림차순', asc: '오름차순' },
-            (direction) => update({ sort: { field: c.sort?.field || c.metrics[0], direction } }),
+            (direction) =>
+              update({ sort: { field: c.sort?.field || c.metrics[0], direction } }),
           )}
           {!bar && flag('합계 표시', c.showTotals, (showTotals) => update({ showTotals }))}
           {c.type === 'table' &&
             field('페이지당 행', c.pageSize, (v) => update({ pageSize: +v }), 'number', '50')}
-          {c.type === 'pivot' &&
-            c.metrics.map((k) => (
-              <div key={k}>
-                {flag(metrics[k] + ' 히트맵', !!c.heatmap?.[k], (on) => {
-                  const heatmap = { ...c.heatmap }
-                  if (on) heatmap[k] = '#acdaff'
-                  else delete heatmap[k]
-                  update({ heatmap })
-                })}
-                {c.heatmap?.[k] &&
-                  field(
-                    '색상',
-                    c.heatmap[k],
-                    (v) => update({ heatmap: { ...c.heatmap, [k]: v } }),
-                    'color',
-                  )}
-              </div>
-            ))}
         </>
       )}
       <h4>고정 조건</h4>
@@ -381,11 +482,227 @@ export function Properties({ session: s, draft, item, patch, chart }: Props) {
       <button
         onClick={() =>
           update({
-            filters: [...conditions, { field: Object.keys(dims)[0], operator: 'eq', value: [] }],
+            filters: [
+              ...conditions,
+              { field: Object.keys(dims)[0], operator: 'eq', value: [] },
+            ],
           })
         }
       >
         ＋ 조건 추가
+      </button>
+    </>
+  )
+}
+
+function Appearance({
+  draft,
+  c,
+  commit,
+  chart,
+}: {
+  draft: Draft
+  c: Definition
+  commit: Props['commit']
+  chart: Props['chart']
+}) {
+  const [shared, edit] = useState(false)
+  const [name, rename] = useState('')
+  const presets = draft.presets || {}
+  const id = c.preset || ''
+  const common = !!id && shared
+  const current = common ? presets[id] || {} : c.style || {}
+  const effective = common ? current : resolvedChart(c, presets).style || {}
+  function save(style: Partial<Definition['style']>, key = id) {
+    if (common || key !== id) {
+      commit({
+        ...draft,
+        presets: { ...presets, [key]: style },
+        charts: { ...draft.charts, [c.id]: { ...c, preset: key } },
+      })
+    } else chart({ ...c, style: style as Definition['style'] })
+  }
+  const card = c.type === 'scorecard',
+    plot = c.type === 'line' || c.type === 'bar'
+  const fields = [
+    'titleSize',
+    ...(!plot ? ['valueSize'] : []),
+    ...(card ? ['comparisonSize'] : []),
+    'padding',
+    ...(!plot ? ['color'] : []),
+    'background',
+  ] as (keyof Definition['style'])[]
+  const titles = {
+    titleSize: '제목 크기',
+    valueSize: card ? '숫자 크기' : '본문 크기',
+    comparisonSize: '비교 크기',
+    padding: '안쪽 여백',
+    color: '글자색',
+    background: '배경색',
+  }
+  return (
+    <>
+      {pick(
+        '스타일 프리셋',
+        id,
+        { '': '사용 안 함', ...Object.fromEntries(Object.keys(presets).map((k) => [k, k])) },
+        (preset) => {
+          edit(false)
+          chart({ ...c, preset: preset || undefined })
+        },
+      )}
+      <div className="tools">
+        {field('새 프리셋 이름', name, rename)}
+        <button
+          disabled={!name.trim() || Object.hasOwn(presets, name.trim())}
+          onClick={() => {
+            save({ ...effective }, name.trim())
+            rename('')
+            edit(true)
+          }}
+        >
+          프리셋 만들기
+        </button>
+      </div>
+      {id && (
+        <>
+          <div className="tools">
+            <button aria-pressed={!shared} onClick={() => edit(false)}>
+              개별 설정
+            </button>
+            <button aria-pressed={shared} onClick={() => edit(true)}>
+              공통 설정
+            </button>
+          </div>
+          <p>
+            {common
+              ? '이 대시보드에서 같은 프리셋을 쓰는 차트에 반영됩니다.'
+              : '개별 값이 우선합니다. 초기화하면 공통 값을 사용합니다.'}
+          </p>
+          {!common && <button onClick={() => save({})}>개별 설정 전체 초기화</button>}
+        </>
+      )}
+      {fields.map((k) => {
+        const color = k === 'color' || k === 'background'
+        const fallback = k === 'color' ? '#353943' : card ? '#eceff8' : '#ffffff'
+        const reset = () => {
+          const next = { ...current }
+          delete next[k]
+          save(next)
+        }
+        return (
+          <div key={k} className="styleField">
+            {field(
+              titles[k],
+              color
+                ? /^#[a-f0-9]{6}$/i.test(String(effective[k]))
+                  ? effective[k]!
+                  : fallback
+                : (effective[k] ?? ''),
+              (v) => (v === '' ? reset() : save({ ...current, [k]: color ? v : +v })),
+              color ? 'color' : 'number',
+              '기본값',
+            )}
+            <button
+              disabled={current[k] == null}
+              aria-label={titles[k] + ' 초기화'}
+              onClick={reset}
+            >
+              초기화
+            </button>
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
+function Columns({
+  c,
+  names,
+  update,
+}: {
+  c: Definition
+  names: Options
+  update: (v: Partial<Definition>) => void
+}) {
+  const [selected, select] = useState('')
+  const fields = [...c.rows, ...c.metrics]
+  const k = fields.includes(selected) ? selected : fields[0]
+  if (!k) return null
+  const v = c.columnStyles?.[k] || {},
+    rules = v.rules || []
+  const change = (patch: ColumnStyle) =>
+    update({ columnStyles: { ...c.columnStyles, [k]: { ...v, ...patch } } })
+  return (
+    <>
+      <h4>열 서식</h4>
+      {pick('대상 열', k, Object.fromEntries(fields.map((f) => [f, names[f]])), select)}
+      {pick(
+        '가로 정렬',
+        v.align || '',
+        { '': '기본값', left: '왼쪽', center: '가운데', right: '오른쪽' },
+        (align) => change({ align: align as ColumnStyle['align'] }),
+      )}
+      {flag('줄바꿈', !!v.wrap, (wrap) => change({ wrap }))}
+      {c.metrics.includes(k) && (
+        <>
+          {flag('열 합계 표시', !v.hideTotal, (on) => change({ hideTotal: !on }))}
+          {c.type === 'pivot' && (
+            <>
+              {flag('히트맵', !!c.heatmap?.[k], (on) => {
+                const heatmap = { ...c.heatmap }
+                if (on) heatmap[k] = '#acdaff'
+                else delete heatmap[k]
+                update({ heatmap })
+              })}
+              {c.heatmap?.[k] &&
+                field(
+                  '색상',
+                  c.heatmap[k],
+                  (color) => update({ heatmap: { ...c.heatmap, [k]: color } }),
+                  'color',
+                )}
+            </>
+          )}
+        </>
+      )}
+      <h4>조건부 서식</h4>
+      <p>위에서부터 처음 일치한 조건의 배경색을 적용합니다.</p>
+      {rules.map((r, i) => {
+        const patch = (a: Partial<typeof r>) =>
+          change({ rules: rules.map((o, j) => (i === j ? { ...o, ...a } : o)) })
+        return (
+          <div className="condition" key={i}>
+            {pick(
+              '조건',
+              r.operator,
+              {
+                eq: '일치',
+                contains: '포함',
+                lt: '미만',
+                lte: '이하',
+                gt: '초과',
+                gte: '이상',
+              },
+              (operator) => patch({ operator: operator as typeof r.operator }),
+            )}
+            <div className="tools">
+              {field('기준값', r.value, (value) => patch({ value }))}
+              {field('셀 배경색', r.color, (color) => patch({ color }), 'color')}
+            </div>
+            <button onClick={() => change({ rules: rules.filter((_, j) => i !== j) })}>
+              규칙 삭제
+            </button>
+          </div>
+        )
+      })}
+      <button
+        onClick={() =>
+          change({ rules: [...rules, { operator: 'lte', value: '0', color: '#ffd4ce' }] })
+        }
+      >
+        ＋ 규칙 추가
       </button>
     </>
   )

@@ -13,6 +13,29 @@
     "comparisonMode": { "enum": ["", "points"] },
     "format": { "enum": ["", "number", "compact_ko", "percent", "currency_krw", "date"] },
     "decimals": { "type": ["integer", "null"], "minimum": 0, "maximum": 12 },
+    "preset": { "type": "string" },
+    "columnStyles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "align": { "enum": ["", "left", "center", "right"] },
+          "wrap": { "type": "boolean" },
+          "hideTotal": { "type": "boolean" },
+          "rules": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["operator", "value", "color"],
+              "properties": {
+                "operator": { "enum": ["eq", "contains", "lt", "lte", "gt", "gte"] },
+                "value": { "type": "string" },
+                "color": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" }
+              }
+            }
+          }
+        }
+      }
+    },
     "style": {
       "type": "object",
       "additionalProperties": false,

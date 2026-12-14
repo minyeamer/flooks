@@ -3,6 +3,7 @@ import type { Box, Config, Definition, FilterDef, Selection } from '../types'
 type Board = Config['dashboard']
 type Document = Pick<Config, 'dashboard' | 'charts'> & { revision: string }
 export type Session = {
+  parameterNames?: Record<string, string[]>
   availableCharts?: Config['charts']
   document: Document
   datasets: Config['datasets']
@@ -13,18 +14,19 @@ export type Kind = 'panels' | 'texts' | 'filters' | 'datePicker'
 export type Item = {
   key: string
   kind: Kind
-  box: Box & Partial<FilterDef & Board['texts'][number] & { chart: string }>
+  box: Board['datePicker'] & Partial<FilterDef & Board['texts'][number] & { chart: string }>
 }
-export type Draft = { items: Item[]; charts: Config['charts'] }
+export type Draft = { presets?: Board['presets']; items: Item[]; charts: Config['charts'] }
 export const key = () => crypto.randomUUID()
 export function begin(s: Session): Draft {
   const { dashboard: d, charts } = s.document
   const items: Item[] = []
   for (const kind of ['texts', 'datePicker', 'filters', 'panels'] as const) {
-    const boxes = kind === 'datePicker' ? [d.datePicker ?? s.resolved.datePicker] : (d[kind] ?? [])
+    const boxes =
+      kind === 'datePicker' ? [d.datePicker ?? s.resolved.datePicker] : (d[kind] ?? [])
     for (const box of boxes) items.push({ key: key(), kind, box })
   }
-  return { items, charts: { ...s.availableCharts, ...charts } }
+  return { items, presets: d.presets, charts: { ...s.availableCharts, ...charts } }
 }
 
 export function placeChart(draft: Draft, id: string, canvas: Board['canvas']): Draft {
@@ -44,6 +46,7 @@ export function placeChart(draft: Draft, id: string, canvas: Board['canvas']): D
 
 export function serialize(s: Session, draft: Draft) {
   const dashboard = { ...s.document.dashboard }
+  if (draft.presets) dashboard.presets = draft.presets
   const list = (k: Kind) => draft.items.filter((i) => i.kind === k).map((i) => i.box)
   const date = list('datePicker')[0]
   if (dashboard.datePicker || date !== s.resolved.datePicker) dashboard.datePicker = date
@@ -51,7 +54,9 @@ export function serialize(s: Session, draft: Draft) {
     const boxes = list(k)
     if (dashboard[k] || boxes.length) Object.assign(dashboard, { [k]: boxes })
   }
-  const charts = Object.fromEntries(dashboard.panels.map((p) => [p.chart, draft.charts[p.chart]]))
+  const charts = Object.fromEntries(
+    dashboard.panels.map((p) => [p.chart, draft.charts[p.chart]]),
+  )
   return { dashboard, charts, revision: s.document.revision }
 }
 
@@ -67,7 +72,7 @@ export function selectionFor(s: Session, draft: Draft, sel: Selection): Selectio
         JSON.stringify(original.default) === JSON.stringify(f.default)
       filters[f.id!] = (same ? sel.filters[f.id!] : undefined) ?? f.default ?? []
     }
-  return { dateRange: sel.dateRange, filters }
+  return { dateRange: sel.dateRange, batch: sel.batch, filters }
 }
 
 export function signature(c: Definition) {
@@ -86,6 +91,7 @@ export function signature(c: Definition) {
     timeRange,
   } = c
   return JSON.stringify({
+    type: c.type,
     dataset,
     metric,
     filters,
@@ -101,7 +107,13 @@ export function signature(c: Definition) {
   })
 }
 
-export function move(b: Box, dx: number, dy: number, corner: string, canvas: Board['canvas']): Box {
+export function move(
+  b: Box,
+  dx: number,
+  dy: number,
+  corner: string,
+  canvas: Board['canvas'],
+): Box {
   const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
   const right = b.x + b.width,
     bottom = b.y + b.height
@@ -135,7 +147,12 @@ export function operations(s: Session, body: Document) {
       ops.push({ action: old ? 'replace' : 'create', resource: 'chart', id, data })
   }
   if (JSON.stringify(s.document.dashboard) !== JSON.stringify(body.dashboard))
-    ops.push({ action: 'replace', resource: 'dashboard', id: body.dashboard.id, data: body.dashboard })
+    ops.push({
+      action: 'replace',
+      resource: 'dashboard',
+      id: body.dashboard.id,
+      data: body.dashboard,
+    })
   return ops
 }
 
@@ -216,7 +233,9 @@ export function pasteJSON(draft: Draft, s: Session, text: string, duplicate = fa
     if (b.scope?.length) {
       b.scope = b.scope.map((id) => remap.get(id) ?? id)
       const existing = draft.items.map((i) => i.box.chart)
-      if (b.scope.some((id) => !existing.includes(id) && !copied.some((i) => i.box.chart === id)))
+      if (
+        b.scope.some((id) => !existing.includes(id) && !copied.some((i) => i.box.chart === id))
+      )
         throw Error('필터가 참조하는 차트도 함께 복사하세요.')
     }
   }
@@ -227,5 +246,5 @@ export function pasteJSON(draft: Draft, s: Session, text: string, duplicate = fa
         return extra?.length ? { ...i, box: { ...i.box, scope: [...scope!, ...extra] } } : i
       })
     : draft.items
-  return { charts, items: [...original, ...copied] }
+  return { ...draft, charts, items: [...original, ...copied] }
 }

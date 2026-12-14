@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Props } from '../types'
+import { cellStyle } from '../utils/chart'
 import { format } from '../utils/format'
 export default function Table({ c, d, rows }: Props) {
   const [page, go] = useState(0),
@@ -13,8 +14,9 @@ export default function Table({ c, d, rows }: Props) {
       (a, b) =>
         (d.metrics[sort.field]
           ? Number(a[sort.field]) - Number(b[sort.field])
-          : String(a[sort.field]).localeCompare(String(b[sort.field]), 'ko', { numeric: true })) *
-        (sort.direction === 'desc' ? -1 : 1),
+          : String(a[sort.field]).localeCompare(String(b[sort.field]), 'ko', {
+              numeric: true,
+            })) * (sort.direction === 'desc' ? -1 : 1),
     )
   return (
     <>
@@ -23,13 +25,18 @@ export default function Table({ c, d, rows }: Props) {
           <thead>
             <tr>
               {fields.map((k) => (
-                <th key={k} className={d.metrics[k] ? 'num' : ''}>
+                <th
+                  style={cellStyle(c.columnStyles?.[k])}
+                  key={k}
+                  className={d.metrics[k] ? 'num' : ''}
+                >
                   <button
                     onClick={() => {
                       go(0)
                       set({
                         field: k,
-                        direction: k === sort.field && sort.direction === 'desc' ? 'asc' : 'desc',
+                        direction:
+                          k === sort.field && sort.direction === 'desc' ? 'asc' : 'desc',
                       })
                     }}
                   >
@@ -44,7 +51,12 @@ export default function Table({ c, d, rows }: Props) {
             {all.slice(page * n, (page + 1) * n).map((r, i) => (
               <tr key={i}>
                 {fields.map((k) => (
-                  <td key={k} className={d.metrics[k] ? 'num' : ''} title={String(r[k])}>
+                  <td
+                    style={cellStyle(c.columnStyles?.[k], r[k])}
+                    key={k}
+                    className={d.metrics[k] ? 'num' : ''}
+                    title={String(r[k])}
+                  >
                     {d.metrics[k] ? format(r[k], d.metrics[k].format) : String(r[k] ?? '')}
                   </td>
                 ))}
@@ -56,8 +68,8 @@ export default function Table({ c, d, rows }: Props) {
               <tr>
                 <td colSpan={c.rows.length}>총 합계</td>
                 {c.metrics.map((k) => (
-                  <td className="num" key={k}>
-                    {format(total[k], d.metrics[k].format)}
+                  <td className="num" style={cellStyle(c.columnStyles?.[k])} key={k}>
+                    {!c.columnStyles?.[k]?.hideTotal && format(total[k], d.metrics[k].format)}
                   </td>
                 ))}
               </tr>

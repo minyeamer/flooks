@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Props, Row } from '../types'
+import { cellStyle } from '../utils/chart'
 import { format } from '../utils/format'
 
 type Group = { path: string[]; cells: Map<string, Row>; children: Set<string> }
@@ -28,9 +29,12 @@ export default function PivotTable({ c, d, rows }: Props) {
     sort = c.sort.field || c.metrics[0],
     dir = c.sort.direction === 'asc' ? 1 : -1
   const cols = [...names.keys()]
-    .sort((a, b) => dir * (Number(root.cells.get(a)?.[sort]) - Number(root.cells.get(b)?.[sort])))
+    .sort(
+      (a, b) => dir * (Number(root.cells.get(a)?.[sort]) - Number(root.cells.get(b)?.[sort])),
+    )
     .slice(0, c.topN || undefined)
-  const sum = (g: Group) => Array.from(g.cells.values()).reduce((s, r) => s + Number(r[sort]), 0)
+  const sum = (g: Group) =>
+    Array.from(g.cells.values()).reduce((s, r) => s + Number(r[sort]), 0)
   const visible: Group[] = []
   function visit(g: Group) {
     if (g.path.length && (!g.children.size || fold.includes(JSON.stringify(g.path)))) {
@@ -39,7 +43,8 @@ export default function PivotTable({ c, d, rows }: Props) {
     }
     const children = [...g.children].map((id) => tree.get(id)!)
     children.sort(
-      (a, b) => dir * (sum(a) - sum(b)) || JSON.stringify(a.path).localeCompare(JSON.stringify(b.path)),
+      (a, b) =>
+        dir * (sum(a) - sum(b)) || JSON.stringify(a.path).localeCompare(JSON.stringify(b.path)),
     )
     children.forEach(visit)
   }
@@ -51,18 +56,22 @@ export default function PivotTable({ c, d, rows }: Props) {
           val = r ? r[k] : 0,
           color = c.heatmap?.[k],
           weight = Math.min(1, Math.abs(Number(val)) / (max.get(col + k) || 1))
+        const style = cellStyle(c.columnStyles?.[k], g === root || !r ? null : val)
         return (
           <td
             className="num"
             key={col + k}
             style={{
+              ...style,
               background:
-                color && g !== root
+                style.background ??
+                (color && g !== root
                   ? 'color-mix(in srgb, ' + color + ' ' + weight * 100 + '%, white)'
-                  : undefined,
+                  : undefined),
             }}
           >
-            {format(val, d.metrics[k].format)}
+            {!(g === root && c.columnStyles?.[k]?.hideTotal) &&
+              format(val, d.metrics[k].format)}
           </td>
         )
       }),
@@ -72,7 +81,9 @@ export default function PivotTable({ c, d, rows }: Props) {
     <>
       <div className="strip">
         {c.topN ? '상위 ' + c.topN + '개 · ' : ''}
-        {[...c.columns, ...c.metrics].map((k) => (d.dimensions[k] || d.metrics[k]).label).join(' / ')}
+        {[...c.columns, ...c.metrics]
+          .map((k) => (d.dimensions[k] || d.metrics[k]).label)
+          .join(' / ')}
       </div>
       <div className="scroll pivot">
         <table aria-label={c.title}>
@@ -87,11 +98,13 @@ export default function PivotTable({ c, d, rows }: Props) {
             </tr>
             <tr>
               {c.rows.map((k) => (
-                <th key={k}>{d.dimensions[k].label}</th>
+                <th style={cellStyle(c.columnStyles?.[k])} key={k}>
+                  {d.dimensions[k].label}
+                </th>
               ))}
               {cols.flatMap((col) =>
                 c.metrics.map((k) => (
-                  <th className="num" key={col + k}>
+                  <th style={cellStyle(c.columnStyles?.[k])} className="num" key={col + k}>
                     {d.metrics[k].label}
                   </th>
                 )),
@@ -106,14 +119,22 @@ export default function PivotTable({ c, d, rows }: Props) {
                     key = JSON.stringify(path),
                     same = i > 0 && JSON.stringify(visible[i - 1].path.slice(0, j + 1)) === key
                   return (
-                    <td key={k} title={g.path[j]}>
+                    <td
+                      style={cellStyle(c.columnStyles?.[k], same ? null : g.path[j])}
+                      key={k}
+                      title={g.path[j]}
+                    >
                       {!same && j < g.path.length && (
                         <>
                           {j < c.rows.length - 1 && (
                             <button
                               aria-expanded={!fold.includes(key)}
                               onClick={() =>
-                                set(fold.includes(key) ? fold.filter((x) => x !== key) : [...fold, key])
+                                set(
+                                  fold.includes(key)
+                                    ? fold.filter((x) => x !== key)
+                                    : [...fold, key],
+                                )
                               }
                             >
                               {fold.includes(key) ? '⊞' : '⊟'}

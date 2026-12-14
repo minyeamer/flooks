@@ -52,7 +52,7 @@ charts/ 아래 JSON은 전부 배열입니다. id는 폴더 전체에서 고유�
 | scorecard | metric, 선택적 title, comparison에 previous_period, 비율의 차이는 comparisonMode에 points |
 | line | x, y, series, topN과 other, timeRange에 {"mode":"trailing","days":14}, xFormat에 MM/DD, yFormat과 tooltipFormat, legend.position에 top 또는 bottom |
 | bar | x와 metrics, 비중을 볼 때 denominator에 분모 지표 ID, 정렬은 sort.field와 sort.direction |
-| table | rows와 metrics, pageSize, showTotals, sort에 지표와 asc 또는 desc |
+| table | rows와 metrics, pageSize, showTotals, sort에 행 차원 또는 지표와 asc 또는 desc |
 | pivot | rows 순서가 접기 계층, columns가 열 조합, metrics가 각 열의 수치, topN은 열 그룹 개수, heatmap은 지표별 색상 객체 |
 
 카드의 style은 padding, titleSize, valueSize, comparisonSize, background, color를 지원합니다. 글자 크기는 카드 너비에 자동 연동되지 않습니다. 긴 값은 말줄임 처리하고 마우스를 올리면 원래 값을 보여 줍니다. 전체 화면 맞춤은 모든 요소를 함께 축소합니다.
@@ -61,11 +61,51 @@ format은 number, compact_ko, percent, currency_krw, date를 지원합니다. co
 
 차트의 filters 배열에는 field, operator, value를 지정합니다. 값은 문자열 배열이며 eq와 contains는 1개, between은 2개, in은 1개 이상입니다. 여러 조건은 모두 만족해야 합니다. 조건부 카드에는 SUM(컬럼) 형태를 씁니다. 더 복잡한 조건은 데이터셋에 별도 지표를 정의하세요.
 
+### 차트 속성 편집
+
+차트를 선택한 뒤 **데이터**에서 조회 조건을, **스타일**에서 표시 방식을, **배치**에서 위치와 크기를 바꿉니다. 데이터 구조가 바뀌면 **데이터 미리보기**를 눌러 결과를 확인하세요.
+
+- **유형 전환**은 일반 표를 중심으로 지원합니다. 행 차원 하나는 막대그래프, 행 차원 둘과 지표 하나는 선 그래프로 전환할 수 있습니다. 피벗 표로 바꾸면 마지막 행 차원을 열로 옮깁니다. 행 차원이 하나면 데이터셋의 다른 차원을 열로 추가합니다. 피벗 표를 일반 표로 바꾸면 열 차원을 행 뒤에 붙입니다.
+- **스타일 프리셋**은 대시보드의 `presets`에 저장합니다. 예를 들어 `"presets": {"small": {"titleSize": 12, "padding": 4}}`를 정의하고 차트에서 `"preset": "small"`을 지정합니다. 차트의 `style`이 공통 설정보다 우선합니다. 개별 값을 초기화하면 공통 값이 적용됩니다. 다른 대시보드에서 같은 차트를 사용할 때는 해당 대시보드의 프리셋을 참조합니다.
+- **열 서식**에서 일반 표와 피벗 표의 행 차원과 지표에 줄바꿈, 정렬, 조건부 배경색을 지정합니다. 지표의 합계를 숨겨도 원본 집계에는 영향을 주지 않습니다.
+
+차트 JSON에 다음과 같이 열별 속성을 추가할 수 있습니다.
+
+```json
+{
+  "columnStyles": {
+    "order_date": {"wrap": true, "align": "center"},
+    "payment_amount": {
+      "hideTotal": true,
+      "rules": [{"operator": "lte", "value": "0", "color": "#ffd4ce"}]
+    }
+  }
+}
+```
+
+규칙은 원본 값에 대해 위에서부터 첫 번째 일치 항목을 적용합니다. 문자열 비교에는 eq, contains를 사용하고 숫자 비교에는 lt, lte, gt, gte를 사용합니다. 빈 값과 전체 합계에는 규칙을 적용하지 않습니다.
+
 ## 배치와 필터
 
 canvas 좌측 상단이 원점입니다. panels, filters, texts, datePicker의 x, y, width, height는 픽셀입니다. 배열 뒤쪽 패널이 위에 그려집니다.
 
 필터는 id, dataset, field, type, operator 및 배치를 지정합니다. text는 eq 또는 contains, multiSelect는 in을 사용합니다. default는 문자열 배열입니다. scope를 생략하면 전체에 적용하므로 모든 대상 데이터셋에 해당 차원이 있어야 합니다. 분류 필터는 상위부터 나열합니다. 상위를 변경하면 뒤에 나오는 scope 필터의 선택을 해제합니다.
+
+### 날짜와 조회 배치
+
+편집기에서 **조회 기간**을 선택하고 **하루만 선택**을 켜면 시작일과 종료일을 같은 날짜로 조회합니다. **조회 배치 파라미터**에서 데이터셋에 등록한 정수 파라미터를 선택하고 이름과 값을 추가합니다. 기간과 배치를 함께 표시할 때는 선택기의 너비를 넓혀 주세요.
+
+```json
+{
+  "datePicker": {
+    "x": 12, "y": 10, "width": 360, "height": 44,
+    "single": true, "parameter": "slot",
+    "options": [{"label": "기본", "value": 0}, {"label": "다음", "value": 1}]
+  }
+}
+```
+
+첫 항목이 기본값입니다. 선택한 값은 URL의 `_batch`와 조회 API의 `batch`에 전달됩니다. 서버는 등록된 선택지만 허용하고 같은 이름의 파라미터를 선언한 데이터셋에만 적용합니다.
 
 ## 오류 복구
 

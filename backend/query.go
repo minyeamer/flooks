@@ -56,6 +56,12 @@ func (r Request) validate(c *Config) error {
 	if e != nil || e2 != nil || end.Before(from) || end.Sub(from) >= 90*24*time.Hour {
 		return fmt.Errorf("invalid date range (1-90 days)")
 	}
+	if d.DatePicker.Single && !from.Equal(end) {
+		return fmt.Errorf("expected a single date")
+	}
+	if r.Batch != nil && !slices.ContainsFunc(d.DatePicker.Options, func(o BatchOption) bool { return *o.Value == *r.Batch }) {
+		return fmt.Errorf("invalid batch option")
+	}
 	for k, v := range r.Filters {
 		i := slices.IndexFunc(d.Filters, func(f Filter) bool { return f.Id == k })
 		if i < 0 || len(v) > 500 || len(v) > 0 && !arity(d.Filters[i].Operator, len(v)) {
@@ -99,6 +105,18 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 		first = start.AddDate(0, 0, -days)
 	}
 	d.bindParams(&q, first, end)
+	picker := c.Dashboards[r.Dashboard].DatePicker
+	if len(picker.Options) > 0 {
+		batch := r.Batch
+		if batch == nil {
+			batch = picker.Options[0].Value
+		}
+		for i, p := range q.Params {
+			if p.Name == picker.Parameter {
+				q.Params[i].Value = *batch
+			}
+		}
+	}
 	where := []string{"TRUE"}
 	for _, f := range c.Dashboards[r.Dashboard].Filters {
 		// 분류 선택지를 조회할 때 하위 분류 조건은 적용하지 않는다.

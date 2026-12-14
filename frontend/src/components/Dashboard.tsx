@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { pickerSelection, resolvedChart } from '../utils/chart'
 import { place } from '../utils/place'
 import type { Config, Selection, Result } from '../types'
 import { api } from '../api'
@@ -11,9 +12,16 @@ import type { Session } from '../editor/model'
 function initial({ dashboard: d }: Config): Selection {
   const p = new URLSearchParams(location.search)
   return {
-    dateRange: initialRange(p, d.timezone),
+    ...pickerSelection(
+      d.datePicker,
+      initialRange(p, d.timezone),
+      p.has('_batch') ? Number(p.get('_batch')) : undefined,
+    ),
     filters: Object.fromEntries(
-      d.filters.map((f) => [f.id, p.has(f.id) ? p.getAll(f.id).filter(Boolean) : f.default || []]),
+      d.filters.map((f) => [
+        f.id,
+        p.has(f.id) ? p.getAll(f.id).filter(Boolean) : f.default || [],
+      ]),
     ),
   }
 }
@@ -24,6 +32,7 @@ export default function Dashboard({ config }: { config: Config }) {
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState(0)
+  const [batch, choose] = useState(sel.batch)
   const [range, edit] = useState(sel.dateRange)
   useEffect(() => {
     const fn = () => resize(innerWidth)
@@ -32,6 +41,7 @@ export default function Dashboard({ config }: { config: Config }) {
   }, [])
   useEffect(() => {
     const p = new URLSearchParams({ dashboard: d.id, ...sel.dateRange })
+    if (sel.batch !== undefined) p.set('_batch', String(sel.batch))
     for (const [k, v] of Object.entries(sel.filters))
       if (v.length || d.filters.find((f) => f.id === k)?.default?.length)
         for (const s of v.length ? v : ['']) p.append(k, s)
@@ -83,7 +93,9 @@ export default function Dashboard({ config }: { config: Config }) {
     }
   }
   if (session)
-    return <Editor session={session} selection={sel} data={data} close={() => open(undefined)} />
+    return (
+      <Editor session={session} selection={sel} data={data} close={() => open(undefined)} />
+    )
   const scale = fit ? Math.max(0.68, Math.min(1, (width - 36) / d.canvas.width)) : 1
   const invalid =
     !range.start ||
@@ -137,7 +149,7 @@ export default function Dashboard({ config }: { config: Config }) {
               if (!invalid) {
                 reload(0)
                 set({
-                  dateRange: range,
+                  ...pickerSelection(d.datePicker, range, batch),
                   filters: Object.fromEntries(
                     d.filters.map((f) => [
                       f.id,
@@ -153,16 +165,38 @@ export default function Dashboard({ config }: { config: Config }) {
               required
               aria-label="시작일"
               value={range.start}
-              onChange={(e) => edit({ ...range, start: e.target.value })}
+              onChange={(e) =>
+                edit(
+                  pickerSelection(d.datePicker, { ...range, start: e.target.value }).dateRange,
+                )
+              }
             />
-            –
-            <input
-              type="date"
-              required
-              aria-label="종료일"
-              value={range.end}
-              onChange={(e) => edit({ ...range, end: e.target.value })}
-            />
+            {!d.datePicker.single && (
+              <>
+                –
+                <input
+                  type="date"
+                  required
+                  aria-label="종료일"
+                  value={range.end}
+                  onChange={(e) => edit({ ...range, end: e.target.value })}
+                />
+              </>
+            )}
+            {!!d.datePicker.options?.length && (
+              <select
+                aria-label="조회 배치"
+                style={{ minWidth: 0, maxWidth: 150, font: 'inherit' }}
+                value={batch}
+                onChange={(e) => choose(Number(e.target.value))}
+              >
+                {d.datePicker.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            )}
             <button disabled={invalid}>적용</button>
             {invalid && <small>1~90일을 선택하세요</small>}
           </form>
@@ -175,7 +209,7 @@ export default function Dashboard({ config }: { config: Config }) {
             />
           ))}
           {d.panels.map((p, i) => {
-            const c = charts[p.chart]
+            const c = resolvedChart(charts[p.chart], d.presets)
             return (
               <section key={i} data-chart={c.id} style={place(p)}>
                 <Chart key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />

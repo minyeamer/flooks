@@ -1,5 +1,7 @@
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Box, Definition, Result, Selection } from '../types'
+import { pickerSelection, resolvedChart } from '../utils/chart'
+import './properties.css'
 import { place } from '../utils/place'
 import Chart from '../components/Chart'
 import {
@@ -17,7 +19,15 @@ import {
   type Session,
 } from './model'
 import { Properties, createItem } from './Properties'
-import { expand, selectItems, translate, within, revise, removeSelected, type Guides } from './canvas'
+import {
+  expand,
+  selectItems,
+  translate,
+  within,
+  revise,
+  removeSelected,
+  type Guides,
+} from './canvas'
 import { SelectionTools } from './SelectionTools'
 import './editor.css'
 
@@ -43,8 +53,14 @@ const Preview = memo(function Preview({
   }
   const d = session.datasets[c.dataset]
   if (!result)
-    return <div className="loading">{c.title || d.metrics[c.metric]?.label || c.id} · 미리보기 필요</div>
-  return <Chart key={width + 'x' + height + JSON.stringify(c.sort)} c={c} d={d} result={result} />
+    return (
+      <div className="loading">
+        {c.title || d.metrics[c.metric]?.label || c.id} · 미리보기 필요
+      </div>
+    )
+  return (
+    <Chart key={width + 'x' + height + JSON.stringify(c.sort)} c={c} d={d} result={result} />
+  )
 })
 
 type Props = {
@@ -56,9 +72,14 @@ type Props = {
 export default function Editor({ session: s, selection, data, close }: Props) {
   const d = s.resolved
   const [base] = useState(() => begin(s))
-  const [history, setHistory] = useState({ past: [] as Draft[], now: base, future: [] as Draft[] })
+  const [history, setHistory] = useState({
+    past: [] as Draft[],
+    now: base,
+    future: [] as Draft[],
+  })
   const draft = history.now
   const { items, charts } = draft
+  const [tab, setTab] = useState('데이터')
   const [keys, select] = useState<string[]>([])
   const selected = expand(items, keys)
     .map((k) => items.find((i) => i.key === k))
@@ -71,7 +92,8 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   const [snap, setSnap] = useState(true)
   const [pan, setPan] = useState(false)
   const space = useRef(false)
-  const scale = zoom || Math.max(0.25, Math.min(1, (width - (layers ? 592 : 368)) / d.canvas.width))
+  const scale =
+    zoom || Math.max(0.25, Math.min(1, (width - (layers ? 592 : 368)) / d.canvas.width))
   const [outline, mark] = useState<Box>()
   const [guides, guide] = useState<Guides>({})
   const [transient, draw] = useState<Draft>()
@@ -106,11 +128,20 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   function all() {
     select(items.map((i) => i.key))
   }
-  const sel = selectionFor(s, draft, selection)
+  const picker = items.find((i) => i.kind === 'datePicker')!.box
+  const sel = {
+    ...selectionFor(s, draft, selection),
+    ...pickerSelection(picker, selection.dateRange, selection.batch),
+  }
+  const pickerChanged =
+    picker.parameter !== d.datePicker.parameter ||
+    sel.batch !== selection.batch ||
+    sel.dateRange.end !== selection.dateRange.end
   const conditions = items
     .filter((i) => i.kind === 'filters')
     .map(({ box: { field, operator, scope, id } }) => ({ field, operator, scope, id }))
-  const queryKey = (c: Definition) => JSON.stringify([c.id, signature(c), conditions, sel])
+  const queryKey = (c: Definition) =>
+    JSON.stringify([c.id, signature(c), conditions, sel, picker.parameter])
   const changedFilters =
     JSON.stringify(conditions) !==
       JSON.stringify(
@@ -125,7 +156,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     const original = base.charts[c.id]
     return (
       previews[queryKey(c)] ??
-      (!changedFilters && original && signature(c) === signature(original) ? data[c.id] : undefined)
+      (!pickerChanged && !changedFilters && original && signature(c) === signature(original)
+        ? data[c.id]
+        : undefined)
     )
   }
   function label(i: Item) {
@@ -137,9 +170,8 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     if (i.kind === 'texts') return b.text || '텍스트'
     if (i.kind === 'filters')
       return (
-        s.datasets[b.dataset || charts[items.find((a) => a.box.chart)!.box.chart!].dataset]?.dimensions[
-          b.field!
-        ]?.label || b.field!
+        s.datasets[b.dataset || charts[items.find((a) => a.box.chart)!.box.chart!].dataset]
+          ?.dimensions[b.field!]?.label || b.field!
       )
     return '조회 기간'
   }
@@ -218,7 +250,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   }
   function layer(front: boolean) {
     if (!item) return
-    const levels = items.map((i) => i.box.z ?? (i.kind === 'filters' || i.kind === 'datePicker' ? 2 : 0))
+    const levels = items.map(
+      (i) => i.box.z ?? (i.kind === 'filters' || i.kind === 'datePicker' ? 2 : 0),
+    )
     patch(item, { z: front ? Math.max(...levels, 2) + 1 : Math.min(...levels, 0) - 1 })
   }
   async function request(preview = false) {
@@ -250,6 +284,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
       }
       window.onbeforeunload = null
       const url = new URL(location.href)
+      if (picker.parameter !== d.datePicker.parameter) url.searchParams.delete('_batch')
       for (const f of d.filters) {
         const after = body.dashboard.filters?.find((a) => a.id === f.id)
         if (
@@ -287,7 +322,8 @@ export default function Editor({ session: s, selection, data, close }: Props) {
         busy ||
         !!gesture.current ||
         clip !== undefined ||
-        (e.target instanceof Element && e.target.matches('input,textarea,select,[contenteditable]'))
+        (e.target instanceof Element &&
+          e.target.matches('input,textarea,select,[contenteditable]'))
       )
     }
     function onKey(e: KeyboardEvent) {
@@ -305,7 +341,11 @@ export default function Editor({ session: s, selection, data, close }: Props) {
       } else if (k === ' ' && !(e.target instanceof HTMLButtonElement)) space.current = true
       else if (!locked && selected.length && mod && k === 'd') duplicate()
       else if (!locked && selected.length && mod && k === 'g') {
-        if (!e.shiftKey && (selected.length < 2 || selected.some((i) => i.kind === 'datePicker'))) return
+        if (
+          !e.shiftKey &&
+          (selected.length < 2 || selected.some((i) => i.kind === 'datePicker'))
+        )
+          return
         const group = e.shiftKey ? undefined : crypto.randomUUID()
         commit(revise(draft, selected, () => ({ group })))
       } else if (k === 'delete' || k === 'backspace') remove()
@@ -436,7 +476,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     if (cancel || !g) return
     if (g.area && g.area.width > 1 && g.area.height > 1) {
       select(
-        Array.from(new Set([...(g.shift ? g.list.map((i) => i.key) : []), ...within(items, g.area)])),
+        Array.from(
+          new Set([...(g.shift ? g.list.map((i) => i.key) : []), ...within(items, g.area)]),
+        ),
       )
     }
     if (g.next && g.next !== draft) commit(g.next)
@@ -544,7 +586,11 @@ export default function Editor({ session: s, selection, data, close }: Props) {
         onPointerDown={(e) => {
           const root = e.currentTarget
           const rect = root.getBoundingClientRect()
-          if (e.clientX - rect.left < root.clientWidth && e.clientY - rect.top < root.clientHeight) start(e)
+          if (
+            e.clientX - rect.left < root.clientWidth &&
+            e.clientY - rect.top < root.clientHeight
+          )
+            start(e)
         }}
         onLostPointerCapture={() => {
           if (gesture.current) finish(true)
@@ -575,7 +621,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                       <section inert>
                         {a ? (
                           <Preview
-                            chart={a}
+                            chart={resolvedChart(a, draft.presets)}
                             session={s}
                             width={b.width}
                             height={b.height}
@@ -589,7 +635,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                           </div>
                         ) : (
                           <div className="picker">
-                            {selection.dateRange.start}　–　{selection.dateRange.end}　적용
+                            {sel.dateRange.start}
+                            {!picker.single && ' – ' + sel.dateRange.end}{' '}
+                            {picker.options?.find((o) => o.value === sel.batch)?.label} 적용
                           </div>
                         )}
                       </section>
@@ -603,8 +651,12 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                 }),
             )}
             {outline && <div className="marquee" style={place(outline)} />}
-            {guides.x !== undefined && <div className="snapline vertical" style={{ left: guides.x }} />}
-            {guides.y !== undefined && <div className="snapline horizontal" style={{ top: guides.y }} />}
+            {guides.x !== undefined && (
+              <div className="snapline vertical" style={{ left: guides.x }} />
+            )}
+            {guides.y !== undefined && (
+              <div className="snapline horizontal" style={{ top: guides.y }} />
+            )}
           </article>
         </main>
       </div>
@@ -728,10 +780,11 @@ export default function Editor({ session: s, selection, data, close }: Props) {
             />
           ) : !item ? (
             <div className="guide">
-              <h2>캔버스 편집</h2>보고서에서 요소를 선택하거나 위 목록에서 원하는 배치를 찾으세요.
+              <h2>캔버스 편집</h2>보고서에서 요소를 선택하거나 위 목록에서 원하는 배치를
+              찾으세요.
               <p>
-                Shift 클릭 또는 빈 곳을 드래그해 여러 요소를 선택하세요. Space를 누른 채 드래그하면
-                화면을 이동합니다.
+                Shift 클릭 또는 빈 곳을 드래그해 여러 요소를 선택하세요. Space를 누른 채
+                드래그하면 화면을 이동합니다.
               </p>
               방향키　1 px 이동
               <br />
@@ -752,30 +805,45 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                   삭제
                 </button>
               </div>
-              <div className="geometry">
-                {(['x', 'y', 'width', 'height'] as const).map((k, n) => (
-                  <label key={k}>
-                    {['X', 'Y', '너비', '높이'][n]}
-                    <input
-                      type="number"
-                      min={n < 2 ? 0 : 1}
-                      value={item.box[k] ?? 0}
-                      onChange={(e) => patch(item, { [k]: Number(e.target.value) })}
-                    />
-                  </label>
-                ))}
-              </div>
               {c && (
+                <div className="propertyTabs">
+                  {['데이터', '스타일', '배치'].map((t) => (
+                    <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {(!c || tab === '배치') && (
+                <div className="geometry">
+                  {(['x', 'y', 'width', 'height'] as const).map((k, n) => (
+                    <label key={k}>
+                      {['X', 'Y', '너비', '높이'][n]}
+                      <input
+                        type="number"
+                        min={n < 2 ? 0 : 1}
+                        value={item.box[k] ?? 0}
+                        onChange={(e) => patch(item, { [k]: Number(e.target.value) })}
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              {c && tab !== '배치' && (
                 <button className="preview" onClick={() => request(true)}>
                   {busy ? '처리 중…' : '데이터 미리보기'}
                 </button>
               )}
-              <Properties
-                key={item.key}
-                {...{ item, draft, session: s }}
-                patch={(v) => patch(item, v)}
-                chart={(v) => commit({ ...draft, charts: { ...charts, [v.id]: v } })}
-              />
+              {(!c || tab !== '배치') && (
+                <Properties
+                  tab={tab}
+                  commit={commit}
+                  key={item.key}
+                  {...{ item, draft, session: s }}
+                  patch={(v) => patch(item, v)}
+                  chart={(v) => commit({ ...draft, charts: { ...charts, [v.id]: v } })}
+                />
+              )}
             </>
           )}
         </fieldset>

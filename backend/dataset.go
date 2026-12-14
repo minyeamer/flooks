@@ -33,8 +33,21 @@ type Style struct {
 	Background     string `json:"background"`
 }
 
+type CellRule struct {
+	Operator string `json:"operator"`
+	Value    string `json:"value"`
+	Color    string `json:"color"`
+}
+type ColumnStyle struct {
+	Wrap      bool       `json:"wrap,omitempty"`
+	Align     string     `json:"align,omitempty"`
+	HideTotal bool       `json:"hideTotal,omitempty"`
+	Rules     []CellRule `json:"rules,omitempty"`
+}
 type Chart struct {
-	ComparisonMode string `json:"comparisonMode"`
+	Preset         string                 `json:"preset,omitempty"`
+	ColumnStyles   map[string]ColumnStyle `json:"columnStyles,omitempty"`
+	ComparisonMode string                 `json:"comparisonMode"`
 
 	Id            string            `json:"id"`
 	Title         string            `json:"title"`
@@ -120,19 +133,31 @@ type Panel struct {
 	Chart string `json:"chart"`
 }
 
+type BatchOption struct {
+	Label string `json:"label"`
+	Value *int64 `json:"value"`
+}
+type Picker struct {
+	Box
+	Single    bool          `json:"single,omitempty"`
+	Parameter string        `json:"parameter,omitempty"`
+	Options   []BatchOption `json:"options,omitempty"`
+}
 type Dashboard struct {
-	Id               string   `json:"id"`
-	Title            string   `json:"title"`
-	Canvas           Canvas   `json:"canvas"`
-	Timezone         string   `json:"timezone"`
-	DefaultDateRange string   `json:"defaultDateRange"`
-	DatePicker       Box      `json:"datePicker"`
-	Filters          []Filter `json:"filters"`
-	Texts            []Text   `json:"texts"`
-	Panels           []Panel  `json:"panels"`
+	Presets          map[string]Style `json:"presets,omitempty"`
+	Id               string           `json:"id"`
+	Title            string           `json:"title"`
+	Canvas           Canvas           `json:"canvas"`
+	Timezone         string           `json:"timezone"`
+	DefaultDateRange string           `json:"defaultDateRange"`
+	DatePicker       Picker           `json:"datePicker"`
+	Filters          []Filter         `json:"filters"`
+	Texts            []Text           `json:"texts"`
+	Panels           []Panel          `json:"panels"`
 }
 
 type Request struct {
+	Batch     *int64              `json:"batch,omitempty"`
 	Dashboard string              `json:"dashboard"`
 	Charts    []string            `json:"charts"`
 	DateRange Range               `json:"dateRange"`

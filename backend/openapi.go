@@ -47,7 +47,7 @@ func openAPI() Row {
 	models["datasetInput"] = Row{"type": "object", "required": []string{"id", "dimensions", "metrics", "dateField"}, "properties": Row{
 		"id": str, "name": str, "dateField": str, "parameters": parameters, "sql": str, "sqlText": Row{"type": "string", "description": "SQL source instead of an existing filename"}, "dimensions": Row{"type": "object"}, "metrics": Row{"type": "object"}}}
 	models["request"] = Row{"type": "object", "required": []string{"dashboard", "dateRange"}, "properties": Row{
-		"dashboard": str, "charts": array(str), "dateRange": dateRange,
+		"batch": Row{"type": "integer"}, "dashboard": str, "charts": array(str), "dateRange": dateRange,
 		"filters": Row{"type": "object", "additionalProperties": array(str)}, "filter": str, "refresh": Row{"type": "boolean"}}}
 	models["operation"] = Row{"type": "object", "required": []string{"action"}, "properties": Row{
 		"resource": Row{"enum": []string{"chart", "dashboard", "dataset"}}, "action": Row{"enum": []string{"create", "replace", "patch", "delete", "addPanel"}}, "id": str, "dashboard": str, "data": Row{"type": "object"}}}

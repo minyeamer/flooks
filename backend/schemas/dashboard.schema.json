@@ -34,11 +34,34 @@
         }
       }
     },
+    "presets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "padding": { "type": ["integer", "null"], "minimum": 0 },
+          "background": { "type": "string" },
+          "color": { "type": "string" },
+          "titleSize": { "type": "integer", "minimum": 0 },
+          "valueSize": { "type": "integer", "minimum": 0 },
+          "comparisonSize": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
     "datePicker": {
       "type": "object",
       "additionalProperties": false,
       "required": ["width", "height"],
       "properties": {
+        "single": { "type": "boolean" },
+        "parameter": { "type": "string" },
+        "options": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["value", "label"],
+            "properties": { "label": { "type": "string" }, "value": { "type": "integer" } }
+          }
+        },
         "x": {
           "type": "integer",
           "minimum": 0

@@ -2,7 +2,11 @@ package main
 
 import (
 	"fmt"
+	"math"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -20,7 +24,7 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 		d.Filters = []Filter{}
 	}
 	if d.DatePicker.Width == 0 {
-		d.DatePicker = Box{X: d.Canvas.Width - 365, Y: 10, Width: 352, Height: 44}
+		d.DatePicker.Box = Box{X: d.Canvas.Width - 365, Y: 10, Width: 352, Height: 44}
 	}
 	if !d.DatePicker.valid(d.Canvas) {
 		return fmt.Errorf("invalid datePicker position")
@@ -28,6 +32,27 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 	for i, t := range d.Texts {
 		if !t.Box.valid(d.Canvas) {
 			return fmt.Errorf("invalid texts[%d] position", i)
+		}
+	}
+	for name, style := range d.Presets {
+		if strings.TrimSpace(name) == "" || !style.valid() {
+			return fmt.Errorf("invalid preset %q", name)
+		}
+	}
+	picker := d.DatePicker
+	if picker.Parameter != "" || len(picker.Options) > 0 {
+		if !validID.MatchString(picker.Parameter) || len(picker.Options) == 0 || !slices.ContainsFunc(d.Panels, func(p Panel) bool {
+			_, ok := c.Datasets[c.Charts[p.Chart].Dataset].Parameters[picker.Parameter]
+			return ok
+		}) {
+			return fmt.Errorf("invalid datePicker parameter or missing options")
+		}
+		used := map[int64]bool{}
+		for _, o := range picker.Options {
+			if o.Value == nil || *o.Value < -9007199254740991 || *o.Value > 9007199254740991 || strings.TrimSpace(o.Label) == "" || used[*o.Value] {
+				return fmt.Errorf("invalid or duplicate batch option")
+			}
+			used[*o.Value] = true
 		}
 	}
 	ids := map[string]bool{}
@@ -52,7 +77,7 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 			}
 		}
 		d.Filters[i] = f
-		if !validID.MatchString(f.Id) || seen[f.Id] {
+		if f.Id == "_batch" || !validID.MatchString(f.Id) || seen[f.Id] {
 			return fmt.Errorf("filters[%d].id: invalid or duplicate id %q", i, f.Id)
 		}
 		if c.Datasets[f.Dataset].Id == "" {
@@ -110,7 +135,7 @@ func (c *Config) check(a Chart) error {
 	if a.TimeRange.Mode != "" && (a.TimeRange.Mode != "trailing" || a.TimeRange.Days < 1 || a.TimeRange.Days > 90) {
 		return fmt.Errorf("invalid timeRange")
 	}
-	if a.Style.TitleSize < 0 || a.Style.ValueSize < 0 || a.Style.ComparisonSize < 0 || a.Style.Padding != nil && *a.Style.Padding < 0 {
+	if !a.Style.valid() {
 		return fmt.Errorf("invalid style size or padding")
 	}
 	if a.Sort.Direction != "" && a.Sort.Direction != "asc" && a.Sort.Direction != "desc" {
@@ -162,6 +187,22 @@ func (c *Config) check(a Chart) error {
 			return fmt.Errorf("unknown metric %q", k)
 		}
 	}
+	for k, v := range a.ColumnStyles {
+		if d.Dimensions[k].Label == "" && d.Metrics[k].Label == "" || !slices.Contains([]string{"", "left", "center", "right"}, v.Align) {
+			return fmt.Errorf("invalid columnStyles.%s", k)
+		}
+		for _, r := range v.Rules {
+			if !slices.Contains([]string{"eq", "contains", "lt", "lte", "gt", "gte"}, r.Operator) || !cellColor.MatchString(r.Color) {
+				return fmt.Errorf("invalid rule for %s", k)
+			}
+			if r.Operator != "eq" && r.Operator != "contains" {
+				n, e := strconv.ParseFloat(r.Value, 64)
+				if e != nil || math.IsInf(n, 0) || math.IsNaN(n) {
+					return fmt.Errorf("invalid threshold for %s", k)
+				}
+			}
+		}
+	}
 	for i, f := range a.Filters {
 		if d.Dimensions[f.Field].Label == "" {
 			return fmt.Errorf("filters[%d].field: unknown dimension %q", i, f.Field)
@@ -174,6 +215,12 @@ func (c *Config) check(a Chart) error {
 		return fmt.Errorf("filtered metric requires SUM")
 	}
 	return nil
+}
+
+var cellColor = regexp.MustCompile("^#[0-9a-fA-F]{6}$")
+
+func (s Style) valid() bool {
+	return s.TitleSize >= 0 && s.ValueSize >= 0 && s.ComparisonSize >= 0 && (s.Padding == nil || *s.Padding >= 0)
 }
 
 func (a Chart) fields() ([]string, []string) {
@@ -189,7 +236,7 @@ func (a Chart) fields() ([]string, []string) {
 	}
 	ms := slices.Clone(a.Metrics)
 	for _, k := range []string{a.Denominator, a.Sort.Field} {
-		if k != "" && !slices.Contains(ms, k) {
+		if k != "" && !slices.Contains(ms, k) && !(a.Type == "table" && slices.Contains(a.Rows, k)) {
 			ms = append(ms, k)
 		}
 	}

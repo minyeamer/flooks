@@ -1,4 +1,12 @@
-export type Box = { group?: string; locked?: boolean; z?: number; x: number; y: number; width: number; height: number }
+export type Box = {
+  group?: string
+  locked?: boolean
+  z?: number
+  x: number
+  y: number
+  width: number
+  height: number
+}
 export type Field = { label: string; format: string }
 export type Dataset = {
   name: string
@@ -6,7 +14,25 @@ export type Dataset = {
   dimensions: Record<string, Field>
   metrics: Record<string, Field>
 }
+export type Picker = Box & {
+  single?: boolean
+  parameter?: string
+  options?: { label: string; value: number }[]
+}
+export type Presets = Record<string, Partial<Definition['style']>>
+export type ColumnStyle = {
+  wrap?: boolean
+  hideTotal?: boolean
+  align?: 'left' | 'center' | 'right' | ''
+  rules?: {
+    operator: 'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'contains'
+    value: string
+    color: string
+  }[]
+}
 export type Definition = {
+  preset?: string
+  columnStyles?: Record<string, ColumnStyle>
   id: string
   title: string
   type: string
@@ -67,10 +93,15 @@ export type Config = {
     filters: FilterDef[]
     panels: (Box & { chart: string })[]
     texts: (Box & { text: string; color: string; size: number })[]
-    datePicker: Box
+    datePicker: Picker
+    presets?: Presets
   }
 }
-export type Selection = { dateRange: { start: string; end: string }; filters: Record<string, string[]> }
+export type Selection = {
+  batch?: number
+  dateRange: { start: string; end: string }
+  filters: Record<string, string[]>
+}
 export type Row = Record<string, string | number | null>
 export type Result = {
   end?: string
