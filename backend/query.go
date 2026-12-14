@@ -4,6 +4,7 @@ import (
 	bq "cloud.google.com/go/bigquery"
 	"cloud.google.com/go/civil"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,7 +36,7 @@ func (q *Query) condition(f Condition, kind string) string {
 	case "contains":
 		return "STRPOS(LOWER(" + s + "),LOWER(" + q.bind("", f.Value[0]) + ")) > 0"
 	case "between":
-		t := map[string]string{"date": "DATE", "number": "NUMERIC", "string": "STRING"}[kind]
+		t := map[string]string{"date": "DATE", "number": "NUMERIC", "string": "STRING", "boolean": "BOOL", "time": "TIME", "datetime": "DATETIME", "timestamp": "TIMESTAMP"}[kind]
 		return col + " BETWEEN CAST(" + q.bind("", f.Value[0]) + " AS " + t + ") AND CAST(" + q.bind("", f.Value[1]) + " AS " + t + ")"
 	default:
 		return s + " IN UNNEST(" + q.bind("", f.Value) + ")"
@@ -93,11 +94,11 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 	days := int(end.Sub(start).Hours()/24) + 1
 	scores := a.Type == "scorecard"
 	first := start
-	if scores {
+	snapshotOnly := !d.hasEnd()
+	if scores && !snapshotOnly {
 		first = start.AddDate(0, 0, -days)
 	}
-	q.bind("start_date", date(first))
-	q.bind("end_date", date(end))
+	d.bindParams(&q, first, end)
 	where := []string{"TRUE"}
 	for _, f := range c.Dashboards[r.Dashboard].Filters {
 		// 분류 선택지를 조회할 때 하위 분류 조건은 적용하지 않는다.
@@ -108,7 +109,7 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 		if len(v) == 0 || !applies(f, a.Id) || option != nil && option.Id == f.Id {
 			continue
 		}
-		if scores && f.Field == d.DateField && f.Operator == "in" {
+		if scores && !snapshotOnly && f.Field == d.DateField && f.Operator == "in" {
 			for _, s := range v {
 				t, _ := time.Parse(time.DateOnly, s)
 				v = append(v, date(t.AddDate(0, 0, -days)).String())
@@ -123,8 +124,12 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 		cols = []string{"DISTINCT CAST(`" + option.Field + "` AS STRING) AS choice"}
 		suffix = " ORDER BY choice LIMIT 5000"
 	case scores:
-		cols = append(cols, "`"+d.DateField+"` >= "+q.bind("current_start", date(start))+" AS is_current")
-		suffix = " GROUP BY is_current"
+		if snapshotOnly {
+			cols = append(cols, "TRUE AS is_current")
+		} else {
+			cols = append(cols, "`"+d.DateField+"` >= "+q.bind("current_start", date(start))+" AS is_current")
+			suffix = " GROUP BY is_current"
+		}
 		for _, card := range charts {
 			expr := d.Metrics[card.Metric].Expression
 			if len(card.Filters) > 0 {
@@ -170,4 +175,47 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 	}
 	q.SQL = "WITH base AS (\n" + d.source + "\n) SELECT " + strings.Join(cols, ", ") + " FROM base WHERE " + strings.Join(where, " AND ") + suffix
 	return q
+}
+
+// 문자열, 주석, 인용 식별자 안의 @ 문자는 파라미터가 아니다.
+var sqlTokens = regexp.MustCompile("(?s)\x60[^`]*`|'(?:\\\\.|[^'\\\\])*'|\"(?:\\\\.|[^\"\\\\])*\"|(?:--|#)[^\\n]*|/\\*.*?\\*/|@@?\\w+")
+var reservedParam = regexp.MustCompile("^(current_start|p[0-9]+)$")
+
+func (d Dataset) params() map[string]bool {
+	names := map[string]bool{}
+	for _, tok := range sqlTokens.FindAllString(d.source, -1) {
+		if tok[0] == '@' && tok[1] != '@' {
+			names[strings.ToLower(tok[1:])] = true
+		}
+	}
+	return names
+}
+func (d Dataset) hasEnd() bool { return d.params()["end_date"] }
+func (d Dataset) checkParams() error {
+	names := d.params()
+	if !names["start_date"] {
+		return fmt.Errorf("missing @start_date")
+	}
+	delete(names, "start_date")
+	delete(names, "end_date")
+	for k, v := range d.Parameters {
+		name := strings.ToLower(k)
+		if !validID.MatchString(k) || reservedParam.MatchString(name) || !names[name] || v > 9007199254740991 || v < -9007199254740991 {
+			return fmt.Errorf("invalid or unused integer parameter %q", k)
+		}
+		delete(names, name)
+	}
+	for k := range names {
+		return fmt.Errorf("missing integer parameter @%s", k)
+	}
+	return nil
+}
+func (d Dataset) bindParams(q *Query, start, end time.Time) {
+	q.bind("start_date", date(start))
+	if d.hasEnd() {
+		q.bind("end_date", date(end))
+	}
+	for _, k := range slices.Sorted(maps.Keys(d.Parameters)) {
+		q.bind(k, d.Parameters[k])
+	}
 }

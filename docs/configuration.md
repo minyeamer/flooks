@@ -29,10 +29,19 @@ VS Code에서 config 아래의 파일을 저장하고 브라우저를 새로고�
 
 ## 데이터셋
 
-- datasets/의 JSON 하나가 데이터셋 하나입니다. sql은 같은 폴더에 있는 단일 SELECT 파일명입니다. DATE 인수 @start_date, @end_date를 모두 포함합니다. dateField는 기간을 구분하는 날짜 차원입니다.
-- dimensions에는 그룹과 필터에 사용할 실제 반환 컬럼을 등록합니다. type은 string, number, date 중 하나입니다. 화면의 한글명은 label만 바꿉니다.
+- datasets/의 JSON 하나가 데이터셋 하나입니다. sql은 같은 폴더에 있는 단일 SELECT 파일명입니다. 기간 조회에는 DATE 인수 @start_date, @end_date를 사용합니다. @start_date만 쓰면 선택한 시작일의 데이터만 조회하며 스코어카드의 전기 비교는 지원하지 않습니다. dateField는 기간을 구분하는 날짜 차원입니다.
+- dimensions에는 그룹과 필터에 사용할 실제 반환 컬럼을 등록합니다. type은 string, number, date, boolean, time, datetime, timestamp 중 하나입니다. 화면의 한글명은 label만 바꿉니다.
 - metrics의 expression에는 집계식을 씁니다. 예를 들어 객단가와 같은 비율은 분자와 분모를 각각 집계하고 SAFE_DIVIDE로 나눕니다. 행 비율의 평균과 전체 비율은 다릅니다.
 - 지표를 추가할 때 해당 데이터셋의 metrics에 먼저 등록하고 차트에서 ID를 참조합니다. 로컬 SQL과 계산식은 서비스 계정으로 실행되므로 신뢰하는 파일만 사용합니다.
+
+### 홈에서 SQL과 필드 편집하기
+
+1. 편집 모드에서 `FLOOKS_DATASET_WRITE=1`과 `FLOOKS_API_TOKEN`을 설정합니다. 홈의 **데이터셋 → 데이터셋 편집 권한 확인**에 토큰을 입력합니다. 새 데이터셋을 만들거나 기존 항목에서 **SQL 및 필드 편집**을 선택합니다.
+2. 예를 들어 `SELECT @start_date AS day, @code AS code, 1 AS amount`를 입력하고 정수 파라미터에 이름 `code`와 값을 입력합니다. JSON의 `"parameters": {"code": 1}`과 같은 방식입니다. 이름에 @를 붙이지 않습니다. 날짜는 미리보기 용도이며 정수는 저장 후 차트 조회에도 사용됩니다.
+3. **SQL 검사**로 BigQuery 예상 처리량과 스키마를 확인합니다. **결과 미리보기**는 실제 쿼리를 실행하며 최대 50행, 청구 대상 데이터 1 GiB로 제한됩니다. 두 작업 모두 원본 SELECT에만 적용되며 차트 집계식은 차트 조회 시 평가됩니다.
+4. 스키마에서 새 필드를 가져와 숫자 코드 등은 차원으로 두고, 수량이나 금액은 지표로 바꿔 집계를 선택합니다. 다른 열을 참조하는 지표는 계산식을 직접 입력합니다. 날짜 차원을 기준 날짜로 지정하고 **참조**에서 영향을 받는 차트와 대시보드를 확인한 뒤 저장합니다.
+
+편집기는 `GET /api/v1/datasets/{id}?view=edit`로 정의와 SQL 원문을 읽고 `POST /api/v1/dataset-preview`에 sqlText, dateRange, parameters와 execute를 전송합니다. execute를 생략하면 dry run만 수행합니다. 저장은 `POST /api/v1/batch`의 create 또는 replace 작업을 사용합니다. 여러 데이터셋이 공유하는 SQL 파일은 편집기로 덮어쓸 수 없습니다.
 
 ## 차트
 

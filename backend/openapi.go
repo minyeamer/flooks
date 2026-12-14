@@ -42,10 +42,12 @@ func openAPI() Row {
 		delete(schema, "$schema")
 		models[kind] = schema
 	}
+	parameters := Row{"type": "object", "additionalProperties": Row{"type": "integer"}}
+	dateRange := Row{"type": "object", "required": []string{"start", "end"}, "properties": Row{"start": Row{"type": "string", "format": "date"}, "end": Row{"type": "string", "format": "date"}}}
 	models["datasetInput"] = Row{"type": "object", "required": []string{"id", "dimensions", "metrics", "dateField"}, "properties": Row{
-		"id": str, "name": str, "dateField": str, "sql": str, "sqlText": Row{"type": "string", "description": "SQL source instead of an existing filename"}, "dimensions": Row{"type": "object"}, "metrics": Row{"type": "object"}}}
+		"id": str, "name": str, "dateField": str, "parameters": parameters, "sql": str, "sqlText": Row{"type": "string", "description": "SQL source instead of an existing filename"}, "dimensions": Row{"type": "object"}, "metrics": Row{"type": "object"}}}
 	models["request"] = Row{"type": "object", "required": []string{"dashboard", "dateRange"}, "properties": Row{
-		"dashboard": str, "charts": array(str), "dateRange": Row{"type": "object", "required": []string{"start", "end"}, "properties": Row{"start": Row{"type": "string", "format": "date"}, "end": Row{"type": "string", "format": "date"}}},
+		"dashboard": str, "charts": array(str), "dateRange": dateRange,
 		"filters": Row{"type": "object", "additionalProperties": array(str)}, "filter": str, "refresh": Row{"type": "boolean"}}}
 	models["operation"] = Row{"type": "object", "required": []string{"action"}, "properties": Row{
 		"resource": Row{"enum": []string{"chart", "dashboard", "dataset"}}, "action": Row{"enum": []string{"create", "replace", "patch", "delete", "addPanel"}}, "id": str, "dashboard": str, "data": Row{"type": "object"}}}
@@ -82,13 +84,14 @@ func openAPI() Row {
 		add(path, "get", "List "+k+"s", nil, Row{"type": "object", "additionalProperties": ref(k)})
 		add(path, "post", "Create "+k, input, obj, dry, match)
 		params := []Row{id}
-		if k == "dashboard" {
+		if k == "dashboard" || k == "dataset" {
 			params = append(params, Row{"name": "view", "in": "query", "schema": Row{"enum": []string{"render", "edit"}}})
 		}
 		add(path+"/{id}", "get", "Read "+k, nil, ref(k), params...)
 		add(path+"/{id}", "patch", "Merge "+k+" fields", obj, obj, id, dry, match)
 		add(path+"/{id}", "delete", "Delete "+k, nil, obj, id, dry, match)
 	}
+	add("/dataset-preview", "post", "Check SQL or execute a bounded preview (dataset token required)", Row{"type": "object", "required": []string{"sqlText", "dateRange"}, "properties": Row{"sqlText": str, "parameters": parameters, "dateRange": dateRange, "execute": Row{"type": "boolean"}}}, obj)
 	add("/validate", "post", "Validate operations or preview one chart", ref("batch"), obj, match)
 	add("/batch", "post", "Commit operations together", ref("batch"), obj, dry, match)
 	add("/query", "post", "Run chart queries", ref("request"), obj)

@@ -45,6 +45,7 @@ func public(c *Config) map[string]Dataset {
 		}
 		d.Metrics = ms
 		d.Sql = ""
+		d.Parameters = nil
 		out[id] = d
 	}
 	return out

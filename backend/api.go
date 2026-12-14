@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -35,8 +36,9 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	}
 	name, id, detail := strings.Cut(path, "/")
 	kind := map[string]string{"datasets": "dataset", "charts": "chart", "dashboards": "dashboard"}[name]
+	preview := path == "dataset-preview"
 	multi := path == "batch" || path == "validate"
-	if !multi && kind == "" || detail && !validID.MatchString(id) {
+	if !preview && !multi && kind == "" || detail && !validID.MatchString(id) {
 		fail(404, "unknown endpoint")
 		return
 	}
@@ -47,6 +49,14 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	admin := trusted && os.Getenv("FLOOKS_DATASET_WRITE") == "1"
+	if (preview || kind == "dataset" && edit) && (!admin || !s.editor) {
+		fail(403, forbidden.Error())
+		return
+	}
+	if preview && r.Method != "POST" {
+		fail(405, "expected POST")
+		return
+	}
 	var b batch
 	if !read {
 		media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -57,6 +67,20 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<20))
 		if err != nil {
 			fail(413, "request too large")
+			return
+		}
+		if preview {
+			var input previewInput
+			if err = decode(data, &input); err != nil {
+				fail(400, err.Error())
+				return
+			}
+			result, err := s.store.preview(r.Context(), input)
+			if err != nil {
+				fail(400, err.Error())
+				return
+			}
+			send(200, result)
 			return
 		}
 		if multi {
@@ -168,6 +192,11 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		if detail {
 			if _, ok := result[id]; !ok {
 				fail(404, notFound.Error())
+				return
+			}
+			if kind == "dataset" && edit {
+				path := filepath.Join(filepath.Dir(entries[id].path), cfg.Datasets[id].Sql)
+				send(200, Row{"dataset": result[id], "sqlText": string(all[path])})
 				return
 			}
 			send(200, result[id])

@@ -7,6 +7,7 @@
     "id": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$" },
     "name": { "type": "string" },
     "sql": { "type": "string", "pattern": "^[^/\\\\]+\\.sql$" },
+    "parameters": { "type": "object", "additionalProperties": { "type": "integer" } },
     "dateField": { "type": "string", "description": "기준 날짜 차원의 ID" },
     "dimensions": {
       "type": "object",
@@ -16,7 +17,7 @@
         "additionalProperties": false,
         "properties": {
           "label": { "type": "string", "minLength": 1 },
-          "type": { "enum": ["date", "string", "number"] }
+          "type": { "enum": ["date", "string", "number", "boolean", "time", "datetime", "timestamp"] }
         }
       }
     },

@@ -1,3 +1,4 @@
+import DatasetEditor from './DatasetEditor'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { newChart } from '../editor/Properties'
 import { fresh } from '../editor/model'
@@ -75,7 +76,17 @@ export default function ResourceDialog({
         if ('panels' in v)
           return kind === 'chart'
             ? v.panels.some((p) => p.chart === entry.id)
-            : kind === 'dataset' && v.filters?.some((f) => f.dataset === entry.id)
+            : kind === 'dataset' &&
+                (v.filters?.some((f) => f.dataset === entry.id) ||
+                  v.panels.some((p) =>
+                    lib.entries.some(
+                      (c) =>
+                        c.kind === 'chart' &&
+                        c.id === p.chart &&
+                        'dataset' in c.data &&
+                        c.data.dataset === entry.id,
+                    ),
+                  ))
         return kind === 'dataset' && 'dataset' in v && v.dataset === entry.id
       })
     : []
@@ -149,9 +160,10 @@ export default function ResourceDialog({
     }
   }
   const ds = lib.datasets[dataset]
+  const editingDataset = kind === 'dataset' && (mode === 'create' || mode === 'edit')
   return (
     <dialog
-      className="manage"
+      className={editingDataset ? 'manage studio' : 'manage'}
       ref={ref}
       aria-label={title}
       onCancel={(e) => {
@@ -165,7 +177,17 @@ export default function ResourceDialog({
           ✕
         </button>
       </div>
-      {mode === 'detail' && entry ? (
+      {editingDataset ? (
+        <DatasetEditor
+          entry={entry}
+          suggested={suggested}
+          token={token}
+          revision={lib.revision}
+          references={references}
+          busy={busy}
+          wait={wait}
+        />
+      ) : mode === 'detail' && entry ? (
         <>
           <h3>{entry.name}</h3>
           <code>{entry.id}</code>
@@ -189,7 +211,11 @@ export default function ResourceDialog({
             {lib.editor && !locked && (
               <>
                 <button onClick={() => change('edit')}>
-                  {kind === 'dashboard' ? '이름 및 캔버스' : '이름 변경'}
+                  {kind === 'dashboard'
+                    ? '이름 및 캔버스'
+                    : kind === 'dataset'
+                      ? 'SQL 및 필드 편집'
+                      : '이름 변경'}
                 </button>
                 <button onClick={() => change('copy')}>복제</button>
                 <button
@@ -346,18 +372,6 @@ export default function ResourceDialog({
                     )}
                     <p>차트를 배치한 뒤 편집기에서 세부 속성을 변경할 수 있습니다.</p>
                   </>
-                )}
-                {mode === 'create' && kind === 'dataset' && (
-                  <label>
-                    데이터셋 정의 (JSON)
-                    <textarea
-                      required
-                      rows={10}
-                      placeholder='{"sql":"example.sql","dateField":"day","dimensions":{},"metrics":{}}'
-                      value={json}
-                      onChange={(e) => write(e.target.value)}
-                    />
-                  </label>
                 )}
               </>
             )}

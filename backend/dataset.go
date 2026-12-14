@@ -9,6 +9,7 @@ type Field struct {
 
 type Dataset struct {
 	source     string
+	Parameters map[string]int64 `json:"parameters,omitempty"`
 	Id         string           `json:"id"`
 	Name       string           `json:"name"`
 	Sql        string           `json:"sql"`

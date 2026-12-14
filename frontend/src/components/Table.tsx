@@ -45,7 +45,7 @@ export default function Table({ c, d, rows }: Props) {
               <tr key={i}>
                 {fields.map((k) => (
                   <td key={k} className={d.metrics[k] ? 'num' : ''} title={String(r[k])}>
-                    {d.metrics[k] ? format(r[k], d.metrics[k].format) : r[k]}
+                    {d.metrics[k] ? format(r[k], d.metrics[k].format) : String(r[k] ?? '')}
                   </td>
                 ))}
               </tr>

@@ -74,11 +74,11 @@ func load(root string) (*Config, error) {
 					return e
 				}
 				d.source = strings.TrimSuffix(strings.TrimSpace(string(sql)), ";")
-				if !strings.Contains(d.source, "@start_date") || !strings.Contains(d.source, "@end_date") {
-					return fmt.Errorf("%s: missing date parameters", d.Sql)
+				if e = d.checkParams(); e != nil {
+					return fmt.Errorf("%s: %w", d.Sql, e)
 				}
 				for k, f := range d.Dimensions {
-					if !validID.MatchString(k) || f.Label == "" || !slices.Contains([]string{"number", "date", "string"}, f.Type) {
+					if !validID.MatchString(k) || f.Label == "" || !slices.Contains([]string{"number", "date", "string", "boolean", "time", "datetime", "timestamp"}, f.Type) {
 						return fmt.Errorf("invalid dimensions.%s", k)
 					}
 				}

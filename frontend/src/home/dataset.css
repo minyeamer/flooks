@@ -1,0 +1,126 @@
+.manage.studio {
+  width: min(1120px, 96vw);
+  max-height: 94dvh;
+  font-size: 14px;
+}
+.studio fieldset {
+  gap: 14px;
+}
+.studio .dsLine,
+.dsTabs {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.studio .dsLine label,
+.studio .dsLine input {
+  flex: 1;
+}
+.studio .dsLine label {
+  min-width: 130px;
+}
+.studio .dsLine .primary {
+  align-self: flex-end;
+}
+.studio input,
+.studio select {
+  padding: 8px;
+}
+.dsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 14px;
+}
+.bindings {
+  background: #f5f7fd;
+  padding: 14px;
+  border-radius: 10px;
+  overflow: auto;
+  height: 215px;
+}
+.bindings .dsLine {
+  margin: 10px 0;
+}
+.bindings p,
+.studio small {
+  color: #566484;
+  font-size: 13px;
+}
+.sqlBox {
+  position: relative;
+  height: 215px;
+}
+.studio .sqlBox pre,
+.studio .sqlBox textarea {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  white-space: pre;
+  border: 0;
+  padding: 16px;
+  margin: 0;
+  overflow: auto;
+  tab-size: 2;
+  letter-spacing: normal;
+  resize: none;
+  font: 14px/1.65 monospace;
+}
+.studio .sqlBox pre {
+  background: #17233e;
+  color: white;
+  pointer-events: none;
+}
+.studio .sqlBox textarea {
+  background: transparent;
+  color: transparent;
+  caret-color: white;
+}
+.sqlBox .keyword {
+  color: #96bbff;
+}
+.sqlBox .literal {
+  color: #94ead7;
+}
+.sqlBox .param {
+  color: #ffcc85;
+}
+.sqlBox .comment {
+  color: #abb7cb;
+}
+.dsTabs {
+  border-bottom: 1px solid #dde3f0;
+}
+.dsTabs button[aria-pressed='true'] {
+  color: #384fc1;
+  border-bottom: 2px solid;
+  border-radius: 0;
+}
+.dsScroll {
+  max-height: 32vh;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+.dsScroll table {
+  table-layout: auto;
+}
+.dsScroll input {
+  min-width: 125px;
+}
+.dsScroll td {
+  border-bottom: 1px solid #eef1f8;
+}
+.dsScroll thead {
+  background: #eef1fb;
+}
+.studio [role='alert'] {
+  color: #ab2838;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .dsGrid {
+    grid-template-columns: 1fr;
+  }
+}
