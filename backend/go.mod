@@ -5,6 +5,7 @@ go 1.26.3
 require (
 	cloud.google.com/go v0.121.6
 	cloud.google.com/go/bigquery v1.70.0
+	github.com/lib/pq v1.12.3
 	google.golang.org/api v0.247.0
 )
 

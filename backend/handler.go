@@ -66,7 +66,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 		}
 	}
 	if strings.HasPrefix(path, "editor/dashboards/") {
-		if !s.editor {
+		if !s.editor || !canEdit(h) {
 			fail(404, "editor disabled")
 			return
 		}
@@ -98,7 +98,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 			for _, p := range d.Panels {
 				charts[p.Chart] = c.Charts[p.Chart]
 			}
-			reply(Row{"editor": s.editor, "dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
+			reply(Row{"editor": s.editor && canEdit(h), "dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
 		}
 		return
 	}

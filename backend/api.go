@@ -27,6 +27,10 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	token := os.Getenv("FLOOKS_API_TOKEN")
 	auth := r.Header.Get("Authorization")
 	trusted := token != "" && subtle.ConstantTimeCompare([]byte(auth), []byte("Bearer "+token)) == 1
+	user := current(r)
+	if user.Email != "" {
+		trusted = user.pat
+	}
 	if auth != "" && !trusted {
 		fail(401, "invalid API token")
 		return
@@ -45,11 +49,11 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	}
 	read := r.Method == "GET"
 	edit := r.URL.Query().Get("view") == "edit"
-	if (!read || edit) && !s.editor {
+	if (!read || edit) && (!s.editor || !canEdit(r)) {
 		fail(403, "editor disabled")
 		return
 	}
-	admin := trusted && os.Getenv("FLOOKS_DATASET_WRITE") == "1"
+	admin := (user.Role == "admin" || user.Email == "" && trusted) && os.Getenv("FLOOKS_DATASET_WRITE") == "1"
 	if (preview || kind == "dataset" && edit) && (!admin || !s.editor) {
 		fail(403, forbidden.Error())
 		return
@@ -147,7 +151,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	if read {
-		if s.editor {
+		if s.editor && canEdit(r) {
 			w.Header().Set("X-Flooks-Editor", "enabled")
 			if admin {
 				w.Header().Set("X-Flooks-Dataset-Write", "enabled")

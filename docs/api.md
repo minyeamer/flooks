@@ -4,6 +4,8 @@
 
 기본 주소는 `http://127.0.0.1:5740/api/v1`입니다. 브라우저 편집기와 외부 프로그램은 같은 조회·검증·저장 경로를 사용합니다. 한 설정 디렉터리에 서버 하나만 실행하고 외부 네트워크에 공개하지 마세요.
 
+[이메일 로그인과 계정 관리](accounts.md)를 사용하면 개인 API 토큰으로 자동화 요청을 인증합니다. 아래 공유 토큰 실행 예제는 계정 관리가 꺼진 환경에만 적용됩니다.
+
 ## 로컬 자동화
 
 기본 Compose에서는 설정을 읽을 수 있습니다. 차트와 대시보드 수정은 편집 모드가 필요합니다. 브라우저 UI는 로컬 동일 출처로 요청합니다. 자동화 프로그램은 Authorization 헤더에 Bearer 토큰을 보냅니다. 이 설정은 로컬의 다른 프로세스를 격리하는 사용자 인증 체계가 아닙니다.
@@ -33,7 +35,7 @@ python3 examples/create_card.py --apply
 | POST /batch | operations를 순서대로 적용한 뒤 전체 검증 및 저장 |
 | POST /validate | 같은 형식으로 저장 없이 검증. preview가 있으면 한 차트 조회 |
 | POST /query, /values | 등록 차트 조회, 필터 선택지 조회 |
-| GET /health | 설정 로드 상태 |
+| GET /health | 서버 상태. 계정 관리가 꺼진 경우 설정 로드 상태 포함 |
 
 리소스 조회 응답은 편집 모드에서 X-Flooks-Editor 헤더를, 데이터셋 쓰기까지 허용된 경우 X-Flooks-Dataset-Write 헤더도 반환합니다. 값은 enabled입니다. 대시보드는 빈 panels 배열로 생성할 수 있습니다. 배치가 없을 때 필터에는 dataset을 명시하세요.
 
@@ -64,7 +66,7 @@ resource는 단수형 dataset, chart, dashboard입니다. action은 create, repl
 
 ## 데이터셋과 SQL
 
-데이터셋 변경은 서버에 FLOOKS_DATASET_WRITE=1과 FLOOKS_API_TOKEN을 모두 설정하고 해당 토큰을 제공해야 합니다. SQL 및 집계식 변경은 서비스 계정 권한으로 실행될 수 있으므로 신뢰하는 환경에서만 잠시 켜세요. 일반 읽기에서는 SQL 파일명과 지표 식을 비웁니다.
+데이터셋 변경에는 편집 모드와 FLOOKS_DATASET_WRITE=1 설정이 필요합니다. 이메일 로그인 환경에서는 관리자 세션 또는 관리자 개인 토큰을 사용합니다. 계정 관리가 꺼진 환경에서는 서버에 FLOOKS_API_TOKEN을 설정하고 해당 토큰을 제공해야 합니다. SQL 및 집계식 변경은 서비스 계정 권한으로 실행될 수 있으므로 신뢰하는 환경에서만 잠시 켜세요. 일반 읽기에서는 SQL 파일명과 지표 식을 비웁니다.
 
 데이터셋 생성 시 [정의 예제](../examples/config/datasets/sales.json)의 sql에 기존 SQL 파일명을 넣거나 sqlText에 SQL 본문을 넣습니다. 새 SQL은 데이터셋 ID에 .sql을 붙인 파일로 생성됩니다. 수정 시 공유 SQL 덮어쓰기를 거절합니다. 데이터셋 삭제 후 SQL 파일은 보존하므로 재생성할 때 기존 파일명을 지정할 수 있습니다.
 

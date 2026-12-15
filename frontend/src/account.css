@@ -1,0 +1,114 @@
+.accounts {
+  min-height: 100vh;
+  background: #f4f6fb;
+  color: #202945;
+  padding: 32px 18px;
+}
+.accounts.login {
+  display: grid;
+  place-items: center;
+}
+.accountBody {
+  max-width: 740px;
+  margin: auto;
+}
+.accountCard {
+  background: white;
+  border: 1px solid #dfe4f0;
+  border-radius: 16px;
+  padding: 28px;
+  margin: 20px 0;
+  box-shadow: 0 6px 24px #23366408;
+}
+.login .accountCard {
+  width: min(410px, 100%);
+  padding: 36px;
+}
+.accounts strong {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #28326a;
+  font-size: 22px;
+  margin-bottom: 32px;
+}
+.accounts i {
+  background: #3f51b5;
+  color: white;
+  padding: 4px 10px;
+  border-radius: 8px;
+}
+.accounts h1 {
+  font-size: 26px;
+  margin-bottom: 8px;
+}
+.accounts h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.accounts p {
+  color: #606b83;
+  line-height: 1.6;
+  margin: 6px 0 22px;
+}
+.accounts p[role='alert'] {
+  color: #b72431;
+  margin: 12px 0;
+}
+.accounts a {
+  color: #3f51b5;
+  text-decoration: none;
+  font-weight: 600;
+}
+.accounts input,
+.accounts select,
+.accounts button {
+  border-radius: 8px;
+  padding: 10px 13px;
+  font: inherit;
+}
+.accounts input,
+.accounts select {
+  border: 1px solid #ccd3e4;
+  background: white;
+  min-width: 0;
+}
+.accounts input,
+.accountRow span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.accounts label {
+  display: grid;
+  gap: 8px;
+  margin-top: 18px;
+  font-weight: 600;
+}
+.accounts input:read-only {
+  background: #f5f7fc;
+}
+.accounts button {
+  font-weight: 600;
+  color: #3548aa;
+}
+.accounts button.action {
+  background: #3f51b5;
+  color: white;
+}
+.login .action {
+  width: 100%;
+  margin-top: 20px;
+  padding: 13px;
+}
+.accountRow {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.accountRow.entry {
+  border-top: 1px solid #edf0f6;
+  padding-top: 12px;
+}

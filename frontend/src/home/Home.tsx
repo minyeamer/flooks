@@ -70,7 +70,7 @@ type Tab = keyof typeof tabs
 const params = new URLSearchParams(location.search)
 const tab = (Object.keys(tabs) as Tab[]).find((t) => t === params.get('home')) || 'dashboard'
 
-export default function Home() {
+export default function Home({ account = false }: { account?: boolean }) {
   const [lib, set] = useState<Library>()
   const [error, fail] = useState('')
   const [query, search] = useState('')
@@ -129,6 +129,7 @@ export default function Home() {
             <small>{list(t).length}</small>
           </a>
         ))}
+        {account && <a href="?home=account">내 계정</a>}
         <a href="/api/docs" className="apiLink">
           REST API 문서 ↗
         </a>
@@ -137,13 +138,15 @@ export default function Home() {
         <div className="shelfHead">
           <h1>{tabs[tab]}</h1>
           {lib?.editor ? (
-            locked ? (
+            locked && account ? (
+              <span>읽기 전용</span>
+            ) : locked ? (
               <button className="primary" onClick={() => open({ kind, action: 'unlock' })}>
                 데이터셋 편집 권한 확인
               </button>
             ) : (
               <>
-                {lib.admin && <button onClick={() => location.reload()}>권한 해제</button>}
+                {lib.admin && !account && <button onClick={() => location.reload()}>권한 해제</button>}
                 <button onClick={() => open({ kind, action: 'import' })}>JSON 가져오기</button>
                 <button className="primary" onClick={() => open({ kind, action: 'create' })}>
                   ＋ 새 {labels[kind]}

@@ -1,0 +1,33 @@
+services:
+  flooks:
+    depends_on:
+      accounts:
+        condition: service_healthy
+    environment:
+      FLOOKS_AUTH: email
+      FLOOKS_ADMIN_EMAIL: ${FLOOKS_ADMIN_EMAIL:?Set initial administrator email}
+      FLOOKS_ALLOWED_DOMAINS: ${FLOOKS_ALLOWED_DOMAINS:-}
+      FLOOKS_AUTH_KEY: ${FLOOKS_AUTH_KEY:?Set a random key}
+      PGHOST: accounts
+      PGUSER: flooks
+      PGDATABASE: flooks
+      PGPASSWORD: ${FLOOKS_DB_PASSWORD:?Set database password}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+  accounts:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: flooks
+      POSTGRES_PASSWORD: ${FLOOKS_DB_PASSWORD:?Set database password}
+    volumes:
+      - account-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "flooks"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+volumes:
+  account-data:

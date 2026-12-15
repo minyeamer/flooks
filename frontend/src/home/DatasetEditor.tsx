@@ -207,7 +207,10 @@ export default function DatasetEditor({
   const [preview, show] = useState<Preview>()
   const [error, fail] = useState('')
   const [tab, view] = useState('필드')
-  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+  const headers = {
+    ...(token ? { Authorization: 'Bearer ' + token } : {}),
+    'Content-Type': 'application/json',
+  }
   useEffect(() => {
     if (!entry) return
     const ctl = new AbortController()

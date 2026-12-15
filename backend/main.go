@@ -39,7 +39,11 @@ func main() {
 	}
 	s := &Server{editor: os.Getenv("FLOOKS_EDITOR") == "1", store: Store{maxBytes: budget, client: client, slots: make(chan struct{}, 4)}}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/", s.handle)
+	auth, e := openAccounts()
+	if e != nil {
+		log.Fatal(e)
+	}
+	mux.Handle("/api/", auth.wrap(http.HandlerFunc(s.handle)))
 	mux.Handle("/", http.FileServer(http.Dir("dist")))
 	addr := os.Getenv("LISTEN")
 	if addr == "" {

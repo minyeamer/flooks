@@ -29,14 +29,14 @@ export type Library = {
 
 export function readList(key: string): string[] {
   try {
-    const data = JSON.parse(localStorage.getItem('flooks.' + key) || '[]')
+    const data = JSON.parse(localStorage.getItem(storagePrefix + key) || '[]')
     if (Array.isArray(data)) return data.filter((v) => typeof v === 'string')
   } catch {}
   return []
 }
 export function storeList(key: string, list: string[]) {
   try {
-    localStorage.setItem('flooks.' + key, JSON.stringify(list))
+    localStorage.setItem(storagePrefix + key, JSON.stringify(list))
   } catch {}
 }
 export function visit(key: string) {
@@ -131,4 +131,9 @@ export async function loadLibrary(token: string): Promise<Library> {
     revision: tag.replaceAll('"', ''),
     datasets,
   }
+}
+
+let storagePrefix = 'flooks.'
+export function setAccountStorage(email: string) {
+  storagePrefix = 'flooks.' + email + '.'
 }

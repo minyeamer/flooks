@@ -3,11 +3,18 @@ import Dashboard from './components/Dashboard'
 import { api } from './api'
 import type { Config } from './types'
 import Home from './home/Home'
+import { AuthGate } from './Account'
 import { visit } from './home/library'
 
 export default function App() {
   const p = new URLSearchParams(location.search)
-  return p.has('dashboard') || (p.size && !p.has('home')) ? <Report /> : <Home />
+  return (
+    <AuthGate>
+      {(enabled) =>
+        p.has('dashboard') || (p.size && !p.has('home')) ? <Report /> : <Home account={enabled} />
+      }
+    </AuthGate>
+  )
 }
 
 function Report() {
