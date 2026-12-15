@@ -80,6 +80,9 @@ func (a *accounts) init(admin string) error {
  CREATE TABLE IF NOT EXISTS accounts(
  email text PRIMARY KEY, role text NOT NULL CHECK(role IN ('admin','editor','viewer')),
  active boolean NOT NULL DEFAULT true, code bytea, sent timestamptz, attempts int NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS dashboard_shares(
+ dashboard text NOT NULL, email text REFERENCES accounts NOT NULL,
+ permission text NOT NULL CHECK(permission IN ('view','edit')),PRIMARY KEY(dashboard,email));
  CREATE TABLE IF NOT EXISTS credentials(
  id bigserial PRIMARY KEY, email text REFERENCES accounts NOT NULL,
  digest bytea UNIQUE NOT NULL, name text, expires timestamptz NOT NULL);
@@ -191,6 +194,11 @@ func (a *accounts) save(actor string, u identity) error {
  ON CONFLICT(email) DO UPDATE SET role=$2,active=$3,code=NULL`, u.Email, u.Role, u.Active)
 	if e != nil {
 		return e
+	}
+	if u.Role != "editor" {
+		if _, e = tx.Exec("UPDATE dashboard_shares SET permission='view' WHERE email=$1", u.Email); e != nil {
+			return e
+		}
 	}
 	// 승격 전 발급한 토큰에 새 권한이 생기지 않게 한다.
 	if _, e = tx.Exec("DELETE FROM credentials WHERE email=$1", u.Email); e != nil {

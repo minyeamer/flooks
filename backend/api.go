@@ -39,6 +39,10 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(403, "local origin or API token required")
 		return
 	}
+	if strings.HasPrefix(path, "sharing/") {
+		s.sharing(w, r, strings.TrimPrefix(path, "sharing/"))
+		return
+	}
 	name, id, detail := strings.Cut(path, "/")
 	kind := map[string]string{"datasets": "dataset", "charts": "chart", "dashboards": "dashboard"}[name]
 	preview := path == "dataset-preview"
@@ -150,8 +154,16 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(500, err.Error())
 		return
 	}
+	g, err := s.access(r)
+	if err != nil {
+		fail(503, "sharing unavailable")
+		return
+	}
 	if read {
-		if s.editor && canEdit(r) {
+		if user.Role == "admin" && !user.pat {
+			w.Header().Set("X-Flooks-Sharing", "enabled")
+		}
+		if s.editor && g == nil {
 			w.Header().Set("X-Flooks-Editor", "enabled")
 			if admin {
 				w.Header().Set("X-Flooks-Dataset-Write", "enabled")
@@ -163,7 +175,29 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			fail(400, e.Error())
 			return
 		}
+		cfg = g.visible(cfg)
+		if g != nil && kind == "dashboard" && !detail {
+			w.Header().Set("X-Flooks-Shared", "enabled")
+			var editable []string
+			for key := range cfg.Dashboards {
+				if s.editor && g.edits(key) {
+					editable = append(editable, key)
+				}
+			}
+			w.Header().Set("X-Flooks-Editable", strings.Join(editable, ","))
+		}
+		if detail && !cfg.includes(kind, id) {
+			fail(404, notFound.Error())
+			return
+		}
+		if edit && g != nil && (kind != "dashboard" || !g.edits(id)) {
+			fail(403, "dashboard edit denied")
+			return
+		}
 		if kind == "dashboard" && detail && edit {
+			if g != nil {
+				cfg = grants{id: "edit"}.visible(cfg)
+			}
 			doc, usage, e := all.document(id, rev)
 			if e != nil {
 				fail(404, e.Error())
@@ -177,9 +211,12 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			}
 			available := map[string]json.RawMessage{}
 			for key, entry := range catalog {
-				if _, used := doc.Charts[key]; !used {
+				if _, used := doc.Charts[key]; !used && g == nil {
 					available[key] = entry.value
 				}
+			}
+			if g != nil {
+				maps.DeleteFunc(usage, func(key string, _ int) bool { return !cfg.includes("chart", key) })
 			}
 			params := map[string]any{}
 			for k, d := range cfg.Datasets {
@@ -200,7 +237,9 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			}
 		} else {
 			for k, v := range entries {
-				result[k] = v.value
+				if cfg.includes(kind, k) {
+					result[k] = v.value
+				}
 			}
 		}
 		if detail {
@@ -223,6 +262,14 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(409, conflict.Error())
 		return
 	}
+	var original *Config
+	if g != nil {
+		original, err = all.validate()
+		if err != nil || !g.allows(original, b) {
+			fail(403, "dashboard edit denied")
+			return
+		}
+	}
 	before := maps.Clone(all)
 	for i, op := range b.Operations {
 		if err = all.change(op, admin); err != nil {
@@ -242,6 +289,10 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	cfg, err := all.validate()
 	if err != nil {
 		fail(400, err.Error())
+		return
+	}
+	if g != nil && !g.validResult(original, cfg, b) {
+		fail(403, "resource outside dashboard scope")
 		return
 	}
 	if b.Preview != nil {
@@ -273,6 +324,10 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	changes := difference(before, all)
 	code := 200
 	if !b.DryRun {
+		if err = s.clearShares(b.Operations); err != nil {
+			fail(503, "sharing unavailable")
+			return
+		}
 		if err = saveFiles("config", rev, changes); err != nil {
 			if errors.Is(err, conflict) {
 				fail(409, err.Error())

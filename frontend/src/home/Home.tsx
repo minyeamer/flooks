@@ -14,6 +14,7 @@ import {
 } from './library'
 import ResourceDialog, { type Action } from './ResourceDialog'
 import './home.css'
+import Sharing from './Sharing'
 
 const icons = {
   dashboard: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
@@ -76,6 +77,7 @@ export default function Home({ account = false }: { account?: boolean }) {
   const [query, search] = useState('')
   const [stars, star] = useState(() => readList('favorites'))
   const [dialog, open] = useState<{ kind: Kind; action: Action; entry?: Entry }>()
+  const [sharing, share] = useState<Entry>()
   const [token, unlock] = useState('')
   const [missing, notFound] = useState(false)
   useEffect(() => {
@@ -154,7 +156,7 @@ export default function Home({ account = false }: { account?: boolean }) {
               </>
             )
           ) : (
-            lib && <span>읽기 전용</span>
+            lib && <span>{lib.shared ? '공유받은 항목' : '읽기 전용'}</span>
           )}
         </div>
         <div className="shelfHead">
@@ -218,6 +220,15 @@ export default function Home({ account = false }: { account?: boolean }) {
                       <span>{info}</span>
                     </a>
                     <div className="rowTools">
+                      {lib.sharing && kind === 'dashboard' && (
+                        <button
+                          className="shareButton"
+                          aria-label={name + ' 공유'}
+                          onClick={() => share(entry)}
+                        >
+                          공유
+                        </button>
+                      )}
                       <button
                         aria-pressed={active}
                         aria-label={name + ' 즐겨찾기'}
@@ -236,6 +247,7 @@ export default function Home({ account = false }: { account?: boolean }) {
                 )
               })}
             </div>
+            {sharing && <Sharing entry={sharing} close={() => share(undefined)} />}
             {dialog && (
               <ResourceDialog
                 {...dialog}

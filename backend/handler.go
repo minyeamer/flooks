@@ -13,10 +13,11 @@ import (
 )
 
 type Server struct {
-	editor bool
-	mu     sync.Mutex
-	config *Config
-	store  Store
+	accounts *accounts
+	editor   bool
+	mu       sync.Mutex
+	config   *Config
+	store    Store
 }
 
 func (s *Server) reload() (*Config, string) {
@@ -66,7 +67,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 		}
 	}
 	if strings.HasPrefix(path, "editor/dashboards/") {
-		if !s.editor || !canEdit(h) {
+		if !s.editor || scoped(current(h)) {
 			fail(404, "editor disabled")
 			return
 		}
@@ -77,6 +78,15 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	if c == nil {
 		fail(500, warning)
 		return
+	}
+	g, err := s.access(h)
+	if err != nil {
+		fail(503, "sharing unavailable")
+		return
+	}
+	c = g.visible(c)
+	if g != nil {
+		warning = ""
 	}
 	if h.Method == "GET" {
 		switch path {
@@ -98,7 +108,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 			for _, p := range d.Panels {
 				charts[p.Chart] = c.Charts[p.Chart]
 			}
-			reply(Row{"editor": s.editor && canEdit(h), "dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
+			reply(Row{"editor": s.editor && g.edits(d.Id), "dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
 		}
 		return
 	}
@@ -110,6 +120,10 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	b, e := io.ReadAll(http.MaxBytesReader(w, h.Body, 128<<10))
 	if e != nil || decode(b, &r) != nil {
 		fail(400, "invalid request body")
+		return
+	}
+	if g != nil && !c.includes("dashboard", r.Dashboard) {
+		fail(404, "unknown dashboard")
 		return
 	}
 	if r.Filters == nil {

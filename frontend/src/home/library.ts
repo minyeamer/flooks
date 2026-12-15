@@ -23,6 +23,8 @@ export type Library = {
   entries: Entry[]
   editor: boolean
   admin: boolean
+  sharing?: boolean
+  shared?: boolean
   revision: string
   datasets: Config['datasets']
 }
@@ -90,6 +92,8 @@ export async function loadLibrary(token: string): Promise<Library> {
   const tag = headers.get('ETag')
   if (!tag || responses.some((r) => r.headers.get('ETag') !== tag))
     throw Error('목록을 불러오는 중 설정이 변경되었습니다. 새로고침하세요.')
+  const editable = new Set(headers.get('X-Flooks-Editable')?.split(','))
+  const shared = headers.has('X-Flooks-Shared')
   const entries: Entry[] = []
   function append(kind: Kind, data: Resource, title: string, info: string) {
     entries.push({
@@ -106,7 +110,7 @@ export async function loadLibrary(token: string): Promise<Library> {
       'dashboard',
       d,
       d.title,
-      `차트 ${d.panels.length}개 · ${d.canvas.width} × ${d.canvas.height}`,
+      `차트 ${d.panels.length}개 · ${d.canvas.width} × ${d.canvas.height}${shared ? (editable.has(d.id) ? ' · 편집' : ' · 보기') : ''}`,
     )
   for (const c of Object.values(charts)) {
     const ds = datasets[c.dataset]
@@ -126,6 +130,8 @@ export async function loadLibrary(token: string): Promise<Library> {
     )
   return {
     entries,
+    shared,
+    sharing: headers.has('X-Flooks-Sharing'),
     editor: headers.has('X-Flooks-Editor'),
     admin: headers.has('X-Flooks-Dataset-Write'),
     revision: tag.replaceAll('"', ''),

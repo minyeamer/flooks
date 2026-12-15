@@ -43,6 +43,7 @@ func main() {
 	if e != nil {
 		log.Fatal(e)
 	}
+	s.accounts = auth
 	mux.Handle("/api/", auth.wrap(http.HandlerFunc(s.handle)))
 	mux.Handle("/", http.FileServer(http.Dir("dist")))
 	addr := os.Getenv("LISTEN")
