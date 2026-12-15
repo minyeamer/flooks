@@ -1,0 +1,102 @@
+.explore {
+  border: none;
+  border-radius: 16px;
+  box-shadow: 0 16px 70px #16234d35;
+  color: #253457;
+  padding: 24px;
+  width: min(640px, 94vw);
+  max-height: 90vh;
+}
+.explore::backdrop {
+  background: #14204666;
+}
+.exploreHead,
+.explorePath,
+.explore label,
+.crossBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.exploreHead {
+  justify-content: space-between;
+}
+.explore h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.explorePath {
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+.explorePath button,
+.crossBar button {
+  background: #eef1ff;
+  color: #3349ae;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.explorePath button:disabled {
+  opacity: 1;
+  color: #26325f;
+}
+.explore label {
+  margin: 18px 0 0;
+  font-weight: 600;
+}
+.explore select {
+  flex: 1;
+  min-width: 0;
+  background: white;
+  border: 1px solid #c9d1e6;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+  padding: 9px;
+}
+.explore p {
+  color: #67728c;
+  margin: 14px 0;
+}
+.explore .scroll {
+  max-height: 45vh;
+}
+.explore table {
+  table-layout: auto;
+}
+.explore th,
+.explore td {
+  padding: 10px;
+}
+.explore td:first-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 120px;
+}
+td button.exploreValue,
+th button.exploreValue {
+  font: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  margin: 0;
+}
+.exploreValue:hover,
+.exploreValue:focus-visible,
+.explore .exploreValue {
+  color: #354cbc;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.crossBar {
+  background: white;
+  border-bottom: 1px solid #dce1f0;
+  padding: 8px 24px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}

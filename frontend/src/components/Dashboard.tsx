@@ -5,6 +5,8 @@ import type { Config, Selection, Result } from '../types'
 import { api } from '../api'
 import { initialRange } from '../utils/date'
 import Chart from './Chart'
+import Explore, { ExploreContext } from './Explore'
+import { applySelection, type PickValue } from '../utils/explore'
 import Filter from './Filter'
 import Editor from '../editor/Editor'
 import type { Session } from '../editor/model'
@@ -40,6 +42,8 @@ export default function Dashboard({ config }: { config: Config }) {
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
+  const [pick, select] = useState<PickValue>()
+  const [historySteps, remember] = useState<{ label: string; before: Selection }[]>([])
   const [batch, choose] = useState(sel.batch)
   const [range, edit] = useState(sel.dateRange)
   useEffect(() => {
@@ -91,13 +95,9 @@ export default function Dashboard({ config }: { config: Config }) {
     return () => abort.abort()
   }, [sel, refresh])
   function change(id: string, v: string[]) {
-    const filters = { ...sel.filters, [id]: v }
-    const filter = d.filters.find((f) => f.id === id)
-    if (filter?.scope?.length && !filter.independent)
-      for (const f of d.filters.slice(d.filters.findIndex((f) => f.id === id) + 1))
-        if (f.scope?.length && !f.independent) filters[f.id] = []
+    remember([])
     reload({})
-    set({ ...sel, filters })
+    set(applySelection(config, sel, id, v))
   }
   const [session, open] = useState<Session>()
   const [message, report] = useState('')
@@ -144,6 +144,51 @@ export default function Dashboard({ config }: { config: Config }) {
           </button>
         </nav>
       </header>
+      {pick && (
+        <Explore
+          config={config}
+          sel={sel}
+          pick={pick}
+          close={() => select(undefined)}
+          apply={(id, v) => {
+            const label = datasets[pick.chart.dataset].dimensions[pick.step.field].label
+            remember([
+              ...historySteps,
+              { label: label + ' · ' + (v[0] || '전체'), before: sel },
+            ])
+            set(applySelection(config, sel, id, v))
+            reload({})
+            select(undefined)
+          }}
+        />
+      )}
+      {!!historySteps.length && (
+        <div className="crossBar">
+          교차 필터
+          {historySteps.map((item, i) => (
+            <button
+              key={i}
+              title="이 단계 직전으로 돌아가기"
+              onClick={() => {
+                set(item.before)
+                remember(historySteps.slice(0, i))
+                reload({})
+              }}
+            >
+              {item.label} ↶
+            </button>
+          ))}
+          <button
+            onClick={() => {
+              set(historySteps[0].before)
+              remember([])
+              reload({})
+            }}
+          >
+            모두 되돌리기
+          </button>
+        </div>
+      )}
       {message && <div className="notice">{message}</div>}
       {config.warning && (
         <div className="notice">마지막 정상 설정을 표시합니다 · {config.warning}</div>
@@ -171,6 +216,7 @@ export default function Dashboard({ config }: { config: Config }) {
             onSubmit={(e) => {
               e.preventDefault()
               if (!invalid) {
+                remember([])
                 reload({})
                 set({
                   ...pickerSelection(d.datePicker, range, batch),
@@ -226,20 +272,22 @@ export default function Dashboard({ config }: { config: Config }) {
           </form>
           {d.filters.map((f) => (
             <Filter
-              key={f.id}
+              key={f.type === 'text' ? JSON.stringify([f.id, sel.filters[f.id]]) : f.id}
               {...{ f, sel, change }}
               dashboard={d.id}
               label={datasets[f.dataset].dimensions[f.field].label}
             />
           ))}
-          {d.panels.map((p, i) => {
-            const c = panels[i]
-            return (
-              <section key={i} data-chart={c.id} style={place(p)}>
-                <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
-              </section>
-            )
-          })}
+          <ExploreContext.Provider value={select}>
+            {d.panels.map((p, i) => {
+              const c = panels[i]
+              return (
+                <section key={i} data-chart={c.id} style={place(p)}>
+                  <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
+                </section>
+              )
+            })}
+          </ExploreContext.Provider>
         </article>
       </main>
     </>

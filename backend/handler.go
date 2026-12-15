@@ -59,7 +59,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	fail := func(code int, msg string) { w.WriteHeader(code); reply(Row{"error": msg}) }
 	path := strings.TrimPrefix(h.URL.Path, "/api/")
 	if path == "docs" || strings.HasPrefix(path, "v1/") {
-		if path == "v1/query" || path == "v1/values" || path == "v1/health" || h.Method == "GET" && strings.HasPrefix(path, "v1/dashboards/") && h.URL.Query().Get("view") == "render" {
+		if path == "v1/drill" || path == "v1/query" || path == "v1/values" || path == "v1/health" || h.Method == "GET" && strings.HasPrefix(path, "v1/dashboards/") && h.URL.Query().Get("view") == "render" {
 			path = strings.TrimPrefix(path, "v1/")
 		} else {
 			s.v1(w, h, strings.TrimPrefix(path, "v1/"))
@@ -112,16 +112,21 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 		}
 		return
 	}
-	if h.Method != "POST" || !strings.HasPrefix(h.Header.Get("Content-Type"), "application/json") || path != "values" && path != "query" {
+	if h.Method != "POST" || !strings.HasPrefix(h.Header.Get("Content-Type"), "application/json") || path != "values" && path != "query" && path != "drill" {
 		fail(400, "expected JSON POST")
 		return
 	}
-	var r Request
+	var in drillInput
+	var dest any = &in.Request
+	if path == "drill" {
+		dest = &in
+	}
 	b, e := io.ReadAll(http.MaxBytesReader(w, h.Body, 128<<10))
-	if e != nil || decode(b, &r) != nil {
+	if e != nil || decode(b, dest) != nil {
 		fail(400, "invalid request body")
 		return
 	}
+	r := in.Request
 	if g != nil && !c.includes("dashboard", r.Dashboard) {
 		fail(404, "unknown dashboard")
 		return
@@ -141,6 +146,24 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	ctx, cancel := context.WithTimeout(h.Context(), 120*time.Second)
 	defer cancel()
 	d := c.Dashboards[r.Dashboard]
+	if path == "drill" {
+		in.Request = r
+		q, err := c.drill(in)
+		if err != nil {
+			fail(400, err.Error())
+			return
+		}
+		rows, err := s.store.run(ctx, q, r.Refresh)
+		if err != nil {
+			fail(502, "drill query failed")
+			return
+		}
+		if rows == nil {
+			rows = []Row{}
+		}
+		reply(Row{"rows": rows[:min(len(rows), 100)], "more": len(rows) > 100})
+		return
+	}
 	if path == "values" {
 		for _, f := range d.Filters {
 			if f.Id == r.Filter {

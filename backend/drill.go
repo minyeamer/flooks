@@ -1,0 +1,61 @@
+package main
+
+import (
+	"errors"
+	"slices"
+)
+
+type drillInput struct {
+	Request
+	Group string `json:"group"`
+	Path  []struct {
+		Field string `json:"field"`
+		Value string `json:"value"`
+	} `json:"path"`
+}
+
+// 보고서에 배치된 차원의 교집합 안에서만 원래 차트의 지표를 재집계한다.
+func (c *Config) drill(in drillInput) (Query, error) {
+	invalid := errors.New("invalid drill path or group")
+	if len(in.Charts) != 1 || len(in.Path) == 0 || len(in.Path) > 8 {
+		return Query{}, invalid
+	}
+	a := c.Charts[in.Charts[0]]
+	dims, _ := a.fields()
+	if !slices.Contains(dims, in.Path[0].Field) {
+		return Query{}, invalid
+	}
+	allowed := map[string]bool{}
+	for _, panel := range c.Dashboards[in.Dashboard].Panels {
+		other := c.Charts[panel.Chart]
+		if other.Dataset != a.Dataset {
+			continue
+		}
+		fields, _ := other.fields()
+		for _, k := range fields {
+			allowed[k] = true
+		}
+	}
+	a.Filters = slices.Clone(a.Filters)
+	for _, step := range in.Path {
+		if !allowed[step.Field] || step.Value == "" || len(step.Value) > 2048 {
+			return Query{}, invalid
+		}
+		delete(allowed, step.Field)
+		a.Filters = append(a.Filters, Condition{Field: step.Field, Operator: "eq", Value: []string{step.Value}})
+	}
+	if !allowed[in.Group] {
+		return Query{}, invalid
+	}
+	if a.Type == "line" {
+		a.Metrics = []string{a.Y}
+	}
+	// 단일 차원 집계를 사용하고 비율은 원본 금액으로 다시 계산한다.
+	a.Type = "bar"
+	a.X = in.Group
+	a.Sort = Sort{}
+	a.Denominator = ""
+	q := c.build(in.Request, []Chart{a}, nil)
+	q.SQL += " ORDER BY 2 DESC, 1 LIMIT 101"
+	return q, nil
+}

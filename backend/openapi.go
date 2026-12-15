@@ -95,6 +95,11 @@ func openAPI() Row {
 	add("/validate", "post", "Validate operations or preview one chart", ref("batch"), obj, match, Row{"name": "inspect", "in": "query", "description": "Return masked SQL only, or run the selected chart and include execution statistics", "schema": Row{"enum": []string{"sql", "run"}}})
 	add("/batch", "post", "Commit operations together", ref("batch"), obj, dry, match)
 	add("/query", "post", "Run chart queries", ref("request"), obj)
+	step := Row{"type": "object", "required": []string{"field", "value"}, "properties": Row{"field": str, "value": str}}
+	models["drill"] = Row{"allOf": []Row{ref("request"), {"type": "object", "required": []string{"charts", "path", "group"}, "properties": Row{
+		"charts": Row{"type": "array", "minItems": 1, "maxItems": 1, "items": str},
+		"path":   Row{"type": "array", "minItems": 1, "maxItems": 8, "items": step}, "group": str}}}}
+	add("/drill", "post", "Group a selected chart by a dashboard dimension", ref("drill"), Row{"type": "object", "properties": Row{"rows": array(obj), "more": Row{"type": "boolean"}}})
 	add("/values", "post", "List filter choices", ref("request"), array(obj))
 	add("/health", "get", "Check configuration", nil, obj)
 	return Row{"openapi": "3.1.0", "info": Row{"title": "Flooks API", "version": "1.0.0", "description": "Local editor only. Dataset writes require a bearer token and FLOOKS_DATASET_WRITE=1."},

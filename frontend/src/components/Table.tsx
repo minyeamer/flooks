@@ -1,4 +1,5 @@
 import './table.css'
+import { Dimension } from './Explore'
 import { useState } from 'react'
 import type { Props } from '../types'
 import { cellStyle } from '../utils/chart'
@@ -68,11 +69,13 @@ export default function Table({ c, d, rows }: Props) {
                     className={d.metrics[k] ? 'num' : ''}
                     title={String(r[k] ?? '')}
                   >
-                    {r[k] == null
-                      ? ''
-                      : d.metrics[k]
-                        ? format(r[k], d.metrics[k].format, c.decimals)
-                        : String(r[k] ?? '')}
+                    {r[k] == null ? (
+                      ''
+                    ) : d.metrics[k] ? (
+                      format(r[k], d.metrics[k].format, c.decimals)
+                    ) : (
+                      <Dimension chart={c} field={k} value={r[k]} />
+                    )}
                   </td>
                 ))}
               </tr>

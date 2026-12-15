@@ -1,7 +1,10 @@
+import { useContext } from 'react'
+import { ExploreContext } from './Explore'
 import type { Props } from '../types'
 import { format } from '../utils/format'
 import Plot from './Plot'
 export default function BarChart({ c, d, rows }: Props) {
+  const pick = useContext(ExploreContext)
   const bottom = c.legend.position === 'bottom'
   const key = c.sort.field || c.metrics[0]
   const data = rows
@@ -12,7 +15,8 @@ export default function BarChart({ c, d, rows }: Props) {
   const diff = data.map(
     (r) => Number(r[c.denominator]) - c.metrics.reduce((s, k) => s + Number(r[k]), 0),
   )
-  const fields = pct && diff.some((x) => Math.abs(x) > 0.001) ? [...c.metrics, '_residual'] : c.metrics
+  const fields =
+    pct && diff.some((x) => Math.abs(x) > 0.001) ? [...c.metrics, '_residual'] : c.metrics
   const values = fields.map((k) =>
     data.map((r, i) => {
       const n = k === '_residual' ? diff[i] : Number(r[k])
@@ -22,6 +26,15 @@ export default function BarChart({ c, d, rows }: Props) {
   return (
     <Plot
       title={c.title}
+      select={
+        pick
+          ? (i) => {
+              const value = data[i]?.[c.x]
+              if (value != null && value !== '')
+                pick({ chart: c, step: { field: c.x, value: String(value) } })
+            }
+          : undefined
+      }
       options={{
         color:
           c.metrics.length > 5
@@ -37,7 +50,9 @@ export default function BarChart({ c, d, rows }: Props) {
                 '#aaa',
               ]
             : ['#64b5f6', '#ffc107', '#4caf50', '#f44336', '#ad65bb', '#aaa'],
-        ...(bottom && { grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true } }),
+        ...(bottom && {
+          grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true },
+        }),
         legend: {
           left: 8,
           [bottom ? 'bottom' : 'top']: 2,

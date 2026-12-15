@@ -8,10 +8,12 @@ export default function Plot({
   title,
   options,
   inset = 0,
+  select,
 }: {
   title: string
   options: EChartsCoreOption
   inset?: number
+  select?: (index: number, series: string) => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -22,8 +24,12 @@ export default function Plot({
       grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
       ...options,
     })
+    if (select)
+      chart.on('click', (event) => {
+        if (event.componentType === 'series') select(event.dataIndex, event.seriesName || '')
+      })
     return () => chart.dispose()
-  }, [options])
+  }, [options, select])
   return (
     <>
       <h3 style={{ marginRight: inset }}>{title}</h3>

@@ -1,3 +1,4 @@
+import { Dimension } from './Explore'
 import { useState } from 'react'
 import type { Props, Row } from '../types'
 import { cellStyle } from '../utils/chart'
@@ -92,7 +93,11 @@ export default function PivotTable({ c, d, rows }: Props) {
               <th colSpan={c.rows.length} />
               {cols.map((col) => (
                 <th className="num" key={col} colSpan={c.metrics.length}>
-                  {names.get(col)}
+                  {c.columns.length === 1 && names.get(col) !== '—' ? (
+                    <Dimension chart={c} field={c.columns[0]} value={names.get(col)!} />
+                  ) : (
+                    names.get(col)
+                  )}
                 </th>
               ))}
             </tr>
@@ -140,7 +145,11 @@ export default function PivotTable({ c, d, rows }: Props) {
                               {fold.includes(key) ? '⊞' : '⊟'}
                             </button>
                           )}
-                          {g.path[j]}
+                          {g.path[j] === '—' ? (
+                            '—'
+                          ) : (
+                            <Dimension chart={c} field={k} value={g.path[j]} />
+                          )}
                         </>
                       )}
                     </td>

@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { ExploreContext } from './Explore'
 import type { Props } from '../types'
 import { format } from '../utils/format'
 import { shift } from '../utils/date'
@@ -23,6 +25,7 @@ export default function LineChart({ c, rows, end }: Props) {
     const values = series.get(key)!
     values.set(day, (values.get(day) || 0) + Number(r[c.y]))
   }
+  const pick = useContext(ExploreContext)
   const bottom = c.legend.position === 'bottom'
   const days =
     c.timeRange.days && /^\d{4}-/.test(dates[0])
@@ -33,6 +36,19 @@ export default function LineChart({ c, rows, end }: Props) {
   return (
     <Plot
       title={c.title}
+      select={
+        pick
+          ? (_, name) => {
+              if (
+                name &&
+                keys.includes(name) &&
+                !(name === '기타' && c.other && sums.size > keys.length) &&
+                rows.some((r) => r[c.series] != null && String(r[c.series]) === name)
+              )
+                pick({ chart: c, step: { field: c.series, value: name } })
+            }
+          : undefined
+      }
       inset={c.inset}
       options={{
         color: [
@@ -78,7 +94,8 @@ export default function LineChart({ c, rows, end }: Props) {
           boundaryGap: false,
           axisLabel: {
             fontSize: 11,
-            formatter: (s: string) => (c.xFormat === 'MM/DD' ? s.slice(5).replace('-', '/') : s),
+            formatter: (s: string) =>
+              c.xFormat === 'MM/DD' ? s.slice(5).replace('-', '/') : s,
           },
         },
         yAxis: {
