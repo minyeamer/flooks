@@ -1,0 +1,31 @@
+.ruledTable th {
+  height: 44px;
+  padding: 4px 6px;
+  line-height: 1.1;
+  word-break: keep-all;
+}
+.ruledTable th button {
+  margin: 0;
+  max-width: 100%;
+}
+.ruledTable .sortArrow {
+  display: block;
+  font-size: 12px;
+  line-height: 12px;
+}
+.ruledTable td {
+  height: auto;
+  padding: 6px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.ruledTable tbody td {
+  border-bottom: 1px solid #67717b;
+}
+.ruledTable tbody tr:hover {
+  background: #edf2ff;
+}
+.ruledTable tfoot td {
+  height: 32px;
+  padding-inline: 3px;
+}

@@ -1,0 +1,15 @@
+[
+  {"id": "units", "type": "scorecard", "dataset": "inventory", "metric": "quantity"},
+  {"id": "expired_units", "type": "scorecard", "dataset": "inventory", "metric": "expired", "style": {"background": "#FFF0ED", "color": "#AF341F"}},
+  {
+    "id": "by_item", "type": "table", "dataset": "inventory", "title": "품목별 재고",
+    "rows": ["item_name"], "metrics": ["first_expiry", "quantity", "expired"],
+    "sort": {"field": "item_name", "direction": "asc"}, "showTotals": true,
+    "columnStyles": {"expired": {"rules": [{"operator": "gt", "value": "0", "color": "#FFDDCE"}]}}
+  },
+  {
+    "id": "by_lot", "type": "table", "dataset": "inventory", "title": "로트별 재고",
+    "rows": ["item_name", "lot_name", "expiry"], "metrics": ["quantity"],
+    "sort": {"field": "expiry", "direction": "asc"}, "showTotals": true, "pageSize": 8
+  }
+]

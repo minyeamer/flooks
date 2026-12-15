@@ -39,12 +39,14 @@ type CellRule struct {
 	Color    string `json:"color"`
 }
 type ColumnStyle struct {
+	Width     int        `json:"width,omitempty"`
 	Wrap      bool       `json:"wrap,omitempty"`
 	Align     string     `json:"align,omitempty"`
 	HideTotal bool       `json:"hideTotal,omitempty"`
 	Rules     []CellRule `json:"rules,omitempty"`
 }
 type Chart struct {
+	RowHeight      int                    `json:"rowHeight,omitempty"`
 	Preset         string                 `json:"preset,omitempty"`
 	ColumnStyles   map[string]ColumnStyle `json:"columnStyles,omitempty"`
 	ComparisonMode string                 `json:"comparisonMode"`
@@ -111,6 +113,7 @@ type Canvas struct {
 }
 
 type Filter struct {
+	Independent bool `json:"independent,omitempty"`
 	Box
 	Id       string   `json:"id"`
 	Dataset  string   `json:"dataset"`

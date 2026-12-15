@@ -1,3 +1,4 @@
+import './table.css'
 import { useState } from 'react'
 import type { Props } from '../types'
 import { cellStyle } from '../utils/chart'
@@ -8,20 +9,26 @@ export default function Table({ c, d, rows }: Props) {
   const fields = [...c.rows, ...c.metrics]
   const total = rows.find((r) => r._depth === 0),
     n = c.pageSize || 50
+  const collator = new Intl.Collator('ko', { numeric: true })
+  const numeric = d.metrics[sort.field] && d.metrics[sort.field].format !== 'date'
   const all = rows
     .filter((r) => r._depth !== 0)
     .sort(
       (a, b) =>
-        (d.metrics[sort.field]
+        (numeric
           ? Number(a[sort.field]) - Number(b[sort.field])
-          : String(a[sort.field]).localeCompare(String(b[sort.field]), 'ko', {
-              numeric: true,
-            })) * (sort.direction === 'desc' ? -1 : 1),
+          : collator.compare(String(a[sort.field] ?? ''), String(b[sort.field] ?? ''))) *
+        (sort.direction === 'desc' ? -1 : 1),
     )
   return (
     <>
       <div className="scroll" style={{ height: 'calc(100% - 32px)' }}>
-        <table aria-label={c.title}>
+        <table aria-label={c.title} className={c.rowHeight ? 'ruledTable' : undefined}>
+          <colgroup>
+            {fields.map((k) => (
+              <col key={k} style={{ width: c.columnStyles?.[k]?.width || undefined }} />
+            ))}
+          </colgroup>
           <thead>
             <tr>
               {fields.map((k) => (
@@ -41,7 +48,11 @@ export default function Table({ c, d, rows }: Props) {
                     }}
                   >
                     {(d.metrics[k] || d.dimensions[k]).label}
-                    {k === sort.field ? (sort.direction === 'desc' ? ' ↓' : ' ↑') : ''}
+                    {k === sort.field && (
+                      <span className="sortArrow">
+                        {sort.direction === 'desc' ? ' ↓' : ' ↑'}
+                      </span>
+                    )}
                   </button>
                 </th>
               ))}
@@ -49,15 +60,19 @@ export default function Table({ c, d, rows }: Props) {
           </thead>
           <tbody>
             {all.slice(page * n, (page + 1) * n).map((r, i) => (
-              <tr key={i}>
+              <tr key={i} style={{ height: c.rowHeight || undefined }}>
                 {fields.map((k) => (
                   <td
                     style={cellStyle(c.columnStyles?.[k], r[k])}
                     key={k}
                     className={d.metrics[k] ? 'num' : ''}
-                    title={String(r[k])}
+                    title={String(r[k] ?? '')}
                   >
-                    {d.metrics[k] ? format(r[k], d.metrics[k].format) : String(r[k] ?? '')}
+                    {r[k] == null
+                      ? ''
+                      : d.metrics[k]
+                        ? format(r[k], d.metrics[k].format, c.decimals)
+                        : String(r[k] ?? '')}
                   </td>
                 ))}
               </tr>
@@ -66,10 +81,13 @@ export default function Table({ c, d, rows }: Props) {
           {total && c.showTotals && (
             <tfoot>
               <tr>
-                <td colSpan={c.rows.length}>총 합계</td>
+                <td colSpan={c.rows.length} style={{ textAlign: 'right' }}>
+                  총 합계
+                </td>
                 {c.metrics.map((k) => (
                   <td className="num" style={cellStyle(c.columnStyles?.[k])} key={k}>
-                    {!c.columnStyles?.[k]?.hideTotal && format(total[k], d.metrics[k].format)}
+                    {!c.columnStyles?.[k]?.hideTotal &&
+                      format(total[k], d.metrics[k].format, c.decimals)}
                   </td>
                 ))}
               </tr>

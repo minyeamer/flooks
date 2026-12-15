@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 	_ "time/tzdata"
 )
@@ -29,7 +30,14 @@ func main() {
 	}
 	defer client.Close()
 	client.Location = os.Getenv("BIGQUERY_LOCATION")
-	s := &Server{editor: os.Getenv("FLOOKS_EDITOR") == "1", store: Store{client: client, slots: make(chan struct{}, 4)}}
+	budget := int64(10 << 30)
+	if raw := os.Getenv("FLOOKS_MAX_BYTES_BILLED"); raw != "" {
+		budget, e = strconv.ParseInt(raw, 10, 64)
+		if e != nil || budget <= 0 {
+			log.Fatal("FLOOKS_MAX_BYTES_BILLED must be a positive integer")
+		}
+	}
+	s := &Server{editor: os.Getenv("FLOOKS_EDITOR") == "1", store: Store{maxBytes: budget, client: client, slots: make(chan struct{}, 4)}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", s.handle)
 	mux.Handle("/", http.FileServer(http.Dir("dist")))

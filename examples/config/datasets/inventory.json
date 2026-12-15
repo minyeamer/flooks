@@ -1,0 +1,18 @@
+{
+  "id": "inventory",
+  "name": "가상 재고",
+  "sql": "inventory.sql",
+  "dateField": "snapshot_day",
+  "parameters": {"slot": 1},
+  "dimensions": {
+    "snapshot_day": {"label": "조회일", "type": "date"},
+    "item_name": {"label": "품목", "type": "string"},
+    "lot_name": {"label": "로트", "type": "string"},
+    "expiry": {"label": "소비기한", "type": "date"}
+  },
+  "metrics": {
+    "quantity": {"label": "재고 수량", "expression": "SUM(units)", "format": "number"},
+    "expired": {"label": "기한 초과 수량", "expression": "SUM(IF(expiry < snapshot_day, units, 0))", "format": "number"},
+    "first_expiry": {"label": "최단 소비기한", "expression": "MIN(expiry)", "format": "date"}
+  }
+}

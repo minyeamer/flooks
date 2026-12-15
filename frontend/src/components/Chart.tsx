@@ -1,9 +1,11 @@
 import type { Definition, Dataset, Result } from '../types'
 import Scorecard from './Scorecard'
-import LineChart from './LineChart'
-import BarChart from './BarChart'
+import { lazy, Suspense } from 'react'
 import Table from './Table'
 import PivotTable from './PivotTable'
+
+const LineChart = lazy(() => import('./LineChart'))
+const BarChart = lazy(() => import('./BarChart'))
 
 export default function Chart({
   c,
@@ -42,7 +44,9 @@ export default function Chart({
         } as React.CSSProperties
       }
     >
-      <Component end={result.end} {...{ c, d, rows }} />
+      <Suspense fallback={<div className="loading">차트 준비 중…</div>}>
+        <Component end={result.end} {...{ c, d, rows }} />
+      </Suspense>
     </div>
   )
 }

@@ -187,7 +187,13 @@ func (c *Config) check(a Chart) error {
 			return fmt.Errorf("unknown metric %q", k)
 		}
 	}
+	if a.RowHeight < 0 {
+		return fmt.Errorf("invalid rowHeight")
+	}
 	for k, v := range a.ColumnStyles {
+		if v.Width < 0 {
+			return fmt.Errorf("invalid columnStyles.%s.width", k)
+		}
 		if d.Dimensions[k].Label == "" && d.Metrics[k].Label == "" || !slices.Contains([]string{"", "left", "center", "right"}, v.Align) {
 			return fmt.Errorf("invalid columnStyles.%s", k)
 		}

@@ -134,6 +134,7 @@
               "type": "string"
             }
           },
+          "independent": { "type": "boolean" },
           "scope": {
             "type": "array",
             "items": {

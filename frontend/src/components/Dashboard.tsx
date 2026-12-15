@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, memo, useMemo } from 'react'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import { place } from '../utils/place'
 import type { Config, Selection, Result } from '../types'
@@ -8,6 +8,10 @@ import Chart from './Chart'
 import Filter from './Filter'
 import Editor from '../editor/Editor'
 import type { Session } from '../editor/model'
+
+import { batches, loadBatches } from '../utils/queue'
+
+const Panel = memo(Chart)
 
 function initial({ dashboard: d }: Config): Selection {
   const p = new URLSearchParams(location.search)
@@ -27,11 +31,15 @@ function initial({ dashboard: d }: Config): Selection {
 }
 export default function Dashboard({ config }: { config: Config }) {
   const { dashboard: d, charts, datasets } = config
+  const panels = useMemo(
+    () => d.panels.map((p) => resolvedChart(charts[p.chart], d.presets)),
+    [config],
+  )
   const [sel, set] = useState(() => initial(config)),
     [data, show] = useState<Record<string, Result>>({}),
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
-    [refresh, reload] = useState(0)
+    [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
   const [batch, choose] = useState(sel.batch)
   const [range, edit] = useState(sel.dateRange)
   useEffect(() => {
@@ -47,38 +55,48 @@ export default function Dashboard({ config }: { config: Config }) {
         for (const s of v.length ? v : ['']) p.append(k, s)
     history.replaceState(null, '', '?' + p)
     const abort = new AbortController()
-    show({})
-    const ids = Object.keys(charts)
-    const groups = [
-      ids.filter((k) => charts[k].type === 'scorecard'),
-      ids.filter((k) => charts[k].type !== 'scorecard'),
-    ]
-    for (const list of groups)
-      if (list.length)
-        api<Record<string, Result>>(
+    const ids = refresh.retry ?? Object.keys(charts)
+    show((old) =>
+      refresh.retry
+        ? Object.fromEntries(Object.entries(old).filter(([k]) => !ids.includes(k)))
+        : {},
+    )
+    const visible = new Set<string>()
+    for (const node of document.querySelectorAll<HTMLElement>('article section[data-chart]')) {
+      const rect = node.getBoundingClientRect()
+      if (rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth)
+        visible.add(node.dataset.chart!)
+    }
+    const groups = batches(
+      ids,
+      new Set(ids.filter((k) => charts[k].type === 'scorecard')),
+      visible,
+    )
+    void loadBatches(groups, abort.signal, async (list) => {
+      try {
+        const v = await api<Record<string, Result>>(
           'query',
-          { dashboard: d.id, charts: list, ...sel, refresh: refresh > 0 },
+          { dashboard: d.id, charts: list, ...sel, refresh: !!refresh.force },
           abort.signal,
         )
-          .then((v) => {
-            if (!abort.signal.aborted) show((old) => ({ ...old, ...v }))
-          })
-          .catch((e) => {
-            if (!abort.signal.aborted)
-              show((old) => ({
-                ...old,
-                ...Object.fromEntries(list.map((k) => [k, { error: e.message }])),
-              }))
-          })
+        if (!abort.signal.aborted) show((old) => ({ ...old, ...v }))
+      } catch (e) {
+        if (!abort.signal.aborted)
+          show((old) => ({
+            ...old,
+            ...Object.fromEntries(list.map((k) => [k, { error: (e as Error).message }])),
+          }))
+      }
+    })
     return () => abort.abort()
   }, [sel, refresh])
   function change(id: string, v: string[]) {
     const filters = { ...sel.filters, [id]: v }
-    const scope = d.filters.find((f) => f.id === id)?.scope
-    if (scope)
+    const filter = d.filters.find((f) => f.id === id)
+    if (filter?.scope?.length && !filter.independent)
       for (const f of d.filters.slice(d.filters.findIndex((f) => f.id === id) + 1))
-        if (f.scope) filters[f.id] = []
-    reload(0)
+        if (f.scope?.length && !f.independent) filters[f.id] = []
+    reload({})
     set({ ...sel, filters })
   }
   const [session, open] = useState<Session>()
@@ -96,6 +114,7 @@ export default function Dashboard({ config }: { config: Config }) {
     return (
       <Editor session={session} selection={sel} data={data} close={() => open(undefined)} />
     )
+  const failed = Object.keys(data).filter((k) => data[k].error)
   const scale = fit ? Math.max(0.68, Math.min(1, (width - 36) / d.canvas.width)) : 1
   const invalid =
     !range.start ||
@@ -112,10 +131,15 @@ export default function Dashboard({ config }: { config: Config }) {
         </a>
         <span>{d.title}</span>
         <nav>
+          {!!failed.length && Object.keys(data).length === Object.keys(charts).length && (
+            <button onClick={() => reload({ retry: failed })}>
+              실패한 차트 다시 시도 ({failed.length})
+            </button>
+          )}
           {config.editor && <button onClick={start}>편집</button>}
           <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
           <button onClick={() => location.assign('?dashboard=' + d.id)}>초기화</button>
-          <button className="primary" onClick={() => reload((x) => x + 1)}>
+          <button className="primary" onClick={() => reload({ force: true })}>
             ↻ 새로고침
           </button>
         </nav>
@@ -147,7 +171,7 @@ export default function Dashboard({ config }: { config: Config }) {
             onSubmit={(e) => {
               e.preventDefault()
               if (!invalid) {
-                reload(0)
+                reload({})
                 set({
                   ...pickerSelection(d.datePicker, range, batch),
                   filters: Object.fromEntries(
@@ -209,10 +233,10 @@ export default function Dashboard({ config }: { config: Config }) {
             />
           ))}
           {d.panels.map((p, i) => {
-            const c = resolvedChart(charts[p.chart], d.presets)
+            const c = panels[i]
             return (
               <section key={i} data-chart={c.id} style={place(p)}>
-                <Chart key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
+                <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
               </section>
             )
           })}

@@ -21,6 +21,7 @@ export type Picker = Box & {
 }
 export type Presets = Record<string, Partial<Definition['style']>>
 export type ColumnStyle = {
+  width?: number
   wrap?: boolean
   hideTotal?: boolean
   align?: 'left' | 'center' | 'right' | ''
@@ -31,6 +32,7 @@ export type ColumnStyle = {
   }[]
 }
 export type Definition = {
+  rowHeight?: number
   preset?: string
   columnStyles?: Record<string, ColumnStyle>
   id: string
@@ -72,6 +74,7 @@ export type Definition = {
   pageSize: number
 }
 export type FilterDef = Box & {
+  independent?: boolean
   id: string
   field: string
   dataset: string

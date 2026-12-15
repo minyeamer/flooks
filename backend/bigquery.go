@@ -13,9 +13,10 @@ import (
 
 type Row map[string]any
 type Store struct {
-	client *bq.Client
-	slots  chan struct{}
-	cache  Cache
+	maxBytes int64
+	client   *bq.Client
+	slots    chan struct{}
+	cache    Cache
 }
 
 func (s *Store) run(ctx context.Context, q Query, refresh bool) ([]Row, error) {
@@ -24,9 +25,8 @@ func (s *Store) run(ctx context.Context, q Query, refresh bool) ([]Row, error) {
 
 func (s *Store) measured(ctx context.Context, q Query, refresh bool, info *execution) ([]Row, error) {
 	key, _ := json.Marshal(q)
-	return s.cache.get(key, refresh, func() ([]Row, error) {
-		// 같은 쿼리를 기다리는 다른 요청은 최초 탭을 닫아도 결과를 받는다.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 120*time.Second)
+	return s.cache.get(ctx, key, refresh, func(shared context.Context) ([]Row, error) {
+		ctx, cancel := context.WithTimeout(shared, 120*time.Second)
 		defer cancel()
 		select {
 		case s.slots <- struct{}{}:
@@ -40,6 +40,7 @@ func (s *Store) measured(ctx context.Context, q Query, refresh bool, info *execu
 		}
 		query := s.client.Query(q.SQL)
 		query.Parameters = q.Params
+		query.MaxBytesBilled = s.maxBytes
 		query.DisableQueryCache = refresh
 		job, e := query.Run(ctx)
 		if e != nil {
@@ -47,6 +48,13 @@ func (s *Store) measured(ctx context.Context, q Query, refresh bool, info *execu
 		}
 		status, e := job.Wait(ctx)
 		if e != nil {
+			if ctx.Err() != nil {
+				cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+				defer stop()
+				if err := job.Cancel(cleanup); err != nil {
+					log.Print("BigQuery job cancellation failed")
+				}
+			}
 			return nil, e
 		}
 		if status.Err() != nil {

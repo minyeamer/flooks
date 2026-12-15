@@ -30,7 +30,7 @@ func TestInspect(t *testing.T) {
 		t.Fatal("inspection changed original query")
 	}
 	key, _ := json.Marshal(q)
-	_, err = s.store.cache.get(key, false, func() ([]Row, error) { return []Row{{"internal": true}}, nil })
+	_, err = s.store.cache.get(ctx, key, false, func(context.Context) ([]Row, error) { return []Row{{"internal": true}}, nil })
 	if err != nil {
 		t.Fatal(err)
 	}

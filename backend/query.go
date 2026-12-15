@@ -120,7 +120,7 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 	where := []string{"TRUE"}
 	for _, f := range c.Dashboards[r.Dashboard].Filters {
 		// 분류 선택지를 조회할 때 하위 분류 조건은 적용하지 않는다.
-		if option != nil && option.Id == f.Id && len(f.Scope) > 0 {
+		if option != nil && option.Id == f.Id && !f.Independent && len(f.Scope) > 0 {
 			break
 		}
 		v := slices.Clone(r.Filters[f.Id])

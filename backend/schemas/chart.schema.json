@@ -14,12 +14,14 @@
     "format": { "enum": ["", "number", "compact_ko", "percent", "currency_krw", "date"] },
     "decimals": { "type": ["integer", "null"], "minimum": 0, "maximum": 12 },
     "preset": { "type": "string" },
+    "rowHeight": { "type": "integer", "minimum": 0 },
     "columnStyles": {
       "type": "object",
       "additionalProperties": {
         "type": "object", "additionalProperties": false,
         "properties": {
           "align": { "enum": ["", "left", "center", "right"] },
+          "width": { "type": "integer", "minimum": 0 },
           "wrap": { "type": "boolean" },
           "hideTotal": { "type": "boolean" },
           "rules": {

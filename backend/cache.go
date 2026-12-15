@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"sync"
@@ -9,10 +10,12 @@ import (
 
 // 직렬화된 결과만 보관해 캐시 용량을 실제 바이트 단위로 제한한다.
 type entry struct {
-	data  []byte
-	err   error
-	ready chan struct{}
-	until time.Time
+	users  int
+	cancel context.CancelFunc
+	data   []byte
+	err    error
+	ready  chan struct{}
+	until  time.Time
 }
 type Cache struct {
 	mu    sync.Mutex
@@ -29,7 +32,20 @@ func (x *entry) read() ([]Row, error) {
 	return rows, err
 }
 
-func (c *Cache) get(key []byte, refresh bool, fetch func() ([]Row, error)) ([]Row, error) {
+// 같은 조회를 공유하는 모든 요청이 취소됐을 때만 실행 중인 작업을 취소한다.
+func (c *Cache) leave(k [32]byte, x *entry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	x.users--
+	if x.users == 0 && x.ready != nil && c.items[k] == x {
+		delete(c.items, k)
+		x.cancel()
+	}
+}
+func (c *Cache) get(ctx context.Context, key []byte, refresh bool, fetch func(context.Context) ([]Row, error)) ([]Row, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	k := sha256.Sum256(key)
 	c.mu.Lock()
 	if c.items == nil {
@@ -38,9 +54,15 @@ func (c *Cache) get(key []byte, refresh bool, fetch func() ([]Row, error)) ([]Ro
 	if x := c.items[k]; x != nil {
 		if x.ready != nil {
 			done := x.ready
+			x.users++
 			c.mu.Unlock()
-			<-done
-			return x.read()
+			defer c.leave(k, x)
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-done:
+				return x.read()
+			}
 		}
 		if !refresh && time.Now().Before(x.until) {
 			c.mu.Unlock()
@@ -48,10 +70,14 @@ func (c *Cache) get(key []byte, refresh bool, fetch func() ([]Row, error)) ([]Ro
 		}
 		c.size -= len(x.data)
 	}
-	x := &entry{ready: make(chan struct{})}
+	shared, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancel()
+	x := &entry{ready: make(chan struct{}), users: 1, cancel: cancel}
 	c.items[k] = x
 	c.mu.Unlock()
-	rows, err := fetch()
+	stop := context.AfterFunc(ctx, func() { c.leave(k, x) })
+	defer stop()
+	rows, err := fetch(shared)
 	x.err = err
 	if err == nil {
 		x.data, x.err = json.Marshal(rows)
@@ -60,6 +86,10 @@ func (c *Cache) get(key []byte, refresh bool, fetch func() ([]Row, error)) ([]Ro
 	defer c.mu.Unlock()
 	close(x.ready)
 	x.ready = nil
+	x.cancel = nil
+	if c.items[k] != x {
+		return nil, ctx.Err()
+	}
 	x.until = time.Now().Add(10 * time.Minute)
 	const maxSize = 128 << 20
 	if x.err != nil || len(x.data) > maxSize {

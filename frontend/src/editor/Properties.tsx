@@ -284,6 +284,7 @@ export function Properties({ session: s, draft, item, patch, chart, tab, commit 
             patch({ operator }),
           )}
         {values('기본값', b.default || [], (v) => patch({ default: v }))}
+        {flag('독립 필터', !!b.independent, (independent) => patch({ independent }))}
         {list('적용 차트', b.scope || [], choices, (scope) => patch({ scope }))}
         {!b.scope?.length && <p>선택하지 않으면 모든 차트에 적용됩니다.</p>}
       </>
@@ -319,6 +320,14 @@ export function Properties({ session: s, draft, item, patch, chart, tab, commit 
     return (
       <>
         <Appearance {...{ draft, c, commit, chart }} />
+        {c.type === 'table' &&
+          field(
+            '최소 행 높이 (px)',
+            c.rowHeight || '',
+            (v) => update({ rowHeight: Math.max(0, Math.floor(+v)) || undefined }),
+            'number',
+            '자동',
+          )}
         {(line || bar) &&
           pick(
             '범례 위치',
@@ -644,6 +653,14 @@ function Columns({
         { '': '기본값', left: '왼쪽', center: '가운데', right: '오른쪽' },
         (align) => change({ align: align as ColumnStyle['align'] }),
       )}
+      {c.type === 'table' &&
+        field(
+          '열 너비 (px)',
+          v.width || '',
+          (value) => change({ width: Math.max(0, Math.floor(+value)) || undefined }),
+          'number',
+          '자동',
+        )}
       {flag('줄바꿈', !!v.wrap, (wrap) => change({ wrap }))}
       {c.metrics.includes(k) && (
         <>

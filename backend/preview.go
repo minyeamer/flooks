@@ -77,6 +77,9 @@ func (s *Store) preview(ctx context.Context, in previewInput) (Row, error) {
 	}
 	query.DryRun = false
 	query.MaxBytesBilled = 1 << 30
+	if s.maxBytes > 0 {
+		query.MaxBytesBilled = min(query.MaxBytesBilled, s.maxBytes)
+	}
 	it, err := query.Read(ctx)
 	if err != nil {
 		return nil, err
