@@ -51,10 +51,10 @@ export default function Scorecard({
           style={{
             fontSize: s.comparisonSize || 13,
             color: delta.startsWith('▲')
-              ? '#E53935'
+              ? 'var(--increase, #E53935)'
               : delta.startsWith('▼')
-                ? '#1589ea'
-                : '#727c98',
+                ? 'var(--decrease, #1589ea)'
+                : 'var(--muted, #727c98)',
           }}
         >
           {delta}

@@ -40,6 +40,34 @@ export default function Plot({
       grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
       ...options,
     })
+    if (dark) {
+      chart.setOption({
+        tooltip: {
+          backgroundColor: '#252f44',
+          borderColor: '#526483',
+          textStyle: { color: '#e4eaf8' },
+        },
+        legend: {
+          textStyle: { color: '#d2dbee' },
+          inactiveColor: '#8491ab',
+          pageIconColor: '#a7bbff',
+          pageTextStyle: { color: '#d2dbee' },
+        },
+        xAxis: {
+          axisLine: { lineStyle: { color: '#72809a' } },
+          axisLabel: { color: '#c5d0e6' },
+        },
+        yAxis: {
+          splitLine: { lineStyle: { color: '#37435c' } },
+          axisLabel: { color: '#c5d0e6' },
+        },
+        ...(Array.isArray(options.series) && {
+          series: options.series.map((s) =>
+            s.type === 'bar' ? { itemStyle: { borderColor: '#1b2334' } } : {},
+          ),
+        }),
+      })
+    }
     const brush = axis && shade.current ? bindBrush(chart, axis, shade.current) : undefined
     if (select)
       chart.on('click', (event) => {

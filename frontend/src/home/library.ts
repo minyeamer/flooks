@@ -1,4 +1,4 @@
-import { api } from '../api'
+import { api } from '../api.ts'
 import type { Config, Dataset, Definition } from '../types'
 
 export const labels = { dashboard: '대시보드', chart: '차트', dataset: '데이터셋' }

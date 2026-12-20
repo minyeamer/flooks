@@ -128,7 +128,7 @@ export default function Filter({
                 style={{
                   height: 48,
                   background:
-                    'repeating-linear-gradient(#edf0f8 0 12px, transparent 12px 22px)',
+                    'repeating-linear-gradient(var(--border, #edf0f8) 0 12px, transparent 12px 22px)',
                 }}
               />
             ) : !values.length && !v.length ? (

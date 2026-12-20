@@ -69,7 +69,7 @@ export default function PivotTable({ c, d, rows }: Props) {
               background:
                 style.background ??
                 (color && g !== root
-                  ? 'color-mix(in srgb, ' + color + ' ' + weight * 100 + '%, white)'
+                  ? `color-mix(in srgb, ${color} calc(${weight} * var(--heat-strength, 100%)), var(--heat-base, white))`
                   : undefined),
             }}
           >

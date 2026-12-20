@@ -37,6 +37,7 @@ export function cellStyle(column?: ColumnStyle, value?: unknown) {
     textAlign: column?.align || undefined,
     ...(column?.wrap ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' as const } : {}),
     background: rule?.color,
+    ...(rule && { '--rule-color': rule.color }),
   }
 }
 

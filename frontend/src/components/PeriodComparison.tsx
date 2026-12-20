@@ -123,7 +123,12 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
               key={k + i}
               className="num"
               style={{
-                color: i >= 2 && v ? (Number(v) > 0 ? '#c73738' : '#2865c4') : undefined,
+                color:
+                  i >= 2 && v
+                    ? Number(v) > 0
+                      ? 'var(--increase, #c73738)'
+                      : 'var(--decrease, #2865c4)'
+                    : undefined,
               }}
             >
               {v == null

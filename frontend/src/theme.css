@@ -103,6 +103,12 @@ select.appearance {
   --ink: #e4eaf8;
   --muted: #adb9d3;
   --accent: #a7bbff;
+  --increase: #ff8c89;
+  --decrease: #69bdff;
+  --heat-base: var(--surface);
+  --heat-strength: 32%;
+  accent-color: #829afa;
+  scrollbar-color: #536384 var(--page);
 }
 [data-theme='dark'] :is(body, .accounts, .library, .workspace, .studio, .shelf, .login) {
   background: var(--page);
@@ -129,6 +135,17 @@ select.appearance {
     .filterImpact,
     .menu,
     .notice,
+    .loading,
+    .control aside,
+    .rows,
+    .empty,
+    .bindings,
+    .propertyTabs,
+    .inspector .list,
+    .condition,
+    .thumbnail svg,
+    .devTools pre,
+    .studio fieldset,
     .trend,
     .explore,
     .search,
@@ -175,22 +192,36 @@ select.appearance {
     .calendarDays span,
     .calendarDays [data-outside='true'],
     .guide p,
-    .resource span
+    .resource span,
+    .inspector label,
+    .shelfHead > span,
+    .profile small,
+    .periodButton span:last-child
   ) {
   color: var(--muted) !important;
 }
 [data-theme='dark']
   :is(
-    input:not([type='checkbox']):not([type='color']),
-    textarea,
+    input:not([type='checkbox']),
+    textarea:not(.sqlBox textarea),
     select,
     .accounts input:read-only,
     .thumbnail,
+    .library button:not(.primary, .action),
+    .commands a:not(.primary),
+    .inspector button,
+    .devTools button:not(.devApply),
+    .studio header small,
+    .brushShade span,
+    .rangeButton,
+    .explorePath button,
+    .calendarSummary,
+    .contributionRow > div,
+    .badge,
     .manage pre,
     .rail a[aria-current='page'],
     .layers > div,
     .studio .tools,
-    .studio fieldset,
     .calendarDays [aria-pressed='true'],
     .crossBar button
   ) {
@@ -205,7 +236,11 @@ select.appearance {
 }
 [data-theme='dark']
   :is(
-    button:hover,
+    button:enabled:hover,
+    .library button:enabled:hover,
+    .inspector button:enabled:hover,
+    .devTools button[aria-pressed='true'],
+    .periodButton[aria-expanded='true'],
     .profile a:hover,
     .rail a:hover,
     .studio button[aria-pressed='true'],
@@ -239,7 +274,7 @@ select.appearance {
   color: var(--ink);
   border-color: var(--border);
 }
-[data-theme='dark'] :is(table th, table thead tr, table tfoot td) {
+[data-theme='dark'] :is(table th, table thead tr, table tfoot td, .strip, thead, tfoot) {
   background: #313e5b !important;
   color: var(--ink) !important;
 }
@@ -249,18 +284,95 @@ select.appearance {
 [data-theme='dark'] tbody tr:hover td {
   background-color: #2c3953;
 }
-[data-theme='dark'] td[style*='background'] {
-  color: #121729;
+[data-theme='dark'] td[style*='--rule-color'] {
+  background: color-mix(in srgb, var(--rule-color) 32%, var(--surface)) !important;
+  box-shadow: inset 3px 0 var(--rule-color);
+}
+[data-theme='dark'] table :is(td, th):has(.crossCell[aria-pressed='true']) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background-color: #304572;
+}
+[data-theme='dark'] table button.crossCell:is(:hover, :focus-visible) {
+  color: white;
+}
+[data-theme='dark'] tfoot {
+  box-shadow: 0 -1px var(--border);
+}
+[data-theme='dark'] .error {
+  background: #38232e;
+}
+[data-theme='dark'] .brushShade {
+  background: #8daaff33;
+  border-color: var(--accent);
+  text-shadow: none;
+}
+[data-theme='dark'] .library .rowTools button:not(.shareButton):not(:hover) {
+  background: transparent !important;
+}
+[data-theme='dark'] .library .rowTools button[aria-pressed='true'] {
+  color: #ffd167 !important;
+}
+[data-theme='dark'] .thumbnail svg rect {
+  opacity: 0.75;
+}
+[data-theme='dark'] :is(.filterImpact summary, .explore .exploreValue, .notice a) {
+  color: var(--accent);
+}
+[data-theme='dark']
+  :is(
+    .analysisLine,
+    .calendarActions,
+    header span,
+    .inspector,
+    .studio fieldset,
+    .bindings,
+    .layers,
+    .layers summary,
+    .inspector h4,
+    .studio label,
+    .profile > div,
+    .resource,
+    .rows,
+    .accountCard
+  ) {
+  border-color: var(--border);
+}
+[data-theme='dark'] :is(.library .search, .control) > input[type='search'] {
+  background: transparent !important;
+}
+[data-theme='dark'] ::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+[data-theme='dark'] .object i {
+  background: var(--surface);
+  border-color: var(--accent);
+}
+[data-theme='dark'] .workspace {
+  background-image: radial-gradient(var(--border) 0.8px, transparent 1px);
+  background-size: 16px 16px;
+}
+[data-theme='dark'] button:disabled:hover {
+  background: transparent;
+  color: inherit;
+}
+[data-theme='dark'] .studio .inspector .actions button:last-child,
+[data-theme='dark'] .library button.danger {
+  color: #ffaba8 !important;
+}
+[data-theme='dark'] :focus-visible {
+  outline-color: var(--accent);
 }
 [data-theme='dark'] :is(.error, [role='alert'], .danger) {
   color: #ff9f9f !important;
 }
-[data-theme='dark'] .sqlBox textarea {
+[data-theme='dark'] .studio .sqlBox textarea {
   background: transparent !important;
   color: transparent !important;
   caret-color: white;
 }
-[data-theme='dark'] .sqlBox pre {
+[data-theme='dark'] .studio .sqlBox pre {
   background: var(--page) !important;
   color: var(--ink) !important;
 }
