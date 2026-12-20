@@ -3,7 +3,12 @@ import type { Config, Selection } from '../types'
 import { api } from '../api'
 import { OptionCache, optionKey } from '../utils/options'
 
-export function useOptions(config: Config, sel: Selection, editing: boolean) {
+export function useOptions(
+  config: Config,
+  sel: Selection,
+  editing: boolean,
+  selections: Record<string, Selection> = {},
+) {
   const { dashboard: d } = config
   const [generation, reset] = useState(0)
   const [revision, bump] = useState(0)
@@ -13,22 +18,25 @@ export function useOptions(config: Config, sel: Selection, editing: boolean) {
       Object.fromEntries(
         d.filters
           .filter((f) => f.type !== 'text')
-          .map((f) => [
-            f.id,
-            {
-              key: optionKey(d.id, d.filters, f, sel),
-              load: async (signal: AbortSignal, refresh: boolean) => {
-                const rows = await api<{ choice: string }[]>(
-                  'values',
-                  { dashboard: d.id, filter: f.id, ...sel, refresh },
-                  signal,
-                )
-                return rows.map((row) => row.choice).filter(Boolean)
+          .map((f) => {
+            const active = selections[f.rangeId || 'primary'] ?? sel
+            return [
+              f.id,
+              {
+                key: optionKey(d.id, d.filters, f, active),
+                load: async (signal: AbortSignal, refresh: boolean) => {
+                  const rows = await api<{ choice: string }[]>(
+                    'values',
+                    { dashboard: d.id, filter: f.id, ...active, refresh },
+                    signal,
+                  )
+                  return rows.map((row) => row.choice).filter(Boolean)
+                },
               },
-            },
-          ]),
+            ] as const
+          }),
       ),
-    [d, sel],
+    [d, sel, selections],
   )
 
   useEffect(() => {

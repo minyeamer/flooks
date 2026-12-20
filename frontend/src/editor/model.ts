@@ -14,9 +14,15 @@ export type Kind = 'panels' | 'texts' | 'filters' | 'datePicker'
 export type Item = {
   key: string
   kind: Kind
-  box: Board['datePicker'] & Partial<FilterDef & Board['texts'][number] & { chart: string }>
+  box: Board['datePicker'] &
+    Partial<FilterDef & Board['texts'][number] & { chart: string; compareTo: string }>
 }
-export type Draft = { presets?: Board['presets']; items: Item[]; charts: Config['charts'] }
+export type Draft = {
+  dateRanges?: Board['dateRanges']
+  presets?: Board['presets']
+  items: Item[]
+  charts: Config['charts']
+}
 export const key = () => crypto.randomUUID()
 export function begin(s: Session): Draft {
   const { dashboard: d, charts } = s.document
@@ -26,7 +32,12 @@ export function begin(s: Session): Draft {
       kind === 'datePicker' ? [d.datePicker ?? s.resolved.datePicker] : (d[kind] ?? [])
     for (const box of boxes) items.push({ key: key(), kind, box })
   }
-  return { items, presets: d.presets, charts: { ...s.availableCharts, ...charts } }
+  return {
+    items,
+    dateRanges: d.dateRanges,
+    presets: d.presets,
+    charts: { ...s.availableCharts, ...charts },
+  }
 }
 
 export function placeChart(draft: Draft, id: string, canvas: Board['canvas']): Draft {
@@ -46,6 +57,7 @@ export function placeChart(draft: Draft, id: string, canvas: Board['canvas']): D
 
 export function serialize(s: Session, draft: Draft) {
   const dashboard = { ...s.document.dashboard }
+  if (draft.dateRanges) dashboard.dateRanges = draft.dateRanges
   if (draft.presets) dashboard.presets = draft.presets
   const list = (k: Kind) => draft.items.filter((i) => i.kind === k).map((i) => i.box)
   const date = list('datePicker')[0]
@@ -206,6 +218,10 @@ export function pasteJSON(draft: Draft, s: Session, text: string, duplicate = fa
       next.group = groups.get(box.group)
     }
     if (box.chart) {
+      if (box.id) {
+        next.id = fresh('panel', Object.fromEntries([...filters].map((k) => [k, true])))
+        filters.add(next.id)
+      }
       const source = box.chart
       const c = input.charts?.[source]
       if (!c || c.id !== source || !Object.hasOwn(s.datasets, c.dataset))

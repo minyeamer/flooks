@@ -1,40 +1,56 @@
 import { useState, useEffect, memo, useMemo } from 'react'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import { place } from '../utils/place'
-import type { Config, Selection, Result, Definition } from '../types'
+import type { Config, Selection, Definition } from '../types'
 import { api } from '../api'
 import ComparisonBar from './ComparisonBar'
-import {
-  initialRange,
-  initialComparison,
-  compareRange,
-  comparisons,
-  type Comparison,
-} from '../utils/date'
+import { initialRange, initialComparison, compareRange, type Comparison } from '../utils/date'
 import Chart from './Chart'
 import Trend, { TrendContext } from './Trend'
 import Explore, { ExploreContext } from './Explore'
 import { applySelection, type PickValue } from '../utils/explore'
 import Filter from './Filter'
 import { BrushContext } from './Brush'
-import { follows, windowSelection, type Frame } from '../utils/brush'
+import { windowSelection, type Frame } from '../utils/brush'
 import { CrossContext } from './Cross'
 import { accepts, toggleCross, type Cross } from '../utils/cross'
 import { useOptions } from './useOptions'
 import Editor from '../editor/Editor'
 import type { Session } from '../editor/model'
 
-import { batches, loadBatches } from '../utils/queue'
+import { usePanelData, type Job } from './usePanelData'
+import { PeriodControl } from './PeriodControls'
+import PeriodComparison from './PeriodComparison'
+import {
+  panelKeys,
+  defaultRange,
+  resolveRanges,
+  scopedSelection,
+  validRange,
+  readOverrides,
+  type Override,
+} from '../utils/date'
 
 const Panel = memo(Chart)
 const empty: Frame = { cross: [] }
 
 function initial({ dashboard: d }: Config): Selection {
   const p = new URLSearchParams(location.search)
+  let input = initialRange(p, d.timezone)
+  const fallback = defaultRange(
+    d.dateRanges?.find((r) => r.id === 'primary'),
+    d.timezone,
+  )
+  if (!(p.has('start') || p.has('end')) || !validRange(input)) input = fallback
+  try {
+    resolveRanges(d.dateRanges ?? [], input, readOverrides(d.dateRanges ?? [], p), d.timezone)
+  } catch {
+    input = fallback
+  }
   return {
     ...pickerSelection(
       d.datePicker,
-      initialRange(p, d.timezone),
+      input,
       p.has('_batch') ? Number(p.get('_batch')) : undefined,
     ),
     filters: Object.fromEntries(
@@ -47,12 +63,29 @@ function initial({ dashboard: d }: Config): Selection {
 }
 export default function Dashboard({ config }: { config: Config }) {
   const { dashboard: d, charts, datasets } = config
+  const defs = d.dateRanges ?? []
+  const names: Record<string, string> = {
+    primary: '조회 기간',
+    ...Object.fromEntries(defs.map((r) => [r.id, r.label])),
+  }
+  const keys = useMemo(() => panelKeys(d.panels), [d])
+  const layout = Object.fromEntries(d.panels.map((p, i) => [keys[i], p]))
+  const owner = (id: string) => layout[id]?.rangeId || 'primary'
+  const chartId = (id: string) => layout[id].chart
+  const [overrides, override] = useState(() => {
+    const requested = readOverrides(defs, new URLSearchParams(location.search))
+    try {
+      resolveRanges(defs, initial(config).dateRange, requested, d.timezone)
+      return requested
+    } catch {
+      return {} as typeof requested
+    }
+  })
   const panels = useMemo(
     () => d.panels.map((p) => resolvedChart(charts[p.chart], d.presets)),
     [config],
   )
   const [sel, set] = useState(() => initial(config)),
-    [data, show] = useState<Record<string, Result>>({}),
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
@@ -62,30 +95,89 @@ export default function Dashboard({ config }: { config: Config }) {
   const [steps, remember] = useState<Frame[]>([])
   const frame = steps.at(-1) ?? empty
   const { cross, interval } = frame
-  const base = useMemo(
-    () => windowSelection(config, sel, { cross }).request,
-    [config, sel, cross],
+  const dates = useMemo(
+    () => resolveRanges(defs, sel.dateRange, overrides, d.timezone),
+    [d, sel.dateRange, overrides],
   )
-  const { request: analysis, paused } = useMemo(
-    () => windowSelection(config, sel, frame),
-    [config, sel, frame],
+  const selections = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.keys(dates).map((id) => [id, scopedSelection(d, datasets, sel, dates, id)]),
+      ),
+    [d, sel, dates],
   )
+  const datePick = (p: Cross) =>
+    !!p.fields[datasets[charts[chartId(p.source)].dataset].dateField]
+  const relevant = (id: string, group: string, p: Cross) =>
+    (!datePick(p) || owner(p.source) === group) &&
+    accepts(config, chartId(id), { ...p, source: chartId(p.source) })
   function targets(p: Cross) {
-    return Object.keys(charts).filter((id) => accepts(config, id, p))
+    return keys.filter(
+      (k) =>
+        relevant(k, owner(k), p) ||
+        (!!layout[k].compareTo && relevant(k, layout[k].compareTo!, p)),
+    )
   }
+  function active(id: string, group = owner(id)) {
+    const picks = cross
+      .filter((p) => relevant(id, group, p))
+      .map((p) => ({ ...p, source: chartId(p.source) }))
+    const use =
+      interval &&
+      owner(interval.source) === group &&
+      id !== interval.source &&
+      !charts[chartId(id)].timeRange?.mode
+    return windowSelection(config, selections[group], {
+      cross: picks,
+      interval: use ? interval : undefined,
+    }).request
+  }
+  const analysis =
+    interval && owner(interval.source) === 'primary'
+      ? { dateRange: { start: interval.start, end: interval.end } }
+      : sel
+  const paused = interval
+    ? windowSelection(config, selections[owner(interval.source)], {
+        cross: cross
+          .filter((p) => owner(p.source) === owner(interval.source))
+          .map((p) => ({ ...p, source: chartId(p.source) })),
+        interval,
+      }).paused
+    : []
   function replaceSteps(next: Frame[]) {
-    const after = next.at(-1) ?? empty
-    const retry = Object.keys(charts).filter((id) => {
-      const relevant = (p: Cross) => accepts(config, id, p)
-      return (
-        !data[id] ||
-        (interval !== after.interval &&
-          (follows(config, id, interval) || follows(config, id, after.interval))) ||
-        JSON.stringify(cross.filter(relevant)) !== JSON.stringify(after.cross.filter(relevant))
-      )
-    })
     remember(next)
-    reload({ retry })
+    report('')
+  }
+  function updateRange(id: string, v: Override) {
+    const next = { ...overrides, [id]: v }
+    let resolved
+    try {
+      resolved = resolveRanges(defs, sel.dateRange, next, d.timezone)
+    } catch {
+      report('연결된 기간을 계산할 수 없습니다.')
+      return
+    }
+    override(next)
+    updateDates(resolved)
+  }
+  function updateDates(next: typeof dates, nextSel = sel) {
+    const changed = (id: string) => JSON.stringify(next[id]) !== JSON.stringify(dates[id])
+    const filters = { ...sel.filters }
+    for (const f of d.filters)
+      if (f.field === datasets[f.dataset].dateField && changed(f.rangeId || 'primary'))
+        filters[f.id] = []
+    set({ ...nextSel, filters })
+    if (!defs.length) remember([])
+    else
+      remember(
+        steps
+          .map((step) => ({
+            cross: step.cross.filter((p) => !datePick(p) || !changed(owner(p.source))),
+            interval:
+              step.interval && changed(owner(step.interval.source)) ? undefined : step.interval,
+          }))
+          .filter((step) => step.cross.length || step.interval),
+      )
     report('')
   }
   function commit(next: Frame) {
@@ -95,14 +187,17 @@ export default function Dashboard({ config }: { config: Config }) {
     commit({ cross: next, interval })
   }
   function applyBrush(source: string, labels: string[]) {
-    const chart = charts[source]
+    const chart = charts[chartId(source)]
     if (chart.type === 'bar') {
       const pick = { source, fields: { [chart.x]: labels } }
       if (labels.length > 500 || !targets(pick).length) {
         report('적용 가능한 대상이 없거나 선택한 범주가 500개를 넘습니다.')
         return
       }
-      commit({ cross: [...cross.filter((p) => p.source !== source), pick], interval })
+      commit({
+        cross: [...cross.filter((p) => chartId(p.source) !== chartId(source)), pick],
+        interval,
+      })
       return
     }
     const start = labels[0],
@@ -112,7 +207,14 @@ export default function Dashboard({ config }: { config: Config }) {
       return
     }
     const next = { source, start, end }
-    if (!Object.keys(charts).some((id) => follows(config, id, next))) {
+    if (
+      !keys.some(
+        (id) =>
+          id !== source &&
+          (owner(id) === owner(source) || layout[id].compareTo === owner(source)) &&
+          !charts[chartId(id)].timeRange?.mode,
+      )
+    ) {
       report('기본 기간을 사용하는 다른 차트가 없습니다.')
       return
     }
@@ -120,10 +222,10 @@ export default function Dashboard({ config }: { config: Config }) {
   }
 
   function chooseCross(p: Cross, add: boolean) {
-    const ds = datasets[charts[p.source].dataset]
+    const ds = datasets[charts[chartId(p.source)].dataset]
     if (
       p.fields[ds.dateField]?.some(
-        (day) => day < analysis.dateRange.start || day > analysis.dateRange.end,
+        (day) => day < active(p.source).dateRange.start || day > active(p.source).dateRange.end,
       )
     ) {
       report('선택한 날짜가 조회 기간 밖에 있습니다. 기간을 먼저 변경하세요.')
@@ -134,7 +236,11 @@ export default function Dashboard({ config }: { config: Config }) {
       report(labels.join(' + ') + ' 조건을 함께 적용할 수 있는 다른 차트가 없습니다.')
       return
     }
-    const next = toggleCross(cross, p, add)
+    const next = toggleCross(
+      cross.filter((x) => x.source === p.source || chartId(x.source) !== chartId(p.source)),
+      p,
+      add,
+    )
     if (next.some((item) => Object.values(item.fields).some((v) => v.length > 500))) {
       report('한 차원에서 최대 500개까지 선택할 수 있습니다.')
       return
@@ -184,75 +290,40 @@ export default function Dashboard({ config }: { config: Config }) {
     for (const [k, v] of Object.entries(sel.filters))
       if (v.length || d.filters.find((f) => f.id === k)?.default?.length)
         for (const s of v.length ? v : ['']) p.append(k, s)
+    for (const [id, value] of Object.entries(overrides))
+      p.set('range.' + id, typeof value === 'string' ? value : value.start + ',' + value.end)
     history.replaceState(null, '', '?' + p)
-    const abort = new AbortController()
-    const ids = refresh.retry ?? Object.keys(charts)
-    show((old) =>
-      refresh.retry
-        ? Object.fromEntries(Object.entries(old).filter(([k]) => !ids.includes(k)))
-        : {},
-    )
-    const visible = new Set<string>()
-    for (const node of document.querySelectorAll<HTMLElement>('article section[data-chart]')) {
-      const rect = node.getBoundingClientRect()
-      if (rect.bottom > 0 && rect.top < innerHeight && rect.right > 0 && rect.left < innerWidth)
-        visible.add(node.dataset.chart!)
+  }, [sel, choice, overrides])
+  const jobs: Job[] = keys.flatMap((key) => {
+    const chart = chartId(key)
+    const selection = active(key)
+    const compare = layout[key].compareTo
+    const main: Job = {
+      key,
+      chart,
+      selection,
+      choice: comparable.has(chart)
+        ? compareRange(selection.dateRange, choice)
+          ? choice
+          : { mode: 'previous' }
+        : undefined,
     }
-    const groups = batches(
-      ids,
-      new Set(ids.filter((k) => charts[k].type === 'scorecard')),
-      visible,
-    )
-    // 같은 기간끼리만 묶어 원본 그래프의 기간을 보존한다.
-    const windows = groups.flatMap((group) => {
-      const common = group.filter((id) => follows(config, id, interval))
-      const original = group.filter((id) => !follows(config, id, interval))
-      return [common, original].filter((list) => list.length)
-    })
-    void loadBatches(windows, abort.signal, async (list) => {
-      const active = follows(config, list[0], interval) ? analysis : base
-      try {
-        const compareStart =
-          effectiveChoice.mode !== 'previous' && list.some((id) => comparable.has(id))
-            ? period?.start
-            : undefined
-        const v = await api<Record<string, Result>>(
-          'query',
-          {
-            dashboard: d.id,
-            charts: list,
-            ...active,
-            compareStart,
-            refresh: !!refresh.force,
-          },
-          abort.signal,
-        )
-        if (period) {
-          for (const id of list) {
-            if (comparable.has(id) && v[id]) {
-              v[id].comparisonLabel = comparisons[effectiveChoice.mode]
-              v[id].comparisonDates =
-                period.start === period.end ? period.start : period.start + ' – ' + period.end
-            }
-          }
-        }
-        if (!abort.signal.aborted) show((old) => ({ ...old, ...v }))
-      } catch (e) {
-        if (!abort.signal.aborted)
-          show((old) => ({
-            ...old,
-            ...Object.fromEntries(list.map((k) => [k, { error: (e as Error).message }])),
-          }))
-      }
-    })
-    return () => abort.abort()
-  }, [sel, refresh, choice, frame])
+    return compare
+      ? [main, { key: key + ':compare', chart, selection: active(key, compare) }]
+      : [main]
+  })
+  const data = usePanelData(config, jobs, refresh)
   function change(id: string, v: string[]) {
     reload({})
     set(applySelection(config, sel, id, v))
   }
   const [session, open] = useState<Session>()
-  const { cache, sources, generation, refreshOptions } = useOptions(config, sel, !!session)
+  const { cache, sources, generation, refreshOptions } = useOptions(
+    config,
+    sel,
+    !!session,
+    selections,
+  )
   const [message, report] = useState('')
   async function start() {
     report('편집 설정을 불러오는 중…')
@@ -284,7 +355,7 @@ export default function Dashboard({ config }: { config: Config }) {
         </a>
         <span>{d.title}</span>
         <nav>
-          {!!failed.length && Object.keys(data).length === Object.keys(charts).length && (
+          {!!failed.length && Object.keys(data).length === jobs.length && (
             <button onClick={() => reload({ retry: failed })}>
               실패한 차트 다시 시도 ({failed.length})
             </button>
@@ -310,35 +381,53 @@ export default function Dashboard({ config }: { config: Config }) {
           </button>
         </nav>
       </header>
+      {defs.some((r) => r.id !== 'primary') && (
+        <div className="periodStrip">
+          <div className="periodForm">
+            <b>{names.primary}</b>
+            <span>
+              {dates.primary.start} – {dates.primary.end}
+            </span>
+          </div>
+          {defs
+            .filter((r) => r.id !== 'primary')
+            .map((r) => (
+              <PeriodControl
+                key={JSON.stringify([r.id, dates[r.id], overrides[r.id]])}
+                def={r}
+                dates={dates[r.id]}
+                parent={names[r.relativeTo || 'primary']}
+                mode={overrides[r.id] ?? r.preset}
+                apply={(v) => updateRange(r.id, v)}
+              />
+            ))}
+        </div>
+      )}
       {period && (
         <ComparisonBar
           key={analysis.dateRange.start + effectiveChoice.mode}
           choice={effectiveChoice}
           period={period}
           start={analysis.dateRange.start}
-          apply={(next) => {
-            compare(next)
-            // 비교와 무관한 완료된 표와 그래프는 그대로 유지한다.
-            reload({
-              retry: Object.keys(charts).filter((id) => comparable.has(id) || !data[id]),
-            })
-          }}
+          apply={compare}
         />
       )}
       {trend && (
         <Trend
           config={config}
-          sel={analysis}
-          card={trend}
-          choice={effectiveChoice}
+          sel={active(trend.id)}
+          card={{ ...trend, id: chartId(trend.id) }}
+          choice={
+            compareRange(active(trend.id).dateRange, choice) ? choice : { mode: 'previous' }
+          }
           close={() => inspect(undefined)}
         />
       )}
       {pick && (
         <Explore
           config={config}
-          sel={follows(config, pick.chart.id, interval) ? analysis : base}
-          pick={pick}
+          sel={active(pick.chart.id)}
+          pick={{ ...pick, chart: { ...pick.chart, id: chartId(pick.chart.id) } }}
           close={() => select(undefined)}
           apply={() => {
             chooseCross(
@@ -355,7 +444,8 @@ export default function Dashboard({ config }: { config: Config }) {
           {interval && (
             <>
               <button title="날짜 구간 해제" onClick={() => commit({ cross })}>
-                {charts[interval.source].title || interval.source} · {interval.start} –{' '}
+                {defs.length ? names[owner(interval.source)] + ' · ' : ''}
+                {charts[chartId(interval.source)].title || interval.source} · {interval.start} –{' '}
                 {interval.end} ×
               </button>
               {!!paused.length && <small>기간 충돌로 일시 중지 · {paused.join(', ')}</small>}
@@ -365,7 +455,7 @@ export default function Dashboard({ config }: { config: Config }) {
             </>
           )}
           {cross.map((p) => {
-            const chart = charts[p.source]
+            const chart = charts[chartId(p.source)]
             const ds = datasets[chart.dataset]
             const label = Object.entries(p.fields)
               .map(([k, v]) => ds.dimensions[k].label + ' · ' + v.join(', '))
@@ -412,17 +502,15 @@ export default function Dashboard({ config }: { config: Config }) {
               e.preventDefault()
               if (!invalid) {
                 if (!compareRange(range, choice)) compare({ mode: 'previous' })
-                remember([])
-                reload({})
-                set({
-                  ...pickerSelection(d.datePicker, range, batch),
-                  filters: Object.fromEntries(
-                    d.filters.map((f) => [
-                      f.id,
-                      f.field === datasets[f.dataset].dateField ? [] : sel.filters[f.id],
-                    ]),
-                  ),
-                })
+                const selection = pickerSelection(d.datePicker, range, batch)
+                try {
+                  updateDates(resolveRanges(defs, selection.dateRange, overrides, d.timezone), {
+                    ...sel,
+                    ...selection,
+                  })
+                } catch {
+                  report('연결된 기간을 계산할 수 없습니다.')
+                }
               }
             }}
           >
@@ -485,10 +573,29 @@ export default function Dashboard({ config }: { config: Config }) {
               <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
                 <ExploreContext.Provider value={onPick}>
                   {d.panels.map((p, i) => {
-                    const c = panels[i]
+                    const key = keys[i]
+                    const c = panels[i].id === key ? panels[i] : { ...panels[i], id: key }
+                    const other = p.compareTo
                     return (
-                      <section key={i} data-chart={c.id} style={place(p)}>
-                        <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
+                      <section
+                        key={key}
+                        data-panel={key}
+                        data-chart={p.chart}
+                        data-period={owner(key)}
+                        style={place(p)}
+                      >
+                        {other ? (
+                          <PeriodComparison
+                            c={c}
+                            d={datasets[c.dataset]}
+                            a={data[key]}
+                            b={data[key + ':compare']}
+                            dates={[active(key).dateRange, active(key, other).dateRange]}
+                            labels={[names[owner(key)], names[other]]}
+                          />
+                        ) : (
+                          <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
+                        )}
                       </section>
                     )
                   })}

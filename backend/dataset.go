@@ -113,7 +113,8 @@ type Canvas struct {
 }
 
 type Filter struct {
-	Independent bool `json:"independent,omitempty"`
+	RangeId     string `json:"rangeId,omitempty"`
+	Independent bool   `json:"independent,omitempty"`
 	Box
 	Id       string   `json:"id"`
 	Dataset  string   `json:"dataset"`
@@ -131,7 +132,17 @@ type Text struct {
 	Color string `json:"color"`
 }
 
+type DateRangeDef struct {
+	Id         string `json:"id"`
+	Label      string `json:"label"`
+	Default    string `json:"default,omitempty"`
+	RelativeTo string `json:"relativeTo,omitempty"`
+	Preset     string `json:"preset,omitempty"`
+}
 type Panel struct {
+	Id        string `json:"id,omitempty"`
+	RangeId   string `json:"rangeId,omitempty"`
+	CompareTo string `json:"compareTo,omitempty"`
 	Box
 	Chart string `json:"chart"`
 }
@@ -147,6 +158,7 @@ type Picker struct {
 	Options   []BatchOption `json:"options,omitempty"`
 }
 type Dashboard struct {
+	DateRanges       []DateRangeDef   `json:"dateRanges,omitempty"`
 	Presets          map[string]Style `json:"presets,omitempty"`
 	Id               string           `json:"id"`
 	Title            string           `json:"title"`

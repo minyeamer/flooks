@@ -14,10 +14,10 @@ export function batches(ids: string[], cards: Set<string>, visible: Set<string>)
   return [...first, ...later]
 }
 
-export async function loadBatches(
-  groups: string[][],
+export async function loadBatches<T>(
+  groups: T[],
   signal: AbortSignal,
-  load: (ids: string[]) => Promise<void>,
+  load: (ids: T) => Promise<void>,
 ) {
   let index = 0
   async function worker() {

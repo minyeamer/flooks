@@ -11,7 +11,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
     series = new Map<string, Map<string, number>>()
   const dates = [...new Set(rows.map((r) => String(r[c.x])))].sort()
   for (const r of rows) {
-    const key = String(r[c.series])
+    const key = c.series ? String(r[c.series]) : d.metrics[c.y].label
     sums.set(key, (sums.get(key) || 0) + Number(r[c.y]))
   }
   const keys = [...sums.keys()]
@@ -19,7 +19,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
     .slice(0, c.topN || undefined)
   for (const key of keys) series.set(key, new Map())
   for (const r of rows) {
-    const name = String(r[c.series]),
+    const name = c.series ? String(r[c.series]) : d.metrics[c.y].label,
       day = String(r[c.x])
     if (!keys.includes(name) && !c.other) continue
     const key = keys.includes(name) ? name : '기타'

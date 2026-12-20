@@ -1,0 +1,153 @@
+{
+  "id": "sales_comparison",
+  "title": "매출 비교",
+  "timezone": "Asia/Seoul",
+  "canvas": {
+    "width": 1352,
+    "height": 950,
+    "background": "#ffffff"
+  },
+  "defaultDateRange": "yesterday",
+  "datePicker": {
+    "x": 922,
+    "y": 18,
+    "width": 402,
+    "height": 44
+  },
+  "dateRanges": [
+    {
+      "id": "primary",
+      "label": "A",
+      "default": "last_7_days"
+    },
+    {
+      "id": "baseline",
+      "label": "B",
+      "relativeTo": "primary",
+      "preset": "previous_period"
+    }
+  ],
+  "filters": [],
+  "panels": [
+    {
+      "id": "primary_payment_amount",
+      "chart": "compare_payment_amount",
+      "rangeId": "primary",
+      "x": 28,
+      "y": 128,
+      "width": 310,
+      "height": 86
+    },
+    {
+      "id": "primary_sku_quantity",
+      "chart": "compare_sku_quantity",
+      "rangeId": "primary",
+      "x": 346,
+      "y": 128,
+      "width": 310,
+      "height": 86
+    },
+    {
+      "id": "primary_detail",
+      "chart": "compare_detail",
+      "rangeId": "primary",
+      "x": 28,
+      "y": 586,
+      "width": 628,
+      "height": 338
+    },
+    {
+      "id": "baseline_payment_amount",
+      "chart": "compare_payment_amount",
+      "rangeId": "baseline",
+      "x": 696,
+      "y": 128,
+      "width": 310,
+      "height": 86
+    },
+    {
+      "id": "baseline_sku_quantity",
+      "chart": "compare_sku_quantity",
+      "rangeId": "baseline",
+      "x": 1014,
+      "y": 128,
+      "width": 310,
+      "height": 86
+    },
+    {
+      "id": "baseline_detail",
+      "chart": "compare_detail",
+      "rangeId": "baseline",
+      "x": 696,
+      "y": 586,
+      "width": 628,
+      "height": 338
+    },
+    {
+      "id": "overlay",
+      "chart": "compare_daily",
+      "rangeId": "primary",
+      "compareTo": "baseline",
+      "x": 28,
+      "y": 246,
+      "width": 1296,
+      "height": 265
+    }
+  ],
+  "texts": [
+    {
+      "text": "매출 비교",
+      "color": "#273769",
+      "size": 26,
+      "x": 28,
+      "y": 23,
+      "width": 210,
+      "height": 34
+    },
+    {
+      "text": "기준 기간",
+      "color": "#273769",
+      "size": 15,
+      "x": 818,
+      "y": 24,
+      "width": 110,
+      "height": 34
+    },
+    {
+      "text": "A   기준 기간",
+      "color": "#355bd2",
+      "size": 18,
+      "x": 28,
+      "y": 86,
+      "width": 440,
+      "height": 34
+    },
+    {
+      "text": "A   매출 내역",
+      "color": "#273769",
+      "size": 19,
+      "x": 28,
+      "y": 540,
+      "width": 550,
+      "height": 34
+    },
+    {
+      "text": "B   비교 기간",
+      "color": "#b85c10",
+      "size": 18,
+      "x": 696,
+      "y": 86,
+      "width": 440,
+      "height": 34
+    },
+    {
+      "text": "B   매출 내역",
+      "color": "#273769",
+      "size": 19,
+      "x": 696,
+      "y": 540,
+      "width": 550,
+      "height": 34
+    }
+  ]
+}

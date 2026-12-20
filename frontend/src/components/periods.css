@@ -1,0 +1,57 @@
+.periodStrip,
+.periodForm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.periodStrip {
+  justify-content: center;
+  background: #fff;
+  padding: 10px 16px;
+  border-bottom: 1px solid #dbe1eb;
+}
+.periodForm {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.periodForm b {
+  color: #34469d;
+}
+.periodForm input,
+.periodForm select {
+  padding: 6px;
+  border: 1px solid #c7cfe2;
+  border-radius: 6px;
+  background: white;
+  color: #25355a;
+  font: inherit;
+}
+.periodForm span {
+  padding: 7px 10px;
+  background: #f1f4fe;
+  border-radius: 6px;
+}
+.periodForm small {
+  color: #a23322;
+}
+.periodComparison {
+  height: 100%;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+.periodComparison td,
+.periodComparison th {
+  white-space: nowrap;
+  padding: 8px 10px;
+}
+.periodComparison td.num {
+  font-weight: 500;
+}
+.periodComparison tbody tr:hover {
+  background: #eef3ff;
+}
+
+.periodComparison table {
+  table-layout: auto;
+}

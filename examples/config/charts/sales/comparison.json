@@ -1,0 +1,54 @@
+[
+  {
+    "id": "compare_daily",
+    "dataset": "sales",
+    "type": "line",
+    "title": "일별 결제금액",
+    "x": "order_date",
+    "series": "",
+    "y": "payment_amount",
+    "yFormat": "compact_ko",
+    "tooltipFormat": "number"
+  },
+  {
+    "id": "compare_detail",
+    "dataset": "sales",
+    "type": "table",
+    "title": "매출 내역",
+    "rows": [
+      "order_date"
+    ],
+    "metrics": [
+      "payment_amount",
+      "sku_quantity"
+    ],
+    "showTotals": true,
+    "pageSize": 30,
+    "sort": {
+      "field": "payment_amount",
+      "direction": "desc"
+    }
+  },
+  {
+    "id": "compare_payment_amount",
+    "dataset": "sales",
+    "type": "scorecard",
+    "metric": "payment_amount",
+    "style": {
+      "padding": 14,
+      "valueSize": 26,
+      "titleSize": 14
+    }
+  },
+  {
+    "id": "compare_sku_quantity",
+    "dataset": "sales",
+    "type": "scorecard",
+    "metric": "sku_quantity",
+    "style": {
+      "padding": 14,
+      "valueSize": 26,
+      "titleSize": 14
+    }
+  }
+]

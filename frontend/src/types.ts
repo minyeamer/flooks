@@ -73,7 +73,21 @@ export type Definition = {
   heatmap: Record<string, string>
   pageSize: number
 }
+export type NamedRange = {
+  id: string
+  label: string
+  default?: 'yesterday' | 'last_7_days' | 'last_30_days'
+  relativeTo?: string
+  preset?: 'previous_period' | 'week' | 'month' | 'year'
+}
+export type Placement = Box & {
+  chart: string
+  id?: string
+  rangeId?: string
+  compareTo?: string
+}
 export type FilterDef = Box & {
+  rangeId?: string
   independent?: boolean
   id: string
   field: string
@@ -94,7 +108,8 @@ export type Config = {
     timezone: string
     canvas: { width: number; height: number; background: string }
     filters: FilterDef[]
-    panels: (Box & { chart: string })[]
+    panels: Placement[]
+    dateRanges?: NamedRange[]
     texts: (Box & { text: string; color: string; size: number })[]
     datePicker: Picker
     presets?: Presets

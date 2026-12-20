@@ -1,0 +1,172 @@
+import { lazy, Suspense } from 'react'
+import type { Dataset, Definition, Result, Row } from '../types'
+import { format } from '../utils/format'
+import { shift, type Dates } from '../utils/date'
+import { joinRows, differences } from '../utils/periodComparison'
+const Plot = lazy(() => import('./Plot'))
+
+type Props = {
+  c: Definition
+  d: Dataset
+  a?: Result
+  b?: Result
+  labels: string[]
+  dates: Dates[]
+}
+export default function PeriodComparison({ c, d, a, b, labels, dates }: Props) {
+  if (a?.error || b?.error) return <div className="error">{a?.error || b?.error}</div>
+  if (!a || !b) return <div className="loading">조회 중…</div>
+  const sides = [a.rows || [], b.rows || []]
+  if (c.type === 'line') {
+    const days = dates.map(({ start, end }) =>
+      Array.from({ length: 1 + (Date.parse(end) - Date.parse(start)) / 86400000 }, (_, i) =>
+        shift(start, i),
+      ),
+    )
+    const axis = Array.from(
+      { length: Math.max(...days.map((x) => x.length)) },
+      (_, i) => i + 1 + '일차',
+    )
+    const series = c.series ? [...new Set(sides.flat().map((r) => String(r[c.series])))] : ['']
+    if (!sides.some((rows) => rows.length)) return <div className="loading">데이터 없음</div>
+    const sums = new Map<string, number>()
+    for (const row of sides.flat()) {
+      const key = String(row[c.series])
+      sums.set(key, (sums.get(key) ?? 0) + Number(row[c.y]))
+    }
+    const keys = series
+      .sort((a, b) => sums.get(b)! - sums.get(a)!)
+      .slice(0, c.topN || undefined)
+    const lines = keys.flatMap((key) =>
+      sides.map((rows, i) => {
+        const values = new Map(
+          rows
+            .filter((r) => !c.series || String(r[c.series]) === key)
+            .map((r) => [r[c.x], r[c.y]]),
+        )
+        return {
+          type: 'line',
+          name: labels[i] + (series.length > 1 ? ' · ' + key : ''),
+          data: axis.map((_, n) => values.get(days[i][n]) ?? null),
+          symbolSize: 6,
+          lineStyle: { width: 3, type: i ? 'dashed' : 'solid' },
+        }
+      }),
+    )
+    return (
+      <Suspense fallback={null}>
+        <Plot
+          title={c.title}
+          options={{
+            color: ['#355bd2', '#e88934', '#27a190', '#9368d1'],
+            legend: { type: 'scroll', top: 6 },
+            tooltip: {
+              trigger: 'axis',
+              confine: true,
+              renderMode: 'richText',
+              formatter: (
+                points: {
+                  seriesIndex: number
+                  dataIndex: number
+                  seriesName: string
+                  value: unknown
+                }[],
+              ) =>
+                points
+                  .map(
+                    (v) =>
+                      v.seriesName +
+                      '   ' +
+                      (days[v.seriesIndex % 2][v.dataIndex] ?? '—') +
+                      '   ' +
+                      format(v.value, c.tooltipFormat),
+                  )
+                  .join('\n'),
+            },
+            xAxis: { type: 'category', data: axis, boundaryGap: false },
+            yAxis: {
+              type: 'value',
+              axisLabel: { formatter: (v: number) => format(v, c.yFormat || 'compact_ko') },
+            },
+            series: lines,
+          }}
+        />
+      </Suspense>
+    )
+  }
+  const pairs = joinRows(
+    c.rows,
+    sides[0],
+    sides[1],
+    c.metrics.includes(c.sort?.field) ? c.sort.field : c.metrics[0],
+    c.topN,
+    c.sort?.direction === 'asc',
+  )
+  function row(left?: Row, right?: Row, total = false) {
+    return (
+      <>
+        {total ? (
+          <td colSpan={c.rows.length}>전체 합계</td>
+        ) : (
+          c.rows.map((k) => <td key={k}>{(left ?? right)?.[k] ?? '—'}</td>)
+        )}
+        {c.metrics.map((k) => {
+          const kind = d.metrics[k].format,
+            points = kind === 'percent'
+          const { delta, rate } = differences(left?.[k], right?.[k], points)
+          return [left?.[k], right?.[k], delta, ...(points ? [] : [rate])].map((v, i) => (
+            <td
+              key={k + i}
+              className="num"
+              style={{
+                color: i >= 2 && v ? (Number(v) > 0 ? '#c73738' : '#2865c4') : undefined,
+              }}
+            >
+              {v == null
+                ? '—'
+                : format(v, i === 3 ? 'percent' : kind) + (points && i === 2 ? 'p' : '')}
+            </td>
+          ))
+        })}
+      </>
+    )
+  }
+  return (
+    <div className="periodComparison">
+      <table aria-label={c.title}>
+        <thead>
+          <tr>
+            {c.rows.map((k) => (
+              <th key={k}>{d.dimensions[k].label}</th>
+            ))}
+            {c.metrics.map((k) =>
+              [...labels, '차이', ...(d.metrics[k].format === 'percent' ? [] : ['증감률'])].map(
+                (label, i) => (
+                  <th key={k + i} className="num">
+                    {d.metrics[k].label} · {label}
+                  </th>
+                ),
+              ),
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {pairs.map(({ left, right }, i) => (
+            <tr key={i}>{row(left, right)}</tr>
+          ))}
+        </tbody>
+        {c.showTotals && (
+          <tfoot>
+            <tr>
+              {row(
+                sides[0].find((r) => r._depth === 0),
+                sides[1].find((r) => r._depth === 0),
+                true,
+              )}
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  )
+}

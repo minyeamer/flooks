@@ -111,7 +111,7 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 		}
 	}
 
-	return nil
+	return c.checkRanges(d)
 }
 
 func (b Box) valid(c Canvas) bool {
@@ -234,6 +234,9 @@ func (a Chart) fields() ([]string, []string) {
 	case "scorecard":
 		return nil, []string{a.Metric}
 	case "line":
+		if a.Series == "" {
+			return []string{a.X}, []string{a.Y}
+		}
 		return []string{a.X, a.Series}, []string{a.Y}
 	}
 	dims := slices.Concat(a.Rows, a.Columns)

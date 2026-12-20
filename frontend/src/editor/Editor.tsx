@@ -3,6 +3,9 @@ import type { Box, Definition, Result, Selection } from '../types'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import './properties.css'
 import { place } from '../utils/place'
+import { Periods } from './Periods'
+import PeriodComparison from '../components/PeriodComparison'
+import { resolveRanges, readOverrides, scopedSelection, panelKeys } from '../utils/date'
 import Chart from '../components/Chart'
 import {
   begin,
@@ -142,8 +145,27 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   const conditions = items
     .filter((i) => i.kind === 'filters')
     .map(({ box: { field, operator, scope, id } }) => ({ field, operator, scope, id }))
-  const queryKey = (c: Definition) =>
-    JSON.stringify([c.id, signature(c), conditions, sel, picker.parameter])
+  const doc = serialize(s, draft).dashboard
+  const defs = draft.dateRanges ?? []
+  const overrides = readOverrides(defs, new URLSearchParams(location.search))
+  const dates = resolveRanges(defs, sel.dateRange, overrides, d.timezone)
+  const originalDates = resolveRanges(
+    d.dateRanges ?? [],
+    selection.dateRange,
+    overrides,
+    d.timezone,
+  )
+  const names = {
+    primary: '조회 기간',
+    ...Object.fromEntries(defs.map((r) => [r.id, r.label])),
+  } as Record<string, string>
+  const initialKeys = panelKeys(d.panels)
+  const keysByItem = new Map(
+    base.items.filter((i) => i.box.chart).map((i, index) => [i.key, initialKeys[index]]),
+  )
+  const scoped = (id?: string) => scopedSelection(doc, s.datasets, sel, dates, id)
+  const queryKey = (c: Definition, id?: string) =>
+    JSON.stringify([c.id, signature(c), conditions, scoped(id), picker.parameter])
   const changedFilters =
     JSON.stringify(conditions) !==
       JSON.stringify(
@@ -154,12 +176,20 @@ export default function Editor({ session: s, selection, data, close }: Props) {
           id,
         })),
       ) || JSON.stringify(sel.filters) !== JSON.stringify(selection.filters)
-  function result(c: Definition) {
+  function result(c: Definition, i: Item, other = false) {
+    const id = (other ? i.box.compareTo : i.box.rangeId) || 'primary'
+    const before = base.items.find((b) => b.key === i.key)?.box
+    const was = other ? before?.compareTo : before?.rangeId || 'primary'
     const original = base.charts[c.id]
     return (
-      previews[queryKey(c)] ??
-      (!pickerChanged && !changedFilters && original && signature(c) === signature(original)
-        ? data[c.id]
+      previews[queryKey(c, id)] ??
+      (!pickerChanged &&
+      !changedFilters &&
+      original &&
+      signature(c) === signature(original) &&
+      id === was &&
+      JSON.stringify(originalDates[id]) === JSON.stringify(dates[id])
+        ? data[keysByItem.get(i.key)! + (other ? ':compare' : '')]
         : undefined)
     )
   }
@@ -167,7 +197,10 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     const b = i.box
     if (b.chart) {
       const c = charts[b.chart]
-      return c.title || s.datasets[c.dataset].metrics[c.metric]?.label || c.id
+      return (
+        (defs.length ? names[b.rangeId || 'primary'] + ' · ' : '') +
+        (c.title || s.datasets[c.dataset].metrics[c.metric]?.label || c.id)
+      )
     }
     if (i.kind === 'texts') return b.text || '텍스트'
     if (i.kind === 'filters')
@@ -265,27 +298,36 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     report('')
     try {
       const body = serialize(s, draft)
-      const response = await fetch('/api/v1/' + (preview ? 'validate' : 'batch'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          revision: body.revision,
-          operations: operations(s, body),
-          preview: preview ? { ...sel, dashboard: d.id, charts: [c!.id] } : undefined,
-        }),
-      })
-      const json = await response.json()
-      if (response.status === 409)
-        throw Error(
-          '외부에서 설정이 변경되었습니다. 초안을 유지했습니다. 변경 내용을 확인하고 다시 열어 주세요.',
-        )
-      if (!response.ok) throw Error(json.error)
-      if (preview) {
-        setPreviews({ ...previews, [queryKey(c!)]: json[c!.id] })
-        return
+      const periods = [item?.box.rangeId || 'primary']
+      if (preview && item?.box.compareTo) periods.push(item.box.compareTo)
+      for (const id of periods) {
+        const response = await fetch('/api/v1/' + (preview ? 'validate' : 'batch'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            revision: body.revision,
+            operations: operations(s, body),
+            preview: preview ? { ...scoped(id), dashboard: d.id, charts: [c!.id] } : undefined,
+          }),
+        })
+        const json = await response.json()
+        if (response.status === 409)
+          throw Error(
+            '외부에서 설정이 변경되었습니다. 초안을 유지했습니다. 변경 내용을 확인하고 다시 열어 주세요.',
+          )
+        if (!response.ok) throw Error(json.error)
+        if (preview) {
+          setPreviews((old) => ({ ...old, [queryKey(c!, id)]: json[c!.id] }))
+        }
       }
+      if (preview) return
       window.onbeforeunload = null
       const url = new URL(location.href)
+      if (JSON.stringify(defs) !== JSON.stringify(d.dateRanges ?? [])) {
+        for (const name of [...url.searchParams.keys()])
+          if (name.startsWith('range.') || name === 'start' || name === 'end')
+            url.searchParams.delete(name)
+      }
       if (picker.parameter !== d.datePicker.parameter) url.searchParams.delete('_batch')
       for (const f of d.filters) {
         const after = body.dashboard.filters?.find((a) => a.id === f.id)
@@ -500,7 +542,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     <div className="studio" data-layers={layers}>
       {tools && item && (
         <DeveloperTools
-          {...{ item, draft, session: s, selection: sel }}
+          {...{ item, draft, session: s, selection: scoped(item.box.rangeId) }}
           close={() => openTools(false)}
           apply={(next) => {
             commit(next)
@@ -632,13 +674,22 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                       onPointerDown={(e) => start(e, i)}
                     >
                       <section inert>
-                        {a ? (
+                        {a && b.compareTo && dates[b.compareTo] ? (
+                          <PeriodComparison
+                            c={a}
+                            d={s.datasets[a.dataset]}
+                            a={result(a, i)}
+                            b={result(a, i, true)}
+                            labels={[names[b.rangeId || 'primary'], names[b.compareTo]]}
+                            dates={[dates[b.rangeId || 'primary'], dates[b.compareTo]]}
+                          />
+                        ) : a ? (
                           <Preview
                             chart={resolvedChart(a, draft.presets)}
                             session={s}
                             width={b.width}
                             height={b.height}
-                            result={result(a)}
+                            result={result(a, i)}
                           />
                         ) : kind === 'texts' ? (
                           <strong style={{ color: b.color, fontSize: b.size }}>{b.text}</strong>
@@ -842,6 +893,15 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                     </label>
                   ))}
                 </div>
+              )}
+              {(!c || tab === '데이터') && (
+                <Periods
+                  item={item}
+                  draft={draft}
+                  session={s}
+                  commit={commit}
+                  patch={(v) => patch(item, v)}
+                />
               )}
               {c && tab !== '배치' && (
                 <button className="preview" onClick={() => request(true)}>
