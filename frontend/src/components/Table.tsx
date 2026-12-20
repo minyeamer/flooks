@@ -1,10 +1,12 @@
 import './table.css'
-import { Dimension } from './Explore'
-import { useState } from 'react'
+import { Cell, CrossContext } from './Cross'
+import { cellPick } from '../utils/cross'
+import { useContext, useState } from 'react'
 import type { Props } from '../types'
 import { cellStyle } from '../utils/chart'
 import { format } from '../utils/format'
 export default function Table({ c, d, rows }: Props) {
+  const control = useContext(CrossContext)
   const [page, go] = useState(0),
     [sort, set] = useState(c.sort)
   const fields = [...c.rows, ...c.metrics]
@@ -61,7 +63,21 @@ export default function Table({ c, d, rows }: Props) {
           </thead>
           <tbody>
             {all.slice(page * n, (page + 1) * n).map((r, i) => (
-              <tr key={i} style={{ height: c.rowHeight || undefined }}>
+              <tr
+                key={i}
+                onClick={(e) => {
+                  if (
+                    !control ||
+                    control.drill ||
+                    !(e.target instanceof HTMLTableCellElement) ||
+                    !window.getSelection()?.isCollapsed
+                  )
+                    return
+                  const pick = cellPick(c, c.rows, r)
+                  if (pick) control.choose(pick, false)
+                }}
+                style={{ height: c.rowHeight || undefined }}
+              >
                 {fields.map((k) => (
                   <td
                     style={cellStyle(c.columnStyles?.[k], r[k])}
@@ -72,9 +88,13 @@ export default function Table({ c, d, rows }: Props) {
                     {r[k] == null ? (
                       ''
                     ) : d.metrics[k] ? (
-                      format(r[k], d.metrics[k].format, c.decimals)
+                      <Cell chart={c} fields={c.rows} row={r}>
+                        {format(r[k], d.metrics[k].format, c.decimals)}
+                      </Cell>
                     ) : (
-                      <Dimension chart={c} field={k} value={r[k]} />
+                      <Cell chart={c} fields={[k]} dimension={k} row={r}>
+                        {r[k]}
+                      </Cell>
                     )}
                   </td>
                 ))}

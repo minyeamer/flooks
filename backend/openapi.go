@@ -47,6 +47,7 @@ func openAPI() Row {
 	models["datasetInput"] = Row{"type": "object", "required": []string{"id", "dimensions", "metrics", "dateField"}, "properties": Row{
 		"id": str, "name": str, "dateField": str, "parameters": parameters, "sql": str, "sqlText": Row{"type": "string", "description": "SQL source instead of an existing filename"}, "dimensions": Row{"type": "object"}, "metrics": Row{"type": "object"}}}
 	models["request"] = Row{"type": "object", "required": []string{"dashboard", "dateRange"}, "properties": Row{
+		"cross":        array(Row{"type": "object", "required": []string{"source", "fields"}, "properties": Row{"source": str, "fields": Row{"type": "object", "additionalProperties": array(str)}}}),
 		"compareStart": Row{"type": "string", "format": "date", "description": "Earlier start of an equal-length scorecard comparison window"},
 		"batch":        Row{"type": "integer"}, "dashboard": str, "charts": array(str), "dateRange": dateRange,
 		"filters": Row{"type": "object", "additionalProperties": array(str)}, "filter": str, "refresh": Row{"type": "boolean"}}}

@@ -1,0 +1,23 @@
+table button.crossCell {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  padding: 0;
+  margin: 0;
+  user-select: text;
+  white-space: inherit;
+  text-align: inherit;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+td.num button.crossCell { width: 100%; }
+table :is(td, th):has(.crossCell[aria-pressed=true]) {
+  box-shadow: inset 0 0 0 2px #3955c6;
+  background-color: #dee7ff;
+}
+table button.crossCell:is(:hover,:focus-visible) {
+  color: #283eaa;
+  text-decoration: underline;
+}
+.crossBar button { max-width: 100%; }

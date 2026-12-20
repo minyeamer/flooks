@@ -16,6 +16,8 @@ import Trend, { TrendContext } from './Trend'
 import Explore, { ExploreContext } from './Explore'
 import { applySelection, type PickValue } from '../utils/explore'
 import Filter from './Filter'
+import { CrossContext } from './Cross'
+import { accepts, toggleCross, type Cross } from '../utils/cross'
 import { useOptions } from './useOptions'
 import Editor from '../editor/Editor'
 import type { Session } from '../editor/model'
@@ -23,6 +25,7 @@ import type { Session } from '../editor/model'
 import { batches, loadBatches } from '../utils/queue'
 
 const Panel = memo(Chart)
+const empty: Cross[] = []
 
 function initial({ dashboard: d }: Config): Selection {
   const p = new URLSearchParams(location.search)
@@ -53,7 +56,55 @@ export default function Dashboard({ config }: { config: Config }) {
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
   const [trend, inspect] = useState<Definition>()
   const [pick, select] = useState<PickValue>()
-  const [historySteps, remember] = useState<{ label: string; before: Selection }[]>([])
+  const [drill, drilling] = useState(false)
+  const [steps, remember] = useState<Cross[][]>([])
+  const cross = steps.at(-1) ?? empty
+  const analysis = useMemo(() => ({ ...sel, cross }), [sel, cross])
+  function targets(p: Cross) {
+    return Object.keys(charts).filter((id) => accepts(config, id, p))
+  }
+  function replaceSteps(next: Cross[][]) {
+    const after = next.at(-1) ?? empty
+    const retry = Object.keys(charts).filter((id) => {
+      const relevant = (p: Cross) => accepts(config, id, p)
+      return (
+        !data[id] ||
+        JSON.stringify(cross.filter(relevant)) !== JSON.stringify(after.filter(relevant))
+      )
+    })
+    remember(next)
+    reload({ retry })
+    report('')
+  }
+  function push(next: Cross[]) {
+    replaceSteps([...steps.slice(-39), next])
+  }
+  function chooseCross(p: Cross, add: boolean) {
+    const ds = datasets[charts[p.source].dataset]
+    if (
+      p.fields[ds.dateField]?.some(
+        (day) => day < sel.dateRange.start || day > sel.dateRange.end,
+      )
+    ) {
+      report('선택한 날짜가 조회 기간 밖에 있습니다. 기간을 먼저 변경하세요.')
+      return
+    }
+    if (!targets(p).length) {
+      const labels = Object.keys(p.fields).map((k) => ds.dimensions[k].label)
+      report(labels.join(' + ') + ' 조건을 함께 적용할 수 있는 다른 차트가 없습니다.')
+      return
+    }
+    const next = toggleCross(cross, p, add)
+    if (next.some((item) => Object.values(item.fields).some((v) => v.length > 500))) {
+      report('한 차원에서 최대 500개까지 선택할 수 있습니다.')
+      return
+    }
+    push(next)
+  }
+  function onPick(p: PickValue) {
+    if (drill) select(p)
+    else chooseCross({ source: p.chart.id, fields: { [p.step.field]: [p.step.value] } }, false)
+  }
   const [batch, choose] = useState(sel.batch)
   const comparable = useMemo(
     () =>
@@ -117,7 +168,13 @@ export default function Dashboard({ config }: { config: Config }) {
             : undefined
         const v = await api<Record<string, Result>>(
           'query',
-          { dashboard: d.id, charts: list, ...sel, compareStart, refresh: !!refresh.force },
+          {
+            dashboard: d.id,
+            charts: list,
+            ...analysis,
+            compareStart,
+            refresh: !!refresh.force,
+          },
           abort.signal,
         )
         if (period) {
@@ -139,9 +196,8 @@ export default function Dashboard({ config }: { config: Config }) {
       }
     })
     return () => abort.abort()
-  }, [sel, refresh, choice])
+  }, [sel, refresh, choice, cross])
   function change(id: string, v: string[]) {
-    remember([])
     reload({})
     set(applySelection(config, sel, id, v))
   }
@@ -183,6 +239,13 @@ export default function Dashboard({ config }: { config: Config }) {
               실패한 차트 다시 시도 ({failed.length})
             </button>
           )}
+          <button
+            aria-pressed={drill}
+            title="표와 그래프를 클릭했을 때의 동작 변경"
+            onClick={() => drilling(!drill)}
+          >
+            {drill ? '클릭 동작 · 드릴다운' : '클릭 동작 · 교차 필터'}
+          </button>
           {config.editor && <button onClick={start}>편집</button>}
           <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
           <button onClick={() => location.assign('?dashboard=' + d.id)}>초기화</button>
@@ -215,7 +278,7 @@ export default function Dashboard({ config }: { config: Config }) {
       {trend && (
         <Trend
           config={config}
-          sel={sel}
+          sel={analysis}
           card={trend}
           choice={choice}
           close={() => inspect(undefined)}
@@ -224,46 +287,39 @@ export default function Dashboard({ config }: { config: Config }) {
       {pick && (
         <Explore
           config={config}
-          sel={sel}
+          sel={analysis}
           pick={pick}
           close={() => select(undefined)}
-          apply={(id, v) => {
-            const label = datasets[pick.chart.dataset].dimensions[pick.step.field].label
-            remember([
-              ...historySteps,
-              { label: label + ' · ' + (v[0] || '전체'), before: sel },
-            ])
-            set(applySelection(config, sel, id, v))
-            reload({})
+          apply={() => {
+            chooseCross(
+              { source: pick.chart.id, fields: { [pick.step.field]: [pick.step.value] } },
+              false,
+            )
             select(undefined)
           }}
         />
       )}
-      {!!historySteps.length && (
+      {!!steps.length && (
         <div className="crossBar">
           교차 필터
-          {historySteps.map((item, i) => (
-            <button
-              key={i}
-              title="이 단계 직전으로 돌아가기"
-              onClick={() => {
-                set(item.before)
-                remember(historySteps.slice(0, i))
-                reload({})
-              }}
-            >
-              {item.label} ↶
-            </button>
-          ))}
-          <button
-            onClick={() => {
-              set(historySteps[0].before)
-              remember([])
-              reload({})
-            }}
-          >
-            모두 되돌리기
-          </button>
+          {cross.map((p) => {
+            const chart = charts[p.source]
+            const ds = datasets[chart.dataset]
+            const label = Object.entries(p.fields)
+              .map(([k, v]) => ds.dimensions[k].label + ' · ' + v.join(', '))
+              .join(' + ')
+            return (
+              <button
+                key={p.source}
+                title="이 선택 해제"
+                onClick={() => push(cross.filter((x) => x !== p))}
+              >
+                {chart.title || chart.id} / {label} ({targets(p).length}개 차트) ×
+              </button>
+            )
+          })}
+          <button onClick={() => replaceSteps(steps.slice(0, -1))}>한 단계 취소</button>
+          <button onClick={() => replaceSteps([])}>전체 해제</button>
         </div>
       )}
       {message && <div className="notice">{message}</div>}
@@ -361,16 +417,18 @@ export default function Dashboard({ config }: { config: Config }) {
             />
           ))}
           <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
-            <ExploreContext.Provider value={select}>
-              {d.panels.map((p, i) => {
-                const c = panels[i]
-                return (
-                  <section key={i} data-chart={c.id} style={place(p)}>
-                    <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
-                  </section>
-                )
-              })}
-            </ExploreContext.Provider>
+            <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
+              <ExploreContext.Provider value={onPick}>
+                {d.panels.map((p, i) => {
+                  const c = panels[i]
+                  return (
+                    <section key={i} data-chart={c.id} style={place(p)}>
+                      <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
+                    </section>
+                  )
+                })}
+              </ExploreContext.Provider>
+            </CrossContext.Provider>
           </TrendContext.Provider>
         </article>
       </main>

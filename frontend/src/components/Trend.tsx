@@ -1,5 +1,14 @@
-import { createContext, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import type { Config, Selection, Definition } from '../types'
+import { accepts, type Cross } from '../utils/cross'
 import { api } from '../api'
 import { compareRange, comparisons, shift, type Comparison } from '../utils/date'
 import { change, format } from '../utils/format'
@@ -17,7 +26,7 @@ export default function Trend({
   close,
 }: {
   config: Config
-  sel: Selection
+  sel: Selection & { cross?: Cross[] }
   card: Definition
   choice: Comparison
   close: () => void
@@ -25,9 +34,11 @@ export default function Trend({
   const dialog = useRef<HTMLDialogElement>(null)
   const dataset = config.datasets[card.dataset]
   const metric = dataset.metrics[card.metric]
-  const fixed = config.dashboard.filters.some(
-    (f) => f.field === config.datasets[f.dataset].dateField && sel.filters[f.id]?.length,
-  )
+  const fixed =
+    sel.cross?.some((p) => accepts(config, card.id, p) && p.fields[dataset.dateField]) ||
+    config.dashboard.filters.some(
+      (f) => f.field === config.datasets[f.dataset].dateField && sel.filters[f.id]?.length,
+    )
   const [span, setSpan] = useState(
     !fixed &&
       (!card.comparison || choice.mode !== 'custom') &&

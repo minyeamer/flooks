@@ -1,25 +1,27 @@
-import { Dimension } from './Explore'
+import { Cell } from './Cross'
 import { useState } from 'react'
 import type { Props, Row } from '../types'
 import { cellStyle } from '../utils/chart'
 import { format } from '../utils/format'
 
-type Group = { path: string[]; cells: Map<string, Row>; children: Set<string> }
+type Group = { path: (string | null)[]; cells: Map<string, Row>; children: Set<string> }
 export default function PivotTable({ c, d, rows }: Props) {
   const [fold, set] = useState<string[]>([])
   const tree = new Map<string, Group>(),
     names = new Map<string, string>(),
     max = new Map<string, number>()
-  function group(path: string[]) {
+  function group(path: (string | null)[]) {
     const key = JSON.stringify(path)
     if (!tree.has(key)) tree.set(key, { path, cells: new Map(), children: new Set() })
     return tree.get(key)!
   }
   for (const r of rows) {
-    const path = c.rows.slice(0, Number(r._depth)).map((k) => String(r[k] ?? '—'))
-    const labels = c.columns.map((k) => String(r[k] ?? '—')),
+    const path = c.rows
+      .slice(0, Number(r._depth))
+      .map((k) => (r[k] == null ? null : String(r[k])))
+    const labels = c.columns.map((k) => (r[k] == null ? null : String(r[k]))),
       col = JSON.stringify(labels)
-    names.set(col, labels.join(' / '))
+    names.set(col, labels.map((v) => v ?? '—').join(' / '))
     group(path).cells.set(col, r)
     if (path.length) group(path.slice(0, -1)).children.add(JSON.stringify(path))
     if (path.length === c.rows.length)
@@ -71,8 +73,18 @@ export default function PivotTable({ c, d, rows }: Props) {
                   : undefined),
             }}
           >
-            {!(g === root && c.columnStyles?.[k]?.hideTotal) &&
-              format(val, d.metrics[k].format)}
+            {g !== root && r && val != null ? (
+              <Cell
+                chart={c}
+                fields={[...c.rows.slice(0, g.path.length), ...c.columns]}
+                row={r}
+              >
+                {format(val, d.metrics[k].format)}
+              </Cell>
+            ) : (
+              !(g === root && c.columnStyles?.[k]?.hideTotal) &&
+              format(val, d.metrics[k].format)
+            )}
           </td>
         )
       }),
@@ -93,11 +105,14 @@ export default function PivotTable({ c, d, rows }: Props) {
               <th colSpan={c.rows.length} />
               {cols.map((col) => (
                 <th className="num" key={col} colSpan={c.metrics.length}>
-                  {c.columns.length === 1 && names.get(col) !== '—' ? (
-                    <Dimension chart={c} field={c.columns[0]} value={names.get(col)!} />
-                  ) : (
-                    names.get(col)
-                  )}
+                  <Cell
+                    chart={c}
+                    fields={c.columns}
+                    row={root.cells.get(col)!}
+                    dimension={c.columns.length === 1 ? c.columns[0] : undefined}
+                  >
+                    {names.get(col)}
+                  </Cell>
                 </th>
               ))}
             </tr>
@@ -127,7 +142,7 @@ export default function PivotTable({ c, d, rows }: Props) {
                     <td
                       style={cellStyle(c.columnStyles?.[k], same ? null : g.path[j])}
                       key={k}
-                      title={g.path[j]}
+                      title={g.path[j] ?? undefined}
                     >
                       {!same && j < g.path.length && (
                         <>
@@ -145,10 +160,17 @@ export default function PivotTable({ c, d, rows }: Props) {
                               {fold.includes(key) ? '⊞' : '⊟'}
                             </button>
                           )}
-                          {g.path[j] === '—' ? (
+                          {g.path[j] == null ? (
                             '—'
                           ) : (
-                            <Dimension chart={c} field={k} value={g.path[j]} />
+                            <Cell
+                              chart={c}
+                              fields={c.rows.slice(0, j + 1)}
+                              row={Object.fromEntries(path.map((v, i) => [c.rows[i], v]))}
+                              dimension={k}
+                            >
+                              {g.path[j]}
+                            </Cell>
                           )}
                         </>
                       )}

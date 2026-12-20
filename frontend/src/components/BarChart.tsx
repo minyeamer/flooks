@@ -3,8 +3,10 @@ import { ExploreContext } from './Explore'
 import type { Props } from '../types'
 import { format } from '../utils/format'
 import Plot from './Plot'
+import { CrossContext } from './Cross'
 export default function BarChart({ c, d, rows }: Props) {
   const pick = useContext(ExploreContext)
+  const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[c.x]
   const bottom = c.legend.position === 'bottom'
   const key = c.sort.field || c.metrics[0]
   const data = rows
@@ -81,7 +83,12 @@ export default function BarChart({ c, d, rows }: Props) {
           name: d.metrics[k]?.label || '차액',
           type: 'bar',
           stack: pct ? 'total' : undefined,
-          data: values[i],
+          data: selected
+            ? values[i].map((value, j) => ({
+                value,
+                itemStyle: { opacity: selected.includes(String(data[j][c.x])) ? 1 : 0.25 },
+              }))
+            : values[i],
           itemStyle: { borderColor: '#fff', borderWidth: 0.6 },
         })),
       }}

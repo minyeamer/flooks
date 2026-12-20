@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { Config, Definition, Selection, Row } from '../types'
 import { api } from '../api'
 import { format } from '../utils/format'
-import { groups, linkedFilter, type PickValue, type Step } from '../utils/explore'
+import { groups, type PickValue, type Step } from '../utils/explore'
 import './explore.css'
 
 export const ExploreContext = createContext<((pick: PickValue) => void) | null>(null)
@@ -41,7 +41,7 @@ export default function Explore({
   sel: Selection
   pick: PickValue
   close: () => void
-  apply: (id: string, v: string[]) => void
+  apply: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const { chart: c, step } = pick
@@ -52,9 +52,6 @@ export default function Explore({
   const [result, show] = useState<{ rows: Row[]; more: boolean }>()
   const [error, fail] = useState('')
   const fields = groups(config, c, path)
-  const filter = linkedFilter(config, c, step, sel)
-  const current = filter ? sel.filters[filter.id] : []
-  const selected = current?.length === 1 && current[0] === step.value
   useEffect(() => {
     ref.current?.showModal()
   }, [])
@@ -100,13 +97,9 @@ export default function Explore({
           </button>
         ))}
       </div>
-      {path.length === 1 && filter && (
-        <button
-          className="primary"
-          onClick={() => apply(filter.id, selected ? [] : [step.value])}
-        >
-          {selected ? '교차 필터 해제' : '교차 필터 적용'} ·{' '}
-          {filter.scope?.length ? filter.scope.length + '개 차트' : '전체 보고서'}
+      {path.length === 1 && (
+        <button className="primary" onClick={apply}>
+          교차 선택 전환
         </button>
       )}
       {path.length > 1 && (

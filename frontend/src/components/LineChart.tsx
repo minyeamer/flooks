@@ -4,6 +4,7 @@ import type { Props } from '../types'
 import { format } from '../utils/format'
 import { shift } from '../utils/date'
 import Plot from './Plot'
+import { CrossContext } from './Cross'
 export default function LineChart({ c, rows, end }: Props) {
   const sums = new Map<string, number>(),
     series = new Map<string, Map<string, number>>()
@@ -26,6 +27,9 @@ export default function LineChart({ c, rows, end }: Props) {
     values.set(day, (values.get(day) || 0) + Number(r[c.y]))
   }
   const pick = useContext(ExploreContext)
+  const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[
+    c.series
+  ]
   const bottom = c.legend.position === 'bottom'
   const days =
     c.timeRange.days && /^\d{4}-/.test(dates[0])
@@ -107,7 +111,10 @@ export default function LineChart({ c, rows, end }: Props) {
           name,
           type: 'line',
           showSymbol: false,
-          lineStyle: { width: 1.7 },
+          lineStyle: {
+            width: selected?.includes(name) ? 3 : 1.7,
+            opacity: !selected || selected.includes(name) ? 1 : 0.25,
+          },
           data: days.map((day) => v.get(day) ?? null),
         })),
       }}

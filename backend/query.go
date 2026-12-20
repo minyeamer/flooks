@@ -90,7 +90,7 @@ func (r Request) validate(c *Config) error {
 			return fmt.Errorf("unknown chart %q", id)
 		}
 	}
-	return nil
+	return r.validateCross(c, d)
 }
 
 // 같은 데이터셋과 필터를 사용하는 카드들을 한 쿼리에서 계산한다.
@@ -160,6 +160,7 @@ func (c *Config) aggregate(r Request, charts []Chart, option *Filter, daily bool
 			return token
 		})
 	}
+	var conditions []Condition
 	for _, f := range c.Dashboards[r.Dashboard].Filters {
 		// 분류 선택지를 조회할 때 하위 분류 조건은 적용하지 않는다.
 		if option != nil && option.Id == f.Id && !f.Independent && len(f.Scope) > 0 {
@@ -169,6 +170,13 @@ func (c *Config) aggregate(r Request, charts []Chart, option *Filter, daily bool
 		if len(v) == 0 || !applies(f, a.Id) || option != nil && option.Id == f.Id {
 			continue
 		}
+		conditions = append(conditions, Condition{f.Field, f.Operator, v})
+	}
+	if option == nil && len(r.Cross) > 0 {
+		conditions = append(conditions, c.crossConditions(r, a)...)
+	}
+	for _, f := range conditions {
+		v := f.Value
 		if separate && f.Field == d.DateField {
 			cond := Condition{f.Field, f.Operator, v}
 			currentDates = append(currentDates, q.condition(cond, "date"))

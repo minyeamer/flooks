@@ -160,6 +160,7 @@ type Dashboard struct {
 }
 
 type Request struct {
+	Cross        []CrossSelection    `json:"cross,omitempty"`
 	CompareStart string              `json:"compareStart,omitempty"`
 	Batch        *int64              `json:"batch,omitempty"`
 	Dashboard    string              `json:"dashboard"`
