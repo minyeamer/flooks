@@ -16,6 +16,7 @@ import Trend, { TrendContext } from './Trend'
 import Explore, { ExploreContext } from './Explore'
 import { applySelection, type PickValue } from '../utils/explore'
 import Filter from './Filter'
+import { useOptions } from './useOptions'
 import Editor from '../editor/Editor'
 import type { Session } from '../editor/model'
 
@@ -145,6 +146,7 @@ export default function Dashboard({ config }: { config: Config }) {
     set(applySelection(config, sel, id, v))
   }
   const [session, open] = useState<Session>()
+  const { cache, sources, generation, refreshOptions } = useOptions(config, sel, !!session)
   const [message, report] = useState('')
   async function start() {
     report('편집 설정을 불러오는 중…')
@@ -184,7 +186,13 @@ export default function Dashboard({ config }: { config: Config }) {
           {config.editor && <button onClick={start}>편집</button>}
           <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
           <button onClick={() => location.assign('?dashboard=' + d.id)}>초기화</button>
-          <button className="primary" onClick={() => reload({ force: true })}>
+          <button
+            className="primary"
+            onClick={() => {
+              refreshOptions()
+              reload({ force: true })
+            }}
+          >
             ↻ 새로고침
           </button>
         </nav>
@@ -342,9 +350,13 @@ export default function Dashboard({ config }: { config: Config }) {
           </form>
           {d.filters.map((f) => (
             <Filter
-              key={f.type === 'text' ? JSON.stringify([f.id, sel.filters[f.id]]) : f.id}
-              {...{ f, sel, change }}
-              dashboard={d.id}
+              key={
+                f.type === 'text'
+                  ? JSON.stringify([f.id, sel.filters[f.id]])
+                  : JSON.stringify([generation, sources[f.id].key])
+              }
+              {...{ f, sel, change, cache }}
+              source={sources[f.id]}
               label={datasets[f.dataset].dimensions[f.field].label}
             />
           ))}

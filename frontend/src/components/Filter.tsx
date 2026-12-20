@@ -1,24 +1,27 @@
 import { useState, useEffect, useRef } from 'react'
-import { api } from '../api'
+import type { OptionCache, OptionSource } from '../utils/options'
 import type { Selection, FilterDef } from '../types'
 import { place } from '../utils/place'
 export default function Filter({
   f,
   sel,
   change,
-  dashboard,
+  cache,
+  source,
   label,
 }: {
   f: FilterDef
   sel: Selection
   change: (k: string, v: string[]) => void
-  dashboard: string
+  cache: OptionCache
+  source: OptionSource
   label: string
 }) {
   const v = sel.filters[f.id] || []
   const [open, toggle] = useState(false),
     [values, set] = useState<string[]>(),
-    [err, fail] = useState(''),
+    [err, fail] = useState(false),
+    [attempt, retry] = useState(0),
     [draft, update] = useState(v),
     [term, search] = useState('')
   const ref = useRef<HTMLDivElement>(null)
@@ -28,21 +31,26 @@ export default function Filter({
       if (!ref.current?.contains(e.target as Node)) toggle(false)
     }
     document.addEventListener('mousedown', close)
-    const abort = new AbortController()
-    set(undefined)
-    fail('')
-    update(v)
-    search('')
-    api<{ choice: string }[]>('values', { dashboard, filter: f.id, ...sel }, abort.signal)
-      .then((r) => set(r.map((x) => x.choice).filter(Boolean)))
-      .catch((e) => {
-        if (!abort.signal.aborted) fail(e.message)
+    let active = true
+    cache
+      .read(source)
+      .then((items) => {
+        if (active) set(items)
+      })
+      .catch(() => {
+        if (active) {
+          set(undefined)
+          fail(true)
+        }
       })
     return () => {
+      active = false
       document.removeEventListener('mousedown', close)
-      abort.abort()
     }
-  }, [open, sel])
+  }, [open, cache, source, attempt])
+  function warm() {
+    cache.warm(source)
+  }
   if (f.type === 'text')
     return (
       <label className="control" style={place(f)}>
@@ -67,11 +75,25 @@ export default function Filter({
       className="control"
       style={place(f)}
       ref={ref}
+      data-options={f.id}
       onKeyDown={(e) => {
         if (e.key === 'Escape') toggle(false)
       }}
     >
-      <button onClick={() => toggle(!open)} aria-expanded={open}>
+      <button
+        onPointerEnter={warm}
+        onFocus={warm}
+        onClick={() => {
+          if (!open) {
+            update(v)
+            search('')
+            fail(false)
+            set(cache.peek(source.key))
+          }
+          toggle(!open)
+        }}
+        aria-expanded={open}
+      >
         <span>
           {label}
           {v.length ? ' · ' + v.join(', ') : ''}
@@ -80,9 +102,38 @@ export default function Filter({
       </button>
       {open && (
         <aside>
-          <input autoFocus placeholder="검색" value={term} onChange={(e) => search(e.target.value)} />
+          <input
+            autoFocus
+            placeholder="검색"
+            value={term}
+            onChange={(e) => search(e.target.value)}
+          />
           <div>
-            {err || (!values ? '불러오는 중…' : !values.length ? '데이터 없음' : '')}
+            {err ? (
+              <p role="alert">
+                목록 조회 실패{' '}
+                <button
+                  onClick={() => {
+                    fail(false)
+                    retry((n) => n + 1)
+                  }}
+                >
+                  다시 시도
+                </button>
+              </p>
+            ) : !values ? (
+              <p
+                role="status"
+                aria-label="옵션 준비 중"
+                style={{
+                  height: 48,
+                  background:
+                    'repeating-linear-gradient(#edf0f8 0 12px, transparent 12px 22px)',
+                }}
+              />
+            ) : !values.length && !v.length ? (
+              '데이터 없음'
+            ) : null}
             {[...new Set([...v, ...(values || [])])]
               .filter((x) => x.toLowerCase().includes(term.toLowerCase()))
               .map((x) => (
