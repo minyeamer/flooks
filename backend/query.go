@@ -56,6 +56,12 @@ func (r Request) validate(c *Config) error {
 	if e != nil || e2 != nil || end.Before(from) || end.Sub(from) >= 90*24*time.Hour {
 		return fmt.Errorf("invalid date range (1-90 days)")
 	}
+	if r.CompareStart != "" {
+		prior, err := time.Parse(time.DateOnly, r.CompareStart)
+		if err != nil || prior.Year() < 1 || !prior.Before(from) || d.DatePicker.Single {
+			return fmt.Errorf("expected an earlier comparison start for a date range dashboard")
+		}
+	}
 	if d.DatePicker.Single && !from.Equal(end) {
 		return fmt.Errorf("expected a single date")
 	}
@@ -100,7 +106,9 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 	days := int(end.Sub(start).Hours()/24) + 1
 	scores := a.Type == "scorecard"
 	first := start
-	snapshotOnly := !d.hasEnd()
+	// 별도 비교 기간은 조회 기간과 겹칠 수 있으므로 두 집계를 독립적으로 계산한다.
+	separate := scores && r.CompareStart != "" && d.hasEnd() && a.TimeRange.Mode == ""
+	snapshotOnly := !d.hasEnd() || separate
 	if scores && !snapshotOnly {
 		first = start.AddDate(0, 0, -days)
 	}
@@ -118,6 +126,23 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 		}
 	}
 	where := []string{"TRUE"}
+	var priorSQL string
+	var offset int
+	var currentDates, priorDates []string
+	if separate {
+		prior, _ := time.Parse(time.DateOnly, r.CompareStart)
+		offset = date(prior).DaysSince(date(start))
+		bounds := map[string]string{
+			"@start_date": q.bind("", date(prior)),
+			"@end_date":   q.bind("", date(prior.AddDate(0, 0, days-1))),
+		}
+		priorSQL = sqlTokens.ReplaceAllStringFunc(d.source, func(token string) string {
+			if name, ok := bounds[strings.ToLower(token)]; ok {
+				return name
+			}
+			return token
+		})
+	}
 	for _, f := range c.Dashboards[r.Dashboard].Filters {
 		// 분류 선택지를 조회할 때 하위 분류 조건은 적용하지 않는다.
 		if option != nil && option.Id == f.Id && !f.Independent && len(f.Scope) > 0 {
@@ -125,6 +150,18 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 		}
 		v := slices.Clone(r.Filters[f.Id])
 		if len(v) == 0 || !applies(f, a.Id) || option != nil && option.Id == f.Id {
+			continue
+		}
+		if separate && f.Field == d.DateField {
+			cond := Condition{f.Field, f.Operator, v}
+			currentDates = append(currentDates, q.condition(cond, "date"))
+			shifted := make([]string, len(v))
+			for i, s := range v {
+				t, _ := time.Parse(time.DateOnly, s)
+				shifted[i] = date(t.AddDate(0, 0, offset)).String()
+			}
+			cond.Value = shifted
+			priorDates = append(priorDates, q.condition(cond, "date"))
 			continue
 		}
 		if scores && !snapshotOnly && f.Field == d.DateField && f.Operator == "in" {
@@ -190,6 +227,13 @@ func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
 			cols = append(cols, depth+" AS _depth")
 			suffix = " GROUP BY GROUPING SETS (" + strings.Join(sets, ",") + ")"
 		}
+	}
+	if separate {
+		metrics := strings.Join(cols[1:], ", ")
+		q.SQL = "WITH base AS (\n" + d.source + "\n), previous_base AS (\n" + priorSQL + "\n) " +
+			"SELECT TRUE AS is_current, " + metrics + " FROM base WHERE " + strings.Join(slices.Concat(where, currentDates), " AND ") +
+			" UNION ALL SELECT FALSE AS is_current, " + metrics + " FROM previous_base WHERE " + strings.Join(slices.Concat(where, priorDates), " AND ")
+		return q
 	}
 	q.SQL = "WITH base AS (\n" + d.source + "\n) SELECT " + strings.Join(cols, ", ") + " FROM base WHERE " + strings.Join(where, " AND ") + suffix
 	return q

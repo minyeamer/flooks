@@ -1,11 +1,21 @@
 import type { Definition, Dataset, Result } from '../types'
 import { format, change } from '../utils/format'
 import styles from './Scorecard.module.css'
-export default function Scorecard({ c, d, result }: { c: Definition; d: Dataset; result: Result }) {
+export default function Scorecard({
+  c,
+  d,
+  result,
+}: {
+  c: Definition
+  d: Dataset
+  result: Result
+}) {
   const { value, previous } = result,
     s = c.style,
     m = d.metrics[c.metric],
     delta = change(value, previous, c.comparisonMode)
+  const basis = result.comparisonLabel || '직전 기간'
+  const label = basis === '직전 기간' ? '직전' : basis === '직접 지정' ? '지정일' : basis
   return (
     <div
       className={styles.card}
@@ -21,14 +31,22 @@ export default function Scorecard({ c, d, result }: { c: Definition; d: Dataset;
       </div>
       {c.comparison && (
         <div
-          title={'직전 기간 · ' + format(previous, m.format)}
+          title={[basis, result.comparisonDates, format(previous, m.format)]
+            .filter(Boolean)
+            .join(' · ')}
           style={{
             fontSize: s.comparisonSize || 13,
-            color: delta.startsWith('▲') ? '#E53935' : delta.startsWith('▼') ? '#1589ea' : '#727c98',
+            color: delta.startsWith('▲')
+              ? '#E53935'
+              : delta.startsWith('▼')
+                ? '#1589ea'
+                : '#727c98',
           }}
         >
           {delta}
-          {value != null && previous != null && delta.includes('%') && <small> 직전 대비</small>}
+          {value != null && previous != null && delta.includes('%') && (
+            <small> {label} 대비</small>
+          )}
         </div>
       )}
     </div>

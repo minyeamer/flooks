@@ -110,6 +110,8 @@ export type Result = {
   end?: string
   rows?: Row[]
   value?: number | null
+  comparisonLabel?: string
+  comparisonDates?: string
   previous?: number | null
   error?: string
 }

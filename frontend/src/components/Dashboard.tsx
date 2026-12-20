@@ -3,7 +3,14 @@ import { pickerSelection, resolvedChart } from '../utils/chart'
 import { place } from '../utils/place'
 import type { Config, Selection, Result } from '../types'
 import { api } from '../api'
-import { initialRange } from '../utils/date'
+import ComparisonBar from './ComparisonBar'
+import {
+  initialRange,
+  initialComparison,
+  compareRange,
+  comparisons,
+  type Comparison,
+} from '../utils/date'
 import Chart from './Chart'
 import Explore, { ExploreContext } from './Explore'
 import { applySelection, type PickValue } from '../utils/explore'
@@ -45,6 +52,25 @@ export default function Dashboard({ config }: { config: Config }) {
   const [pick, select] = useState<PickValue>()
   const [historySteps, remember] = useState<{ label: string; before: Selection }[]>([])
   const [batch, choose] = useState(sel.batch)
+  const comparable = useMemo(
+    () =>
+      new Set(
+        panels
+          .filter(
+            (c) =>
+              !d.datePicker.single &&
+              c.type === 'scorecard' &&
+              c.comparison &&
+              !c.timeRange?.mode,
+          )
+          .map((c) => c.id),
+      ),
+    [panels],
+  )
+  const [choice, compare] = useState<Comparison>(() =>
+    initialComparison(new URLSearchParams(location.search), sel.dateRange),
+  )
+  const period = comparable.size ? compareRange(sel.dateRange, choice) : undefined
   const [range, edit] = useState(sel.dateRange)
   useEffect(() => {
     const fn = () => resize(innerWidth)
@@ -53,6 +79,10 @@ export default function Dashboard({ config }: { config: Config }) {
   }, [])
   useEffect(() => {
     const p = new URLSearchParams({ dashboard: d.id, ...sel.dateRange })
+    if (period && choice.mode !== 'previous') {
+      p.set('_compare', choice.mode)
+      if (choice.mode === 'custom') p.set('_from', period.start)
+    }
     if (sel.batch !== undefined) p.set('_batch', String(sel.batch))
     for (const [k, v] of Object.entries(sel.filters))
       if (v.length || d.filters.find((f) => f.id === k)?.default?.length)
@@ -78,11 +108,24 @@ export default function Dashboard({ config }: { config: Config }) {
     )
     void loadBatches(groups, abort.signal, async (list) => {
       try {
+        const compareStart =
+          choice.mode !== 'previous' && list.some((id) => comparable.has(id))
+            ? period?.start
+            : undefined
         const v = await api<Record<string, Result>>(
           'query',
-          { dashboard: d.id, charts: list, ...sel, refresh: !!refresh.force },
+          { dashboard: d.id, charts: list, ...sel, compareStart, refresh: !!refresh.force },
           abort.signal,
         )
+        if (period) {
+          for (const id of list) {
+            if (comparable.has(id) && v[id]) {
+              v[id].comparisonLabel = comparisons[choice.mode]
+              v[id].comparisonDates =
+                period.start === period.end ? period.start : period.start + ' – ' + period.end
+            }
+          }
+        }
         if (!abort.signal.aborted) show((old) => ({ ...old, ...v }))
       } catch (e) {
         if (!abort.signal.aborted)
@@ -93,7 +136,7 @@ export default function Dashboard({ config }: { config: Config }) {
       }
     })
     return () => abort.abort()
-  }, [sel, refresh])
+  }, [sel, refresh, choice])
   function change(id: string, v: string[]) {
     remember([])
     reload({})
@@ -144,6 +187,21 @@ export default function Dashboard({ config }: { config: Config }) {
           </button>
         </nav>
       </header>
+      {period && (
+        <ComparisonBar
+          key={sel.dateRange.start + choice.mode}
+          choice={choice}
+          period={period}
+          start={sel.dateRange.start}
+          apply={(next) => {
+            compare(next)
+            // 비교와 무관한 완료된 표와 그래프는 그대로 유지한다.
+            reload({
+              retry: Object.keys(charts).filter((id) => comparable.has(id) || !data[id]),
+            })
+          }}
+        />
+      )}
       {pick && (
         <Explore
           config={config}
@@ -216,6 +274,7 @@ export default function Dashboard({ config }: { config: Config }) {
             onSubmit={(e) => {
               e.preventDefault()
               if (!invalid) {
+                if (!compareRange(range, choice)) compare({ mode: 'previous' })
                 remember([])
                 reload({})
                 set({

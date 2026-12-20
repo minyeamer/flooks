@@ -160,13 +160,14 @@ type Dashboard struct {
 }
 
 type Request struct {
-	Batch     *int64              `json:"batch,omitempty"`
-	Dashboard string              `json:"dashboard"`
-	Charts    []string            `json:"charts"`
-	DateRange Range               `json:"dateRange"`
-	Filters   map[string][]string `json:"filters"`
-	Refresh   bool                `json:"refresh"`
-	Filter    string              `json:"filter"`
+	CompareStart string              `json:"compareStart,omitempty"`
+	Batch        *int64              `json:"batch,omitempty"`
+	Dashboard    string              `json:"dashboard"`
+	Charts       []string            `json:"charts"`
+	DateRange    Range               `json:"dateRange"`
+	Filters      map[string][]string `json:"filters"`
+	Refresh      bool                `json:"refresh"`
+	Filter       string              `json:"filter"`
 }
 
 type Range struct {
