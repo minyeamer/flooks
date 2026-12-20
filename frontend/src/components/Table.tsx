@@ -1,3 +1,4 @@
+import { SortContext } from './Views'
 import './table.css'
 import { Cell, CrossContext } from './Cross'
 import { cellPick } from '../utils/cross'
@@ -8,7 +9,10 @@ import { format } from '../utils/format'
 export default function Table({ c, d, rows }: Props) {
   const control = useContext(CrossContext)
   const [page, go] = useState(0),
-    [sort, set] = useState(c.sort)
+    [local, setLocal] = useState(c.sort)
+  const shared = useContext(SortContext)
+  const sort = shared?.sorts[c.id] ?? local
+  const set = (next: typeof sort) => (shared ? shared.set(c.id, next) : setLocal(next))
   const fields = [...c.rows, ...c.metrics]
   const total = rows.find((r) => r._depth === 0),
     n = c.pageSize || 50

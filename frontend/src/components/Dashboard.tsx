@@ -1,3 +1,8 @@
+import { useComparisonPanels } from './useComparisonPanels'
+import { Views, saved, SortContext } from './Views'
+import { restorePeriod, viewSchema, dashboardLink, type Sorts } from '../utils/analysis'
+import { yesterday } from '../utils/date'
+import { PanelInfo } from './PanelInfo'
 import { useState, useEffect, memo, useMemo } from 'react'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import { place } from '../utils/place'
@@ -80,7 +85,26 @@ export default function Dashboard({ config }: { config: Config }) {
   const layout = Object.fromEntries(d.panels.map((p, i) => [keys[i], p]))
   const owner = (id: string) => layout[id]?.rangeId || root
   const chartId = (id: string) => layout[id].chart
+  const [viewId, protect] = useState(
+    () => new URLSearchParams(location.search).get('view.local') ?? undefined,
+  )
+  const [initialView] = useState(viewId)
+  const [view] = useState(() => {
+    if (!viewId) return
+    try {
+      const found = saved(d.id).find((v) => v.id === viewId && v.schema === viewSchema(config))
+      if (!found) return
+      const restored = restorePeriod(found, yesterday(d.timezone))
+      if (!validRange(restored.sel.dateRange)) return
+      resolveRanges(defs, restored.sel.dateRange, restored.overrides, d.timezone, root)
+      return { ...found, ...restored }
+    } catch {
+      return
+    }
+  })
+  const [sorts, sort] = useState<Sorts>(view?.sorts ?? {})
   const [overrides, override] = useState(() => {
+    if (view) return view.overrides
     const requested = readOverrides(defs, new URLSearchParams(location.search))
     try {
       resolveRanges(defs, initial(config).dateRange, requested, d.timezone, root)
@@ -93,14 +117,16 @@ export default function Dashboard({ config }: { config: Config }) {
     () => d.panels.map((p) => resolvedChart(charts[p.chart], d.presets)),
     [config],
   )
-  const [sel, set] = useState(() => initial(config)),
+  const [sel, set] = useState(() => view?.sel ?? initial(config)),
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
   const [trend, inspect] = useState<Definition>()
   const [pick, select] = useState<PickValue>()
   const [drill, drilling] = useState(false)
-  const [steps, remember] = useState<Frame[]>([])
+  const [steps, remember] = useState<Frame[]>(
+    view && (view.frame.cross.length || view.frame.interval) ? [view.frame] : [],
+  )
   const frame = steps.at(-1) ?? empty
   const { cross, interval } = frame
   const dates = useMemo(
@@ -275,8 +301,9 @@ export default function Dashboard({ config }: { config: Config }) {
       ),
     [panels],
   )
-  const [choice, compare] = useState<Comparison>(() =>
-    initialComparison(new URLSearchParams(location.search), sel.dateRange),
+  const [choice, compare] = useState<Comparison>(
+    () =>
+      view?.choice ?? initialComparison(new URLSearchParams(location.search), sel.dateRange),
   )
   const effectiveChoice: Comparison = compareRange(analysis.dateRange, choice)
     ? choice
@@ -289,6 +316,10 @@ export default function Dashboard({ config }: { config: Config }) {
     return () => removeEventListener('resize', fn)
   }, [])
   useEffect(() => {
+    if (viewId !== undefined) {
+      history.replaceState(null, '', dashboardLink(d.id, viewId))
+      return
+    }
     const p = new URLSearchParams({ dashboard: d.id, ...dates[root] })
     if (comparable.size && choice.mode !== 'previous') {
       p.set('_compare', choice.mode)
@@ -301,7 +332,9 @@ export default function Dashboard({ config }: { config: Config }) {
     for (const [id, value] of Object.entries(overrides))
       p.set('range.' + id, typeof value === 'string' ? value : value.start + ',' + value.end)
     history.replaceState(null, '', '?' + p)
-  }, [sel, choice, overrides, dates])
+  }, [sel, choice, overrides, dates, viewId])
+  const [session, open] = useState<Session>()
+  const pending = useComparisonPanels(config, keys, !!session)
   const jobs: Job[] = keys.flatMap((key) => {
     const chart = chartId(key)
     const selection = active(key)
@@ -320,12 +353,12 @@ export default function Dashboard({ config }: { config: Config }) {
       ? [main, { key: key + ':compare', chart, selection: active(key, compare) }]
       : [main]
   })
-  const data = usePanelData(config, jobs, refresh)
+  const ready = jobs.filter((j) => !pending(j.key.replace(/:compare$/, '')))
+  const data = usePanelData(config, ready, refresh)
   function change(id: string, v: string[]) {
     reload({})
     set(applySelection(config, sel, id, v))
   }
-  const [session, open] = useState<Session>()
   const { cache, sources, generation, refreshOptions } = useOptions(
     config,
     sel,
@@ -344,7 +377,13 @@ export default function Dashboard({ config }: { config: Config }) {
   }
   if (session)
     return (
-      <Editor session={session} selection={sel} data={data} close={() => open(undefined)} />
+      <Editor
+        overridesFromReport={overrides}
+        session={session}
+        selection={sel}
+        data={data}
+        close={() => open(undefined)}
+      />
     )
   const failed = Object.keys(data).filter((k) => data[k].error)
   const scale = fit ? Math.max(0.68, Math.min(1, (width - 36) / d.canvas.width)) : 1
@@ -363,7 +402,24 @@ export default function Dashboard({ config }: { config: Config }) {
         </a>
         <span>{d.title}</span>
         <nav>
-          {!!failed.length && Object.keys(data).length === jobs.length && (
+          <Views
+            config={config}
+            active={viewId}
+            protect={protect}
+            state={{
+              sel,
+              choice,
+              sorts,
+              frame,
+              overrides: Object.fromEntries(
+                defs
+                  .filter((r) => r.id !== root || r.relativeTo)
+                  .map((r) => [r.id, overrides[r.id] ?? r.preset ?? dates[r.id]]),
+              ),
+            }}
+          />
+          <PanelInfo config={config} jobs={jobs} pending={pending} data={data} names={names} />
+          {!!failed.length && Object.keys(data).length === ready.length && (
             <button onClick={() => reload({ retry: failed })}>
               실패한 차트 다시 시도 ({failed.length})
             </button>
@@ -459,6 +515,9 @@ export default function Dashboard({ config }: { config: Config }) {
           <button onClick={() => replaceSteps(steps.slice(0, -1))}>한 단계 취소</button>
           <button onClick={() => replaceSteps([])}>전체 해제</button>
         </div>
+      )}
+      {viewId && !view && initialView === viewId && (
+        <div className="notice">저장된 보기를 찾을 수 없어 기본 설정을 표시합니다.</div>
       )}
       {message && <div className="notice">{message}</div>}
       {config.warning && (
@@ -584,43 +643,50 @@ export default function Dashboard({ config }: { config: Config }) {
               label={datasets[f.dataset].dimensions[f.field].label}
             />
           ))}
-          <BrushContext.Provider
-            value={{ interval, dates: !d.datePicker.single, apply: applyBrush }}
+          <SortContext.Provider
+            value={{ sorts, set: (id, value) => sort((prev) => ({ ...prev, [id]: value })) }}
           >
-            <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
-              <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
-                <ExploreContext.Provider value={onPick}>
-                  {d.panels.map((p, i) => {
-                    const key = keys[i]
-                    const c = panels[i].id === key ? panels[i] : { ...panels[i], id: key }
-                    const other = p.compareTo
-                    return (
-                      <section
-                        key={key}
-                        data-panel={key}
-                        data-chart={p.chart}
-                        data-period={owner(key)}
-                        style={place(p)}
-                      >
-                        {other ? (
-                          <PeriodComparison
-                            c={c}
-                            d={datasets[c.dataset]}
-                            a={data[key]}
-                            b={data[key + ':compare']}
-                            dates={[active(key).dateRange, active(key, other).dateRange]}
-                            labels={[names[owner(key)], names[other]]}
-                          />
-                        ) : (
-                          <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
-                        )}
-                      </section>
-                    )
-                  })}
-                </ExploreContext.Provider>
-              </CrossContext.Provider>
-            </TrendContext.Provider>
-          </BrushContext.Provider>
+            <BrushContext.Provider
+              value={{ interval, dates: !d.datePicker.single, apply: applyBrush }}
+            >
+              <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
+                <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
+                  <ExploreContext.Provider value={onPick}>
+                    {d.panels.map((p, i) => {
+                      const key = keys[i]
+                      const c = panels[i].id === key ? panels[i] : { ...panels[i], id: key }
+                      const other = p.compareTo
+                      return (
+                        <section
+                          key={key}
+                          data-panel={key}
+                          data-chart={p.chart}
+                          data-period={owner(key)}
+                          style={place(p)}
+                        >
+                          {pending(key) ? (
+                            <div className="loading">화면에 표시되면 조회합니다</div>
+                          ) : other ? (
+                            <PeriodComparison
+                              additive={config.additive?.[p.chart]}
+                              c={c}
+                              d={datasets[c.dataset]}
+                              a={data[key]}
+                              b={data[key + ':compare']}
+                              dates={[active(key).dateRange, active(key, other).dateRange]}
+                              labels={[names[owner(key)], names[other]]}
+                            />
+                          ) : (
+                            <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
+                          )}
+                        </section>
+                      )
+                    })}
+                  </ExploreContext.Provider>
+                </CrossContext.Provider>
+              </TrendContext.Provider>
+            </BrushContext.Provider>
+          </SortContext.Provider>
         </article>
       </main>
     </>

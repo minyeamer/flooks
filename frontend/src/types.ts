@@ -100,6 +100,7 @@ export type FilterDef = Box & {
   scope: string[]
 }
 export type Config = {
+  additive?: Record<string, string[]>
   editor: boolean
   warning: string
   datasets: Record<string, Dataset>
@@ -124,6 +125,8 @@ export type Selection = {
 }
 export type Row = Record<string, string | number | null>
 export type Result = {
+  source?: string
+  receivedAt?: string
   end?: string
   rows?: Row[]
   value?: number | null

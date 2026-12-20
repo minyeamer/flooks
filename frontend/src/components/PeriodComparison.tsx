@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { Contribution } from './Contribution'
 import { lazy, Suspense } from 'react'
 import type { Dataset, Definition, Result, Row } from '../types'
 import { format } from '../utils/format'
@@ -6,6 +8,7 @@ import { joinRows, differences } from '../utils/periodComparison'
 const Plot = lazy(() => import('./Plot'))
 
 type Props = {
+  additive?: string[]
   c: Definition
   d: Dataset
   a?: Result
@@ -13,7 +16,8 @@ type Props = {
   labels: string[]
   dates: Dates[]
 }
-export default function PeriodComparison({ c, d, a, b, labels, dates }: Props) {
+export default function PeriodComparison({ c, d, a, b, labels, dates, additive }: Props) {
+  const [detail, show] = useState(false)
   if (a?.error || b?.error) return <div className="error">{a?.error || b?.error}</div>
   if (!a || !b) return <div className="loading">조회 중…</div>
   const sides = [a.rows || [], b.rows || []]
@@ -133,40 +137,57 @@ export default function PeriodComparison({ c, d, a, b, labels, dates }: Props) {
   }
   return (
     <div className="periodComparison">
-      <table aria-label={c.title}>
-        <thead>
-          <tr>
-            {c.rows.map((k) => (
-              <th key={k}>{d.dimensions[k].label}</th>
-            ))}
-            {c.metrics.map((k) =>
-              [...labels, '차이', ...(d.metrics[k].format === 'percent' ? [] : ['증감률'])].map(
-                (label, i) => (
+      {!!additive?.length && (
+        <div className="contributionTools">
+          <button aria-pressed={!detail} onClick={() => show(false)}>
+            기간 비교
+          </button>
+          <button aria-pressed={detail} onClick={() => show(true)}>
+            증감 기여도
+          </button>
+          <small>{labels.join(' − ')}</small>
+        </div>
+      )}
+      {detail && additive?.length ? (
+        <Contribution c={c} d={d} sides={sides} metrics={additive} />
+      ) : (
+        <table aria-label={c.title}>
+          <thead>
+            <tr>
+              {c.rows.map((k) => (
+                <th key={k}>{d.dimensions[k].label}</th>
+              ))}
+              {c.metrics.map((k) =>
+                [
+                  ...labels,
+                  '차이',
+                  ...(d.metrics[k].format === 'percent' ? [] : ['증감률']),
+                ].map((label, i) => (
                   <th key={k + i} className="num">
                     {d.metrics[k].label} · {label}
                   </th>
-                ),
-              ),
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {pairs.map(({ left, right }, i) => (
-            <tr key={i}>{row(left, right)}</tr>
-          ))}
-        </tbody>
-        {c.showTotals && (
-          <tfoot>
-            <tr>
-              {row(
-                sides[0].find((r) => r._depth === 0),
-                sides[1].find((r) => r._depth === 0),
-                true,
+                )),
               )}
             </tr>
-          </tfoot>
-        )}
-      </table>
+          </thead>
+          <tbody>
+            {pairs.map(({ left, right }, i) => (
+              <tr key={i}>{row(left, right)}</tr>
+            ))}
+          </tbody>
+          {c.showTotals && (
+            <tfoot>
+              <tr>
+                {row(
+                  sides[0].find((r) => r._depth === 0),
+                  sides[1].find((r) => r._depth === 0),
+                  true,
+                )}
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      )}
     </div>
   )
 }

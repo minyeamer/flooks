@@ -36,6 +36,24 @@ func (s *Server) reload() (*Config, string) {
 	return c, ""
 }
 
+// 일반 합계만 기여도 계산에 사용한다. 계산식은 공개하지 않는다.
+func additiveMetrics(c *Config, charts map[string]Chart) map[string][]string {
+	out := map[string][]string{}
+	for id, a := range charts {
+		if a.Type != "table" {
+			continue
+		}
+		for _, k := range a.Metrics {
+			m := c.Datasets[a.Dataset].Metrics[k]
+			match := simpleAggregate.FindStringSubmatch(strings.TrimSpace(m.Expression))
+			if match != nil && strings.EqualFold(match[1], "SUM") && match[2] == "" && m.Format != "percent" && m.Format != "date" {
+				out[id] = append(out[id], k)
+			}
+		}
+	}
+	return out
+}
+
 func public(c *Config) map[string]Dataset {
 	out := map[string]Dataset{}
 	for id, d := range c.Datasets {
@@ -108,7 +126,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 			for _, p := range d.Panels {
 				charts[p.Chart] = c.Charts[p.Chart]
 			}
-			reply(Row{"editor": s.editor && g.edits(d.Id), "dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
+			reply(Row{"additive": additiveMetrics(c, charts), "editor": s.editor && g.edits(d.Id), "dashboard": d, "charts": charts, "datasets": public(c), "warning": warning})
 		}
 		return
 	}
@@ -227,7 +245,9 @@ func (s *Server) query(ctx context.Context, c *Config, r Request) Row {
 	for _, group := range groups {
 		wg.Go(func() {
 			q := c.build(r, group, nil)
-			rows, err := s.store.run(ctx, q, r.Refresh)
+			info := execution{Source: "Flooks cache / shared"}
+			rows, err := s.store.measured(ctx, q, r.Refresh, &info)
+			received := time.Now().UTC()
 			mu.Lock()
 			defer mu.Unlock()
 			for _, a := range group {
@@ -235,11 +255,12 @@ func (s *Server) query(ctx context.Context, c *Config, r Request) Row {
 					out[a.Id] = Row{"error": err.Error()}
 					continue
 				}
+				v := Row{"source": info.Source, "receivedAt": received}
+				out[a.Id] = v
 				if a.Type != "scorecard" {
-					out[a.Id] = Row{"rows": rows, "end": r.DateRange.End}
+					v["rows"], v["end"] = rows, r.DateRange.End
 					continue
 				}
-				v := Row{}
 				for _, row := range rows {
 					if row["is_current"] == true {
 						v["value"] = row[a.Id]
@@ -247,7 +268,6 @@ func (s *Server) query(ctx context.Context, c *Config, r Request) Row {
 						v["previous"] = row[a.Id]
 					}
 				}
-				out[a.Id] = v
 			}
 		})
 	}

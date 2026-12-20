@@ -1,3 +1,4 @@
+import { impact } from '../utils/analysis'
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Box, Definition, Result, Selection } from '../types'
 import { pickerSelection, resolvedChart } from '../utils/chart'
@@ -6,7 +7,7 @@ import { place } from '../utils/place'
 import { periodText } from '../components/PeriodControls'
 import { Periods } from './Periods'
 import PeriodComparison from '../components/PeriodComparison'
-import { resolveRanges, readOverrides, scopedSelection, panelKeys } from '../utils/date'
+import { resolveRanges, type Overrides, scopedSelection, panelKeys } from '../utils/date'
 import Chart from '../components/Chart'
 import {
   begin,
@@ -70,12 +71,19 @@ const Preview = memo(function Preview({
 })
 
 type Props = {
+  overridesFromReport?: Overrides
   session: Session
   selection: Selection
   data: Record<string, Result>
   close: () => void
 }
-export default function Editor({ session: s, selection, data, close }: Props) {
+export default function Editor({
+  session: s,
+  selection,
+  data,
+  close,
+  overridesFromReport,
+}: Props) {
   const d = s.resolved
   const [base] = useState(() => begin(s))
   const [history, setHistory] = useState({
@@ -152,7 +160,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   const defs = draft.dateRanges ?? []
   const overrides =
     JSON.stringify(defs) === JSON.stringify(d.dateRanges ?? [])
-      ? readOverrides(defs, new URLSearchParams(location.search))
+      ? (overridesFromReport ?? {})
       : {}
   const dates = resolveRanges(defs, sel.dateRange, overrides, d.timezone, root)
   const originalDates = resolveRanges(
@@ -166,6 +174,19 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     [root]: '조회 기간',
     ...Object.fromEntries(defs.map((r) => [r.id, r.label])),
   } as Record<string, string>
+  const effects = new Map<string, ReturnType<typeof impact>>()
+  if (item && ['filters', 'period', 'datePicker'].includes(item.kind)) {
+    const f = item.kind === 'filters' ? item.box : undefined
+    const period = f ? undefined : item.kind === 'datePicker' ? root : item.box.id
+    for (const target of items) {
+      if (!target.box.chart) continue
+      const box = target.box
+      effects.set(
+        target.key,
+        impact(doc, s.datasets, { ...box, chart: target.box.chart }, f, period),
+      )
+    }
+  }
   const initialKeys = panelKeys(d.panels)
   const keysByItem = new Map(
     base.items.filter((i) => i.box.chart).map((i, index) => [i.key, initialKeys[index]]),
@@ -686,6 +707,8 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                       className={'object ' + kind}
                       key={i.key}
                       data-key={i.key}
+                      data-impact={effects.get(i.key)?.applies}
+                      title={effects.get(i.key)?.reason}
                       data-locked={!!b.locked}
                       data-active={selected.some((a) => a.key === i.key)}
                       aria-label={label(i)}
@@ -861,6 +884,24 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                 {locked ? '잠금 해제' : '잠금'}
               </button>
             </div>
+          )}
+          {!!effects.size && (
+            <details className="filterImpact">
+              <summary>
+                적용 패널 {[...effects.values()].filter((v) => v.applies).length} /{' '}
+                {effects.size}
+              </summary>
+              {items.map((i) => {
+                const effect = effects.get(i.key)
+                return (
+                  effect && (
+                    <p key={i.key} data-match={effect.applies}>
+                      {label(i)} · {effect.applies ? '적용' : '제외'} · {effect.reason}
+                    </p>
+                  )
+                )
+              })}
+            </details>
           )}
           {locked ? (
             <p>잠긴 배치는 잠금을 해제한 후 편집할 수 있습니다.</p>
