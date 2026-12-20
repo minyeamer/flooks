@@ -1,7 +1,7 @@
 import { useState, useEffect, memo, useMemo } from 'react'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import { place } from '../utils/place'
-import type { Config, Selection, Result } from '../types'
+import type { Config, Selection, Result, Definition } from '../types'
 import { api } from '../api'
 import ComparisonBar from './ComparisonBar'
 import {
@@ -12,6 +12,7 @@ import {
   type Comparison,
 } from '../utils/date'
 import Chart from './Chart'
+import Trend, { TrendContext } from './Trend'
 import Explore, { ExploreContext } from './Explore'
 import { applySelection, type PickValue } from '../utils/explore'
 import Filter from './Filter'
@@ -49,6 +50,7 @@ export default function Dashboard({ config }: { config: Config }) {
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
+  const [trend, inspect] = useState<Definition>()
   const [pick, select] = useState<PickValue>()
   const [historySteps, remember] = useState<{ label: string; before: Selection }[]>([])
   const [batch, choose] = useState(sel.batch)
@@ -202,6 +204,15 @@ export default function Dashboard({ config }: { config: Config }) {
           }}
         />
       )}
+      {trend && (
+        <Trend
+          config={config}
+          sel={sel}
+          card={trend}
+          choice={choice}
+          close={() => inspect(undefined)}
+        />
+      )}
       {pick && (
         <Explore
           config={config}
@@ -337,16 +348,18 @@ export default function Dashboard({ config }: { config: Config }) {
               label={datasets[f.dataset].dimensions[f.field].label}
             />
           ))}
-          <ExploreContext.Provider value={select}>
-            {d.panels.map((p, i) => {
-              const c = panels[i]
-              return (
-                <section key={i} data-chart={c.id} style={place(p)}>
-                  <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
-                </section>
-              )
-            })}
-          </ExploreContext.Provider>
+          <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
+            <ExploreContext.Provider value={select}>
+              {d.panels.map((p, i) => {
+                const c = panels[i]
+                return (
+                  <section key={i} data-chart={c.id} style={place(p)}>
+                    <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
+                  </section>
+                )
+              })}
+            </ExploreContext.Provider>
+          </TrendContext.Provider>
         </article>
       </main>
     </>

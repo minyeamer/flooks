@@ -1,0 +1,20 @@
+.trend.explore {
+  width: min(740px, 94vw);
+}
+.trend .explorePath button[aria-pressed=true] {
+  background: #4058cd;
+  color: white;
+}
+.trend .scroll {
+  max-height: 30vh;
+}
+.trend td, .trend th {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.trend td:first-child, .trend th:first-child {
+  text-align: left;
+}
+.trend h3:empty {
+  display: none;
+}

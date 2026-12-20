@@ -1,3 +1,5 @@
+import { useContext } from 'react'
+import { TrendContext } from './Trend'
 import type { Definition, Dataset, Result } from '../types'
 import { format, change } from '../utils/format'
 import styles from './Scorecard.module.css'
@@ -10,6 +12,8 @@ export default function Scorecard({
   d: Dataset
   result: Result
 }) {
+  const open = useContext(TrendContext)
+  const inspect = c.timeRange?.mode ? null : open
   const { value, previous } = result,
     s = c.style,
     m = d.metrics[c.metric],
@@ -19,6 +23,16 @@ export default function Scorecard({
   return (
     <div
       className={styles.card}
+      role={inspect ? 'button' : undefined}
+      tabIndex={inspect ? 0 : undefined}
+      aria-label={inspect ? (c.title || m.label) + ' 일별 추이' : undefined}
+      onClick={() => inspect?.(c)}
+      onKeyDown={(e) => {
+        if (inspect && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault()
+          inspect(c)
+        }
+      }}
       style={{
         background: s.background || '#ECEFF8',
         color: s.color || '#353943',

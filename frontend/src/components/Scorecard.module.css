@@ -24,3 +24,22 @@
   color: #757d90;
   font-size: 11px;
 }
+.card[role=button] {
+  cursor: pointer;
+  position: relative;
+}
+.card[role=button]:is(:hover, :focus-visible) {
+  outline: 2px solid #5368d3;
+  outline-offset: -2px;
+}
+.card[role=button]:is(:hover, :focus-visible)::after {
+  content: '일별 추이 ↗';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  border-radius: 4px;
+  padding: 3px 6px;
+  background: #4058cd;
+  color: white;
+  font-size: 11px;
+}

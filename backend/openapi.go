@@ -96,6 +96,9 @@ func openAPI() Row {
 	add("/validate", "post", "Validate operations or preview one chart", ref("batch"), obj, match, Row{"name": "inspect", "in": "query", "description": "Return masked SQL only, or run the selected chart and include execution statistics", "schema": Row{"enum": []string{"sql", "run"}}})
 	add("/batch", "post", "Commit operations together", ref("batch"), obj, dry, match)
 	add("/query", "post", "Run chart queries", ref("request"), obj)
+	trend := Row{"allOf": []Row{ref("request"), {"type": "object", "required": []string{"charts"}, "properties": Row{"charts": Row{"type": "array", "minItems": 1, "maxItems": 1, "items": str}}}}}
+	point := Row{"type": "object", "properties": Row{"day": Row{"type": "string", "format": "date"}, "value": Row{"type": []string{"number", "null"}}, "is_current": Row{"type": "boolean"}}}
+	add("/trend", "post", "Daily scorecard values with optional compareStart", trend, Row{"type": "object", "properties": Row{"rows": array(point)}})
 	step := Row{"type": "object", "required": []string{"field", "value"}, "properties": Row{"field": str, "value": str}}
 	models["drill"] = Row{"allOf": []Row{ref("request"), {"type": "object", "required": []string{"charts", "path", "group"}, "properties": Row{
 		"charts": Row{"type": "array", "minItems": 1, "maxItems": 1, "items": str},
