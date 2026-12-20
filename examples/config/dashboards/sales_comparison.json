@@ -9,10 +9,10 @@
   },
   "defaultDateRange": "yesterday",
   "datePicker": {
-    "x": 922,
-    "y": 18,
-    "width": 402,
-    "height": 44
+    "x": 316,
+    "y": 78,
+    "width": 340,
+    "height": 40
   },
   "dateRanges": [
     {
@@ -24,7 +24,13 @@
       "id": "baseline",
       "label": "B",
       "relativeTo": "primary",
-      "preset": "previous_period"
+      "preset": "previous_period",
+      "box": {
+        "x": 984,
+        "y": 78,
+        "width": 340,
+        "height": 40
+      }
     }
   ],
   "filters": [],
@@ -105,21 +111,12 @@
       "height": 34
     },
     {
-      "text": "기준 기간",
-      "color": "#273769",
-      "size": 15,
-      "x": 818,
-      "y": 24,
-      "width": 110,
-      "height": 34
-    },
-    {
       "text": "A   기준 기간",
       "color": "#355bd2",
       "size": 18,
       "x": 28,
-      "y": 86,
-      "width": 440,
+      "y": 81,
+      "width": 240,
       "height": 34
     },
     {
@@ -136,8 +133,8 @@
       "color": "#b85c10",
       "size": 18,
       "x": 696,
-      "y": 86,
-      "width": 440,
+      "y": 81,
+      "width": 240,
       "height": 34
     },
     {

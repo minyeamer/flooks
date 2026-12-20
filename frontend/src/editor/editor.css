@@ -46,6 +46,7 @@
   overflow: hidden;
 }
 .object.filters,
+.object.period,
 .object.datePicker {
   z-index: 2;
 }

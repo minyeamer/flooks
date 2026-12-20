@@ -1,4 +1,5 @@
-import { fresh, type Draft, type Item, type Session } from './model'
+import { useState } from 'react'
+import { changePeriod, periodList, type Draft, type Item, type Session } from './model'
 import type { NamedRange } from '../types'
 
 export function Periods({
@@ -14,114 +15,95 @@ export function Periods({
   commit: (v: Draft) => void
   patch: (v: Partial<Item['box']>) => void
 }) {
-  const list = draft.dateRanges ?? []
-  const primary = list.find((r) => r.id === 'primary') ?? { id: 'primary', label: '조회 기간' }
-  const ranges = [primary, ...list.filter((r) => r.id !== 'primary')]
+  const ranges = periodList(draft)
   const b = item.box
-  if (item.kind === 'datePicker') {
+  const root = ranges[0].id
+  const [error, report] = useState('')
+  if (item.kind === 'datePicker' || item.kind === 'period') {
     if (b.single || b.parameter) return null
-    const save = (dateRanges: NamedRange[]) => commit({ ...draft, dateRanges })
-    function add(copy?: NamedRange) {
-      const id = fresh('period', Object.fromEntries(ranges.map((r) => [r.id, true])))
-      save([
-        ...ranges,
-        copy
-          ? { ...copy, id, label: copy.label + ' 복사' }
-          : {
-              id,
-              label: '비교 기간 ' + ranges.length,
-              relativeTo: 'primary',
-              preset: 'previous_period',
-            },
-      ])
+    const r = ranges.find((v) => v.id === (b.id || root))!
+    function update(change: Partial<NamedRange>) {
+      try {
+        commit(changePeriod(draft, r.id, change))
+        report('')
+      } catch {
+        report('영문자 또는 밑줄로 시작하는 고유한 변수명을 입력하세요.')
+      }
     }
+    const depends = (v: NamedRange): boolean =>
+      v.id === r.id ||
+      (!!v.relativeTo && ranges.some((t) => t.id === v.relativeTo && depends(t)))
     return (
-      <details open>
-        <summary>기간 변수</summary>
-        {ranges.map((r) => {
-          const update = (change: Partial<NamedRange>) =>
-            save(ranges.map((v) => (v === r ? { ...v, ...change } : v)))
-          const used =
-            draft.items.some((i) => i.box.rangeId === r.id || i.box.compareTo === r.id) ||
-            ranges.some((v) => v.relativeTo === r.id)
-          const depends = (v: NamedRange): boolean =>
-            v.id === r.id ||
-            (!!v.relativeTo && ranges.some((t) => t.id === v.relativeTo && depends(t)))
-          return (
-            <div className="list" key={r.id}>
-              <label>
-                {r.id}
-                <input
-                  aria-label={r.id + ' 이름'}
-                  value={r.label}
-                  onChange={(e) => update({ label: e.target.value })}
-                />
-              </label>
-              {r.id !== 'primary' && (
-                <label>
-                  기준
-                  <select
-                    value={r.relativeTo || ''}
-                    onChange={(e) =>
-                      update(
-                        e.target.value
-                          ? {
-                              relativeTo: e.target.value,
-                              default: undefined,
-                              preset: 'previous_period',
-                            }
-                          : { relativeTo: undefined, preset: undefined, default: 'yesterday' },
-                      )
+      <div className="list">
+        <label>
+          날짜 변수명
+          <input
+            key={r.id}
+            defaultValue={r.id}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur()
+            }}
+            onBlur={(e) => {
+              const id = e.target.value.trim()
+              if (id !== r.id) update({ id })
+              e.target.value = r.id
+            }}
+          />
+        </label>
+        {error && <small role="alert">{error}</small>}
+        <label>
+          표시 이름
+          <input value={r.label} onChange={(e) => update({ label: e.target.value })} />
+        </label>
+        <label>
+          기준 기간
+          <select
+            value={r.relativeTo || ''}
+            onChange={(e) =>
+              update(
+                e.target.value
+                  ? {
+                      relativeTo: e.target.value,
+                      default: undefined,
+                      preset: 'previous_period',
                     }
-                  >
-                    <option value="">독립 기간</option>
-                    {ranges
-                      .filter((t) => !depends(t))
-                      .map((t) => (
-                        <option key={t.id} value={t.id}>
-                          {t.label}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              )}
-              {r.relativeTo ? (
-                <select
-                  aria-label="연결 방식"
-                  value={r.preset}
-                  onChange={(e) => update({ preset: e.target.value as NamedRange['preset'] })}
-                >
-                  <option value="previous_period">직전 기간</option>
-                  <option value="week">전주</option>
-                  <option value="month">전월</option>
-                  <option value="year">전년</option>
-                </select>
-              ) : (
-                <select
-                  aria-label="기본 기간"
-                  value={r.default || 'yesterday'}
-                  onChange={(e) => update({ default: e.target.value as NamedRange['default'] })}
-                >
-                  <option value="yesterday">어제</option>
-                  <option value="last_7_days">최근 7일</option>
-                  <option value="last_30_days">최근 30일</option>
-                </select>
-              )}
-              <button onClick={() => add(r)}>기간 복제</button>
-              {r.id !== 'primary' && (
-                <button
-                  disabled={used}
-                  title={used ? '연결된 배치와 기간을 먼저 변경하세요' : ''}
-                  onClick={() => save(ranges.filter((t) => t !== r))}
-                >
-                  기간 삭제
-                </button>
-              )}
-            </div>
-          )
-        })}
-        <button onClick={() => add()}>＋ 기간 추가</button>
-      </details>
+                  : { relativeTo: undefined, preset: undefined, default: 'yesterday' },
+              )
+            }
+          >
+            <option value="">독립 기간</option>
+            {ranges
+              .filter((t) => !depends(t))
+              .map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label} · {t.id}
+                </option>
+              ))}
+          </select>
+        </label>
+        {r.relativeTo ? (
+          <select
+            aria-label="연결 방식"
+            value={r.preset}
+            onChange={(e) => update({ preset: e.target.value as NamedRange['preset'] })}
+          >
+            <option value="previous_period">직전 기간</option>
+            <option value="week">전주</option>
+            <option value="month">전월</option>
+            <option value="year">전년</option>
+          </select>
+        ) : (
+          <select
+            aria-label="기본 기간"
+            value={r.default || 'yesterday'}
+            onChange={(e) => update({ default: e.target.value as NamedRange['default'] })}
+          >
+            <option value="yesterday">어제</option>
+            <option value="last_7_days">최근 7일</option>
+            <option value="last_30_days">최근 30일</option>
+          </select>
+        )}
+      </div>
     )
   }
   if (ranges.length < 2) return null
@@ -131,7 +113,7 @@ export function Periods({
     !(item.kind === 'filters' && b.field === session.datasets[b.dataset || '']?.dateField)
   )
     return null
-  const id = b.rangeId || 'primary'
+  const id = b.rangeId || root
   return (
     <>
       <label>
@@ -147,7 +129,7 @@ export function Periods({
         >
           {ranges.map((r) => (
             <option value={r.id} key={r.id}>
-              {r.label}
+              {r.label} · {r.id}
             </option>
           ))}
         </select>
@@ -168,7 +150,7 @@ export function Periods({
               .filter((r) => r.id !== id)
               .map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.label}
+                  {r.label} · {r.id}
                 </option>
               ))}
           </select>

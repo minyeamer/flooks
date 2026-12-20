@@ -7,18 +7,28 @@ import (
 )
 
 func (c *Config) checkRanges(d *Dashboard) error {
-	refs := map[string]string{"primary": ""}
+	root := d.DatePicker.RangeId
+	if root == "" {
+		root = "primary"
+	}
+	if !validID.MatchString(root) {
+		return fmt.Errorf("invalid datePicker.rangeId")
+	}
+	refs := map[string]string{root: ""}
 	seen := map[string]bool{}
 	for _, r := range d.DateRanges {
 		if !validID.MatchString(r.Id) || seen[r.Id] || strings.TrimSpace(r.Label) == "" {
 			return fmt.Errorf("invalid or duplicate dateRanges id %q", r.Id)
 		}
 		seen[r.Id] = true
+		if r.Position != nil && (r.Id == root || !r.Position.valid(d.Canvas)) {
+			return fmt.Errorf("invalid dateRanges box %q", r.Id)
+		}
 		if d.DatePicker.Single || d.DatePicker.Parameter != "" {
 			return fmt.Errorf("named periods require a range picker without batch options")
 		}
 		if r.RelativeTo != "" {
-			if r.Id == "primary" || r.Default != "" || !slices.Contains([]string{"previous_period", "week", "month", "year"}, r.Preset) {
+			if r.Default != "" || !slices.Contains([]string{"previous_period", "week", "month", "year"}, r.Preset) {
 				return fmt.Errorf("invalid relative period %q", r.Id)
 			}
 		} else if r.Preset != "" || !slices.Contains([]string{"", "yesterday", "last_7_days", "last_30_days"}, r.Default) {
@@ -46,7 +56,7 @@ func (c *Config) checkRanges(d *Dashboard) error {
 		}
 		if p.CompareTo != "" {
 			a := c.Charts[p.Chart]
-			if _, ok := refs[p.CompareTo]; !ok || p.CompareTo == p.RangeId || (p.RangeId == "" && p.CompareTo == "primary") ||
+			if _, ok := refs[p.CompareTo]; !ok || p.CompareTo == p.RangeId || (p.RangeId == "" && p.CompareTo == root) ||
 				!(a.Type == "table" || a.Type == "line" && a.X == c.Datasets[a.Dataset].DateField && a.TimeRange.Mode == "") {
 				return fmt.Errorf("invalid panels[%d].compareTo", i)
 			}

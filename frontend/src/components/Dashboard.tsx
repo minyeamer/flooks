@@ -19,6 +19,7 @@ import Editor from '../editor/Editor'
 import type { Session } from '../editor/model'
 
 import { usePanelData, type Job } from './usePanelData'
+import { periodBoxes } from '../editor/model'
 import { PeriodControl } from './PeriodControls'
 import PeriodComparison from './PeriodComparison'
 import {
@@ -38,12 +39,18 @@ function initial({ dashboard: d }: Config): Selection {
   const p = new URLSearchParams(location.search)
   let input = initialRange(p, d.timezone)
   const fallback = defaultRange(
-    d.dateRanges?.find((r) => r.id === 'primary'),
+    d.dateRanges?.find((r) => r.id === (d.datePicker.rangeId || 'primary')),
     d.timezone,
   )
   if (!(p.has('start') || p.has('end')) || !validRange(input)) input = fallback
   try {
-    resolveRanges(d.dateRanges ?? [], input, readOverrides(d.dateRanges ?? [], p), d.timezone)
+    resolveRanges(
+      d.dateRanges ?? [],
+      input,
+      readOverrides(d.dateRanges ?? [], p),
+      d.timezone,
+      d.datePicker.rangeId,
+    )
   } catch {
     input = fallback
   }
@@ -63,19 +70,20 @@ function initial({ dashboard: d }: Config): Selection {
 }
 export default function Dashboard({ config }: { config: Config }) {
   const { dashboard: d, charts, datasets } = config
+  const root = d.datePicker.rangeId || 'primary'
   const defs = d.dateRanges ?? []
   const names: Record<string, string> = {
-    primary: '조회 기간',
+    [root]: '조회 기간',
     ...Object.fromEntries(defs.map((r) => [r.id, r.label])),
   }
   const keys = useMemo(() => panelKeys(d.panels), [d])
   const layout = Object.fromEntries(d.panels.map((p, i) => [keys[i], p]))
-  const owner = (id: string) => layout[id]?.rangeId || 'primary'
+  const owner = (id: string) => layout[id]?.rangeId || root
   const chartId = (id: string) => layout[id].chart
   const [overrides, override] = useState(() => {
     const requested = readOverrides(defs, new URLSearchParams(location.search))
     try {
-      resolveRanges(defs, initial(config).dateRange, requested, d.timezone)
+      resolveRanges(defs, initial(config).dateRange, requested, d.timezone, root)
       return requested
     } catch {
       return {} as typeof requested
@@ -96,7 +104,7 @@ export default function Dashboard({ config }: { config: Config }) {
   const frame = steps.at(-1) ?? empty
   const { cross, interval } = frame
   const dates = useMemo(
-    () => resolveRanges(defs, sel.dateRange, overrides, d.timezone),
+    () => resolveRanges(defs, sel.dateRange, overrides, d.timezone, root),
     [d, sel.dateRange, overrides],
   )
   const selections = useMemo(
@@ -133,9 +141,9 @@ export default function Dashboard({ config }: { config: Config }) {
     }).request
   }
   const analysis =
-    interval && owner(interval.source) === 'primary'
+    interval && owner(interval.source) === root
       ? { dateRange: { start: interval.start, end: interval.end } }
-      : sel
+      : selections[root]
   const paused = interval
     ? windowSelection(config, selections[owner(interval.source)], {
         cross: cross
@@ -152,7 +160,7 @@ export default function Dashboard({ config }: { config: Config }) {
     const next = { ...overrides, [id]: v }
     let resolved
     try {
-      resolved = resolveRanges(defs, sel.dateRange, next, d.timezone)
+      resolved = resolveRanges(defs, sel.dateRange, next, d.timezone, root)
     } catch {
       report('연결된 기간을 계산할 수 없습니다.')
       return
@@ -164,7 +172,7 @@ export default function Dashboard({ config }: { config: Config }) {
     const changed = (id: string) => JSON.stringify(next[id]) !== JSON.stringify(dates[id])
     const filters = { ...sel.filters }
     for (const f of d.filters)
-      if (f.field === datasets[f.dataset].dateField && changed(f.rangeId || 'primary'))
+      if (f.field === datasets[f.dataset].dateField && changed(f.rangeId || root))
         filters[f.id] = []
     set({ ...nextSel, filters })
     if (!defs.length) remember([])
@@ -281,7 +289,7 @@ export default function Dashboard({ config }: { config: Config }) {
     return () => removeEventListener('resize', fn)
   }, [])
   useEffect(() => {
-    const p = new URLSearchParams({ dashboard: d.id, ...sel.dateRange })
+    const p = new URLSearchParams({ dashboard: d.id, ...dates[root] })
     if (comparable.size && choice.mode !== 'previous') {
       p.set('_compare', choice.mode)
       if (choice.mode === 'custom') p.set('_from', choice.custom!)
@@ -293,7 +301,7 @@ export default function Dashboard({ config }: { config: Config }) {
     for (const [id, value] of Object.entries(overrides))
       p.set('range.' + id, typeof value === 'string' ? value : value.start + ',' + value.end)
     history.replaceState(null, '', '?' + p)
-  }, [sel, choice, overrides])
+  }, [sel, choice, overrides, dates])
   const jobs: Job[] = keys.flatMap((key) => {
     const chart = chartId(key)
     const selection = active(key)
@@ -381,28 +389,6 @@ export default function Dashboard({ config }: { config: Config }) {
           </button>
         </nav>
       </header>
-      {defs.some((r) => r.id !== 'primary') && (
-        <div className="periodStrip">
-          <div className="periodForm">
-            <b>{names.primary}</b>
-            <span>
-              {dates.primary.start} – {dates.primary.end}
-            </span>
-          </div>
-          {defs
-            .filter((r) => r.id !== 'primary')
-            .map((r) => (
-              <PeriodControl
-                key={JSON.stringify([r.id, dates[r.id], overrides[r.id]])}
-                def={r}
-                dates={dates[r.id]}
-                parent={names[r.relativeTo || 'primary']}
-                mode={overrides[r.id] ?? r.preset}
-                apply={(v) => updateRange(r.id, v)}
-              />
-            ))}
-        </div>
-      )}
       {period && (
         <ComparisonBar
           key={analysis.dateRange.start + effectiveChoice.mode}
@@ -495,39 +481,42 @@ export default function Dashboard({ config }: { config: Config }) {
               {t.text}
             </strong>
           ))}
-          <form
-            className="picker"
-            style={place(d.datePicker)}
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (!invalid) {
-                if (!compareRange(range, choice)) compare({ mode: 'previous' })
-                const selection = pickerSelection(d.datePicker, range, batch)
-                try {
-                  updateDates(resolveRanges(defs, selection.dateRange, overrides, d.timezone), {
-                    ...sel,
-                    ...selection,
-                  })
-                } catch {
-                  report('연결된 기간을 계산할 수 없습니다.')
+          {d.datePicker.single || d.datePicker.parameter ? (
+            <form
+              className="picker"
+              style={place(d.datePicker)}
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!invalid) {
+                  if (!compareRange(range, choice)) compare({ mode: 'previous' })
+                  const selection = pickerSelection(d.datePicker, range, batch)
+                  try {
+                    updateDates(
+                      resolveRanges(defs, selection.dateRange, overrides, d.timezone, root),
+                      {
+                        ...sel,
+                        ...selection,
+                      },
+                    )
+                  } catch {
+                    report('연결된 기간을 계산할 수 없습니다.')
+                  }
                 }
-              }
-            }}
-          >
-            <input
-              type="date"
-              required
-              aria-label="시작일"
-              value={range.start}
-              onChange={(e) =>
-                edit(
-                  pickerSelection(d.datePicker, { ...range, start: e.target.value }).dateRange,
-                )
-              }
-            />
-            {!d.datePicker.single && (
-              <>
-                –
+              }}
+            >
+              <input
+                type="date"
+                required
+                aria-label="시작일"
+                value={range.start}
+                onChange={(e) =>
+                  edit(
+                    pickerSelection(d.datePicker, { ...range, start: e.target.value })
+                      .dateRange,
+                  )
+                }
+              />
+              {!d.datePicker.single && (
                 <input
                   type="date"
                   required
@@ -535,25 +524,54 @@ export default function Dashboard({ config }: { config: Config }) {
                   value={range.end}
                   onChange={(e) => edit({ ...range, end: e.target.value })}
                 />
-              </>
-            )}
-            {!!d.datePicker.options?.length && (
-              <select
-                aria-label="조회 배치"
-                style={{ minWidth: 0, maxWidth: 150, font: 'inherit' }}
-                value={batch}
-                onChange={(e) => choose(Number(e.target.value))}
-              >
-                {d.datePicker.options.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            )}
-            <button disabled={invalid}>적용</button>
-            {invalid && <small>1~90일을 선택하세요</small>}
-          </form>
+              )}
+              {!!d.datePicker.options?.length && (
+                <select
+                  aria-label="조회 배치"
+                  style={{ minWidth: 0, maxWidth: 150, font: 'inherit' }}
+                  value={batch}
+                  onChange={(e) => choose(Number(e.target.value))}
+                >
+                  {d.datePicker.options.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button disabled={invalid}>적용</button>
+              {invalid && <small>1~90일을 선택하세요</small>}
+            </form>
+          ) : (
+            periodBoxes(d).map(({ def, box }) => {
+              const parent = def.relativeTo
+              return (
+                <PeriodControl
+                  key={def.id}
+                  def={def}
+                  box={box}
+                  dates={dates[def.id]}
+                  zone={d.timezone}
+                  parent={parent ? { name: names[parent], dates: dates[parent] } : undefined}
+                  mode={overrides[def.id] ?? def.preset}
+                  apply={(v) => {
+                    if (def.id !== root || parent) {
+                      updateRange(def.id, v)
+                      return
+                    }
+                    if (typeof v === 'string') return
+                    try {
+                      const next = resolveRanges(defs, v, overrides, d.timezone, root)
+                      if (!compareRange(v, choice)) compare({ mode: 'previous' })
+                      updateDates(next, { ...sel, dateRange: v })
+                    } catch {
+                      report('연결된 기간을 계산할 수 없습니다.')
+                    }
+                  }}
+                />
+              )
+            })
+          )}
           {d.filters.map((f) => (
             <Filter
               key={

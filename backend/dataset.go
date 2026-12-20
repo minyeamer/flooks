@@ -133,6 +133,7 @@ type Text struct {
 }
 
 type DateRangeDef struct {
+	Position   *Box   `json:"box,omitempty"`
 	Id         string `json:"id"`
 	Label      string `json:"label"`
 	Default    string `json:"default,omitempty"`
@@ -152,6 +153,7 @@ type BatchOption struct {
 	Value *int64 `json:"value"`
 }
 type Picker struct {
+	RangeId string `json:"rangeId,omitempty"`
 	Box
 	Single    bool          `json:"single,omitempty"`
 	Parameter string        `json:"parameter,omitempty"`

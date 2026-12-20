@@ -19,7 +19,7 @@ export function useOptions(
         d.filters
           .filter((f) => f.type !== 'text')
           .map((f) => {
-            const active = selections[f.rangeId || 'primary'] ?? sel
+            const active = selections[f.rangeId || d.datePicker.rangeId || 'primary'] ?? sel
             return [
               f.id,
               {

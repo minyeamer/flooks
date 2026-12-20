@@ -96,7 +96,7 @@ export function readOverrides(list: NamedRange[], p: URLSearchParams) {
   const result: Overrides = Object.create(null)
   for (const { id } of list) {
     const v = p.get('range.' + id)
-    if (!v || id === 'primary') continue
+    if (!v) continue
     const [start, end] = v.split(',')
     if (validRange({ start, end })) result[id] = { start, end }
     else if (v === 'previous_period' || v === 'week' || v === 'month' || v === 'year')
@@ -109,8 +109,10 @@ export function resolveRanges(
   primary: Dates,
   overrides: Overrides,
   zone: string,
+  root = 'primary',
 ) {
-  const resolved: Record<string, Dates> = Object.assign(Object.create(null), { primary })
+  const resolved: Record<string, Dates> = Object.create(null)
+  if (!list.find((r) => r.id === root)?.relativeTo) resolved[root] = primary
   const visiting = new Set<string>()
   function resolve(id: string): Dates {
     if (resolved[id]) return resolved[id]
@@ -122,7 +124,7 @@ export function resolveRanges(
     let value: Dates | undefined
     if (typeof preset === 'object') value = preset
     else if (preset)
-      value = compareRange(resolve(def.relativeTo || 'primary'), {
+      value = compareRange(resolve(def.relativeTo || root), {
         mode: preset === 'previous_period' ? 'previous' : preset,
       })
     else value = defaultRange(def, zone)
@@ -138,11 +140,14 @@ export function scopedSelection(
   datasets: Config['datasets'],
   sel: Selection,
   dates: Record<string, Dates>,
-  id = 'primary',
+  id = d.datePicker?.rangeId || 'primary',
 ) {
   const filters = { ...sel.filters }
   for (const f of d.filters || [])
-    if (f.field === datasets[f.dataset]?.dateField && (f.rangeId || 'primary') !== id)
+    if (
+      f.field === datasets[f.dataset]?.dateField &&
+      (f.rangeId || d.datePicker?.rangeId || 'primary') !== id
+    )
       filters[f.id] = []
   return { ...sel, filters, dateRange: dates[id] ?? sel.dateRange }
 }

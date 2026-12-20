@@ -1,4 +1,4 @@
-import type { Box, Config, Definition, FilterDef, Selection } from '../types'
+import type { NamedRange, Box, Config, Definition, FilterDef, Selection } from '../types'
 
 type Board = Config['dashboard']
 type Document = Pick<Config, 'dashboard' | 'charts'> & { revision: string }
@@ -10,7 +10,7 @@ export type Session = {
   usage: Record<string, number>
   resolved: Board
 }
-export type Kind = 'panels' | 'texts' | 'filters' | 'datePicker'
+export type Kind = 'panels' | 'texts' | 'filters' | 'datePicker' | 'period'
 export type Item = {
   key: string
   kind: Kind
@@ -31,6 +31,12 @@ export function begin(s: Session): Draft {
     const boxes =
       kind === 'datePicker' ? [d.datePicker ?? s.resolved.datePicker] : (d[kind] ?? [])
     for (const box of boxes) items.push({ key: key(), kind, box })
+  }
+  if (d.dateRanges?.length) {
+    for (const { def, box } of periodBoxes({ ...s.resolved, dateRanges: d.dateRanges }).slice(
+      1,
+    ))
+      items.push({ kind: 'period', key: key(), box: { ...box, id: def.id } })
   }
   return {
     items,
@@ -57,7 +63,13 @@ export function placeChart(draft: Draft, id: string, canvas: Board['canvas']): D
 
 export function serialize(s: Session, draft: Draft) {
   const dashboard = { ...s.document.dashboard }
-  if (draft.dateRanges) dashboard.dateRanges = draft.dateRanges
+  if (draft.dateRanges)
+    dashboard.dateRanges = draft.dateRanges.map((r) => {
+      const item = draft.items.find((i) => i.kind === 'period' && i.box.id === r.id)
+      if (!item) return r
+      const { id, ...box } = item.box
+      return { ...r, box }
+    })
   if (draft.presets) dashboard.presets = draft.presets
   const list = (k: Kind) => draft.items.filter((i) => i.kind === k).map((i) => i.box)
   const date = list('datePicker')[0]
@@ -168,11 +180,11 @@ export function operations(s: Session, body: Document) {
   return ops
 }
 
-// 조회 기간 선택기는 보고서마다 하나만 존재한다.
+// 기간 변수는 연결 관계를 함께 관리하므로 전용 복제를 사용한다.
 export function clipboardJSON(draft: Draft, selected: Item[]) {
   const first = draft.items.find((i) => i.box.chart)?.box.chart
   const items = draft.items
-    .filter((i) => selected.includes(i) && i.kind !== 'datePicker')
+    .filter((i) => selected.includes(i) && i.kind !== 'datePicker' && i.kind !== 'period')
     .map(({ kind, box }) => ({
       kind,
       box:
@@ -263,4 +275,102 @@ export function pasteJSON(draft: Draft, s: Session, text: string, duplicate = fa
       })
     : draft.items
   return { ...draft, charts, items: [...original, ...copied] }
+}
+
+// 좌표가 없는 이전 문서는 기본 선택기 아래에 배치한다.
+export function periodBoxes(d: Config['dashboard']) {
+  const root = d.datePicker.rangeId || 'primary'
+  const list = d.dateRanges ?? []
+  const main = list.find((r) => r.id === root) ?? { id: root, label: '조회 기간' }
+  const { x = 0, y = 0, width, height } = d.datePicker
+  return [
+    { def: main, box: d.datePicker },
+    ...list
+      .filter((r) => r.id !== root)
+      .map((def, i) => ({
+        def,
+        box: def.box ?? {
+          x,
+          y: Math.min(d.canvas.height - height, y + (i + 1) * (height + 8)),
+          width,
+          height,
+        },
+      })),
+  ]
+}
+
+export function periodList(draft: Draft): NamedRange[] {
+  const id = draft.items.find((i) => i.kind === 'datePicker')?.box.rangeId || 'primary'
+  const list = draft.dateRanges ?? []
+  return [
+    list.find((r) => r.id === id) ?? { id, label: '조회 기간' },
+    ...list.filter((r) => r.id !== id),
+  ]
+}
+export function addPeriod(draft: Draft, canvas: Board['canvas'], copy?: Item): Draft {
+  const list = periodList(draft)
+  const picker = draft.items.find((i) => i.kind === 'datePicker')!.box
+  if (picker.single || picker.parameter)
+    throw Error('A batch or snapshot picker cannot have additional periods.')
+  const id = fresh('period', Object.fromEntries(list.map((r) => [r.id, true])))
+  const source = copy && list.find((r) => r.id === (copy.box.id || list[0].id))
+  const def: NamedRange = source
+    ? { ...source, id, label: source.label + ' 복사' }
+    : { id, label: '기간 ' + (list.length + 1), default: 'yesterday' }
+  const b = copy?.box ?? draft.items.filter((i) => i.kind === 'period').at(-1)?.box ?? picker
+  const box = {
+    id,
+    x: b.x ?? 0,
+    y: Math.min(canvas.height - b.height, (b.y ?? 0) + b.height + 8),
+    width: b.width,
+    height: b.height,
+  }
+  // 기존 요소의 오른쪽과 아래쪽을 후보로 삼고 공간이 없으면 선택한 필터 옆에 겹쳐 배치한다.
+  const occupied = draft.items.map((i) => i.box)
+  const xs = new Set([box.x, 12, ...occupied.map((v) => (v.x ?? 0) + v.width + 8)])
+  const ys = new Set([box.y, 12, ...occupied.map((v) => (v.y ?? 0) + v.height + 8)])
+  if (box.y === b.y) box.y = Math.max(0, box.y - box.height - 8)
+  find: for (const y of ys)
+    for (const x of xs) {
+      if (x + box.width > canvas.width || y + box.height > canvas.height) continue
+      if (
+        occupied.every(
+          (v) =>
+            x + box.width <= (v.x ?? 0) ||
+            y + box.height <= (v.y ?? 0) ||
+            x >= (v.x ?? 0) + v.width ||
+            y >= (v.y ?? 0) + v.height,
+        )
+      ) {
+        box.x = x
+        box.y = y
+        break find
+      }
+    }
+  return {
+    ...draft,
+    dateRanges: [...list, def],
+    items: [...draft.items, { kind: 'period', key: key(), box }],
+  }
+}
+
+export function changePeriod(draft: Draft, old: string, change: Partial<NamedRange>): Draft {
+  const list = periodList(draft)
+  const id = change.id ?? old
+  const rename = id !== old
+  if (!/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(id) || (rename && list.some((r) => r.id === id)))
+    throw Error('Invalid or duplicate period ID')
+  const dateRanges = list.map((r) => {
+    const next = r.id === old ? { ...r, ...change } : r
+    return next.relativeTo === old ? { ...next, relativeTo: id } : next
+  })
+  if (!rename) return { ...draft, dateRanges }
+  const items = draft.items.map((i) => {
+    const box = { ...i.box }
+    if (i.kind === 'period' && box.id === old) box.id = id
+    if ((i.kind === 'datePicker' && old === list[0].id) || box.rangeId === old) box.rangeId = id
+    if (box.compareTo === old) box.compareTo = id
+    return { ...i, box }
+  })
+  return { ...draft, dateRanges, items }
 }

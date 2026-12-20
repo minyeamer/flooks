@@ -15,6 +15,7 @@ export type Dataset = {
   metrics: Record<string, Field>
 }
 export type Picker = Box & {
+  rangeId?: string
   single?: boolean
   parameter?: string
   options?: { label: string; value: number }[]
@@ -74,6 +75,7 @@ export type Definition = {
   pageSize: number
 }
 export type NamedRange = {
+  box?: Box
   id: string
   label: string
   default?: 'yesterday' | 'last_7_days' | 'last_30_days'

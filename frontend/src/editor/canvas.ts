@@ -183,5 +183,10 @@ export function removeSelected(draft: Draft, list: Item[]): Draft {
       return { ...i, box: { ...i.box, scope, dataset: draft.charts[first].dataset } }
     return scope?.length !== i.box.scope?.length ? { ...i, box: { ...i.box, scope } } : i
   })
-  return { ...draft, items }
+  const deleted = new Set(list.filter(i=>i.kind==='period').map(i=>i.box.id!))
+  if(!deleted.size)return {...draft,items}
+  const dateRanges=draft.dateRanges?.filter(r=>!deleted.has(r.id))
+  if(dateRanges?.some(r=>r.relativeTo&&deleted.has(r.relativeTo))||items.some(i=>deleted.has(i.box.rangeId!)||deleted.has(i.box.compareTo!)))
+    throw Error('연결된 차트, 필터 또는 기간의 참조를 먼저 변경하세요.')
+  return {...draft,items,dateRanges}
 }

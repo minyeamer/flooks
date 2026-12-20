@@ -3,12 +3,14 @@ import type { Box, Definition, Result, Selection } from '../types'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import './properties.css'
 import { place } from '../utils/place'
+import { periodText } from '../components/PeriodControls'
 import { Periods } from './Periods'
 import PeriodComparison from '../components/PeriodComparison'
 import { resolveRanges, readOverrides, scopedSelection, panelKeys } from '../utils/date'
 import Chart from '../components/Chart'
 import {
   begin,
+  addPeriod,
   placeChart,
   operations,
   clipboardJSON,
@@ -146,17 +148,22 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     .filter((i) => i.kind === 'filters')
     .map(({ box: { field, operator, scope, id } }) => ({ field, operator, scope, id }))
   const doc = serialize(s, draft).dashboard
+  const root = picker.rangeId || 'primary'
   const defs = draft.dateRanges ?? []
-  const overrides = readOverrides(defs, new URLSearchParams(location.search))
-  const dates = resolveRanges(defs, sel.dateRange, overrides, d.timezone)
+  const overrides =
+    JSON.stringify(defs) === JSON.stringify(d.dateRanges ?? [])
+      ? readOverrides(defs, new URLSearchParams(location.search))
+      : {}
+  const dates = resolveRanges(defs, sel.dateRange, overrides, d.timezone, root)
   const originalDates = resolveRanges(
     d.dateRanges ?? [],
     selection.dateRange,
     overrides,
     d.timezone,
+    d.datePicker.rangeId,
   )
   const names = {
-    primary: '조회 기간',
+    [root]: '조회 기간',
     ...Object.fromEntries(defs.map((r) => [r.id, r.label])),
   } as Record<string, string>
   const initialKeys = panelKeys(d.panels)
@@ -177,9 +184,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
         })),
       ) || JSON.stringify(sel.filters) !== JSON.stringify(selection.filters)
   function result(c: Definition, i: Item, other = false) {
-    const id = (other ? i.box.compareTo : i.box.rangeId) || 'primary'
+    const id = (other ? i.box.compareTo : i.box.rangeId) || root
     const before = base.items.find((b) => b.key === i.key)?.box
-    const was = other ? before?.compareTo : before?.rangeId || 'primary'
+    const was = other ? before?.compareTo : before?.rangeId || root
     const original = base.charts[c.id]
     return (
       previews[queryKey(c, id)] ??
@@ -198,7 +205,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     if (b.chart) {
       const c = charts[b.chart]
       return (
-        (defs.length ? names[b.rangeId || 'primary'] + ' · ' : '') +
+        (defs.length ? names[b.rangeId || root] + ' · ' : '') +
         (c.title || s.datasets[c.dataset].metrics[c.metric]?.label || c.id)
       )
     }
@@ -208,6 +215,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
         s.datasets[b.dataset || charts[items.find((a) => a.box.chart)!.box.chart!].dataset]
           ?.dimensions[b.field!]?.label || b.field!
       )
+    if (i.kind === 'period' || defs.length) return '기간 필터 · ' + names[b.id || root]
     return '조회 기간'
   }
   function commit(next: Draft) {
@@ -251,6 +259,14 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   function duplicate() {
     if (locked) return
     try {
+      if (item && (item.kind === 'period' || item.kind === 'datePicker')) {
+        add(addPeriod(draft, d.canvas, item))
+        return
+      }
+      if (selected.some((i) => i.kind === 'period')) {
+        report('기간 필터는 개별 복제하세요.')
+        return
+      }
       add(pasteJSON(draft, s, clipboardJSON(draft, selected), true))
     } catch (e) {
       report((e as Error).message)
@@ -286,7 +302,9 @@ export default function Editor({ session: s, selection, data, close }: Props) {
   function layer(front: boolean) {
     if (!item) return
     const levels = items.map(
-      (i) => i.box.z ?? (i.kind === 'filters' || i.kind === 'datePicker' ? 2 : 0),
+      (i) =>
+        i.box.z ??
+        (i.kind === 'filters' || i.kind === 'datePicker' || i.kind === 'period' ? 2 : 0),
     )
     patch(item, { z: front ? Math.max(...levels, 2) + 1 : Math.min(...levels, 0) - 1 })
   }
@@ -298,7 +316,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     report('')
     try {
       const body = serialize(s, draft)
-      const periods = [item?.box.rangeId || 'primary']
+      const periods = [item?.box.rangeId || root]
       if (preview && item?.box.compareTo) periods.push(item.box.compareTo)
       for (const id of periods) {
         const response = await fetch('/api/v1/' + (preview ? 'validate' : 'batch'), {
@@ -537,6 +555,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
     pivot: '피벗 표',
     texts: '텍스트',
     filters: '필터',
+    ...(!picker.single && !picker.parameter ? { period: '기간 필터' } : {}),
   }
   return (
     <div className="studio" data-layers={layers}>
@@ -603,12 +622,12 @@ export default function Editor({ session: s, selection, data, close }: Props) {
               전체 선택
             </button>
           </div>
-          {(['panels', 'filters', 'texts', 'datePicker'] as const).map((kind, n) => {
+          {(['panels', 'filters', 'texts', 'datePicker', 'period'] as const).map((kind, n) => {
             const rows = items.filter((i) => i.kind === kind)
             return rows.length ? (
               <details key={kind} open>
                 <summary>
-                  {['차트', '필터', '텍스트', '조회 기간'][n]} · {rows.length}
+                  {['차트', '필터', '텍스트', '조회 기간', '기간 필터'][n]} · {rows.length}
                 </summary>
                 {rows.map((i) => (
                   <button
@@ -656,7 +675,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
       >
         <main style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}>
           <article style={{ ...d.canvas, transform: 'scale(' + scale + ')' }}>
-            {(['texts', 'datePicker', 'filters', 'panels'] as const).flatMap((kind) =>
+            {(['texts', 'datePicker', 'period', 'filters', 'panels'] as const).flatMap((kind) =>
               (transient || draft).items
                 .filter((i) => i.kind === kind)
                 .map((i) => {
@@ -680,8 +699,8 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                             d={s.datasets[a.dataset]}
                             a={result(a, i)}
                             b={result(a, i, true)}
-                            labels={[names[b.rangeId || 'primary'], names[b.compareTo]]}
-                            dates={[dates[b.rangeId || 'primary'], dates[b.compareTo]]}
+                            labels={[names[b.rangeId || root], names[b.compareTo]]}
+                            dates={[dates[b.rangeId || root], dates[b.compareTo]]}
                           />
                         ) : a ? (
                           <Preview
@@ -696,6 +715,11 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                         ) : kind === 'filters' ? (
                           <div className="control">
                             {label(i)}　{sel.filters[b.id!]?.join(', ')} ▾
+                          </div>
+                        ) : !picker.single && !picker.parameter ? (
+                          <div className="periodButton" style={{ height: '100%' }}>
+                            <span>{periodText(dates[b.id || root])}</span>
+                            <span>▾</span>
                           </div>
                         ) : (
                           <div className="picker">
@@ -737,7 +761,11 @@ export default function Editor({ session: s, selection, data, close }: Props) {
               value=""
               onChange={(e) => {
                 try {
-                  add(createItem(e.target.value, draft, s))
+                  add(
+                    e.target.value === 'period'
+                      ? addPeriod(draft, d.canvas)
+                      : createItem(e.target.value, draft, s),
+                  )
                 } catch (e) {
                   report((e as Error).message)
                 }
@@ -783,7 +811,10 @@ export default function Editor({ session: s, selection, data, close }: Props) {
             ))}
           </select>
           <div className="tools">
-            <button onClick={copy} disabled={!selected.some((i) => i.kind !== 'datePicker')}>
+            <button
+              onClick={copy}
+              disabled={!selected.some((i) => i.kind !== 'datePicker' && i.kind !== 'period')}
+            >
               JSON 복사
             </button>
             <button onClick={() => showClip('')}>JSON 붙여넣기</button>
@@ -858,10 +889,15 @@ export default function Editor({ session: s, selection, data, close }: Props) {
             </div>
           ) : (
             <>
-              <button onClick={() => openTools(true)}>개발자 도구</button>
+              {item.kind !== 'period' && (
+                <button onClick={() => openTools(true)}>개발자 도구</button>
+              )}
               <h2>{kinds[c?.type || item.kind] || '조회 기간'}</h2>
               <div className="actions">
-                <button disabled={item.kind === 'datePicker'} onClick={duplicate}>
+                <button
+                  disabled={item.kind === 'datePicker' && !!(picker.single || picker.parameter)}
+                  onClick={duplicate}
+                >
                   복제
                 </button>
                 <button onClick={() => layer(true)}>맨 앞</button>
@@ -896,6 +932,7 @@ export default function Editor({ session: s, selection, data, close }: Props) {
               )}
               {(!c || tab === '데이터') && (
                 <Periods
+                  key={item.key}
                   item={item}
                   draft={draft}
                   session={s}
@@ -908,16 +945,18 @@ export default function Editor({ session: s, selection, data, close }: Props) {
                   {busy ? '처리 중…' : '데이터 미리보기'}
                 </button>
               )}
-              {(!c || tab !== '배치') && (
-                <Properties
-                  tab={tab}
-                  commit={commit}
-                  key={item.key}
-                  {...{ item, draft, session: s }}
-                  patch={(v) => patch(item, v)}
-                  chart={(v) => commit({ ...draft, charts: { ...charts, [v.id]: v } })}
-                />
-              )}
+              {item.kind !== 'period' &&
+                !(item.kind === 'datePicker' && defs.length > 0) &&
+                (!c || tab !== '배치') && (
+                  <Properties
+                    tab={tab}
+                    commit={commit}
+                    key={item.key}
+                    {...{ item, draft, session: s }}
+                    patch={(v) => patch(item, v)}
+                    chart={(v) => commit({ ...draft, charts: { ...charts, [v.id]: v } })}
+                  />
+                )}
             </>
           )}
         </fieldset>

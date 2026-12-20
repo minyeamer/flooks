@@ -25,3 +25,15 @@ func TestNamedRanges(t *testing.T) {
 		}
 	}
 }
+
+func TestPeriodPlacement(t *testing.T) {
+	c := propertyConfig()
+	d := Dashboard{Canvas: Canvas{Width: 600, Height: 200}, DatePicker: Picker{RangeId: "current"}, DateRanges: []DateRangeDef{{Id: "other", Label: "B", RelativeTo: "current", Preset: "week", Position: &Box{X: 300, Width: 300, Height: 40}}}}
+	if err := c.checkRanges(&d); err != nil {
+		t.Fatal(err)
+	}
+	d.DateRanges[0].Position.X++
+	if c.checkRanges(&d) == nil {
+		t.Fatal("out of bounds picker accepted")
+	}
+}

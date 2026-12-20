@@ -56,6 +56,14 @@
           "id": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z_0-9]*$" },
           "label": { "type": "string", "minLength": 1 },
           "default": { "enum": ["yesterday", "last_7_days", "last_30_days"] },
+          "box": {
+            "type": "object", "additionalProperties": false, "required": ["width", "height"],
+            "properties": {
+              "x": {"type":"integer","minimum":0}, "y": {"type":"integer","minimum":0},
+              "width": {"type":"integer","minimum":1}, "height": {"type":"integer","minimum":1},
+              "group": {"type":"string"}, "locked": {"type":"boolean"}, "z": {"type":"integer"}
+            }
+          },
           "relativeTo": { "type": "string" },
           "preset": { "enum": ["previous_period", "week", "month", "year"] }
         }
@@ -66,6 +74,7 @@
       "additionalProperties": false,
       "required": ["width", "height"],
       "properties": {
+        "rangeId": {"type":"string"},
         "single": { "type": "boolean" },
         "parameter": { "type": "string" },
         "options": {
