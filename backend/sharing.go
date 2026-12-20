@@ -1,43 +1,54 @@
 package main
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 	"strings"
-
-	"github.com/lib/pq"
 )
 
-// nil은 계정 기능이 꺼졌거나 관리자일 때만 사용한다.
+// nil은 계정 기능이 꺼졌을 때만 사용한다.
 type grants map[string]string
 
 func (g grants) edits(id string) bool { return g == nil || g[id] == "edit" }
-func scoped(u identity) bool          { return u.Email != "" && u.Role != "admin" }
+func scoped(u identity) bool          { return u.Email != "" }
 
-func (s *Server) access(r *http.Request) (grants, error) {
+func (s *Server) access(r *http.Request, c *Config) (grants, error) {
 	u := current(r)
 	if !scoped(u) {
 		return nil, nil
 	}
-	rows, e := s.accounts.db.QueryContext(r.Context(), "SELECT dashboard,permission FROM dashboard_shares WHERE email=$1", u.Email)
+	d, e := policy(s.accounts.db, false)
 	if e != nil {
 		return nil, e
 	}
-	defer rows.Close()
-	g := grants{}
-	for rows.Next() {
-		var id, p string
-		if e = rows.Scan(&id, &p); e != nil {
-			return nil, e
-		}
-		if u.Role != "editor" {
-			p = "view"
-		}
-		g[id] = p
-	}
-	return g, rows.Err()
+	d.sync(c)
+	return d.permissions(c, u.Email), nil
 }
+func (d directory) permissions(c *Config, email string) grants {
+	g := grants{"/acl": "yes"}
+	if d.role(everyone, email) == 0 {
+		return g
+	}
+	for k, n := range d.effective(c, email) {
+		if n == 0 {
+			continue
+		}
+		if n >= editor {
+			g["/create"] = "edit"
+		}
+		g[k] = []string{"", "view", "edit", "admin", "owner"}[n]
+		if id, ok := strings.CutPrefix(k, "dashboard/"); ok {
+			g[id] = "view"
+			if n >= editor {
+				g[id] = "edit"
+			}
+		}
+	}
+	return g
+}
+func (g grants) writes(k string) bool {
+	return g == nil || g[k] == "edit" || g[k] == "admin" || g[k] == "owner"
+}
+func (g grants) manages(k string) bool { return g == nil || g[k] == "admin" || g[k] == "owner" }
 
 // 원본 캐시는 변경하지 않고 접근 가능한 보고서가 참조하는 리소스만 반환한다.
 func (g grants) visible(c *Config) *Config {
@@ -46,6 +57,20 @@ func (g grants) visible(c *Config) *Config {
 	}
 	v := &Config{map[string]Dataset{}, map[string]Chart{}, map[string]Dashboard{}}
 	for id := range g {
+		if key, ok := strings.CutPrefix(id, "chart/"); ok {
+			if a, ok := c.Charts[key]; ok {
+				v.Charts[key] = a
+				v.Datasets[a.Dataset] = c.Datasets[a.Dataset]
+			}
+			continue
+		}
+		if key, ok := strings.CutPrefix(id, "dataset/"); ok {
+			if ds, ok := c.Datasets[key]; ok {
+				v.Datasets[key] = ds
+			}
+			continue
+		}
+
 		d, ok := c.Dashboards[id]
 		if !ok {
 			continue
@@ -78,6 +103,9 @@ func (c *Config) includes(kind, id string) bool {
 }
 
 func (g grants) allows(c *Config, b batch) bool {
+	if g["/acl"] != "" {
+		return g.permit(b)
+	}
 	if b.Preview != nil && !g.edits(b.Preview.Dashboard) {
 		return false
 	}
@@ -124,6 +152,9 @@ func (g grants) allows(c *Config, b batch) bool {
 
 // 편집자가 다른 보고서의 차트나 데이터셋을 패널·필터로 끌어오지 못하게 한다.
 func (g grants) validResult(old, next *Config, b batch) bool {
+	if g["/acl"] != "" {
+		return g.links(old, next, b)
+	}
 	created := map[string]bool{}
 	attached := map[string]bool{}
 	for _, op := range b.Operations {
@@ -164,108 +195,74 @@ func (g grants) validResult(old, next *Config, b batch) bool {
 	return true
 }
 
-func (s *Server) sharing(w http.ResponseWriter, r *http.Request, id string) {
-	send := func(n int, v any) { w.WriteHeader(n); json.NewEncoder(w).Encode(v) }
-	fail := func(n int, msg string) { send(n, Row{"error": msg}) }
-	u := current(r)
-	if u.Role != "admin" || u.pat || s.accounts == nil {
-		fail(403, "administrator session required")
-		return
-	}
-	var input struct {
-		Email      string `json:"email"`
-		Permission string `json:"permission"`
-	}
-	if r.Method == "POST" {
-		raw, e := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
-		if e != nil || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || decode(raw, &input) != nil || address(input.Email) == "" || (input.Permission != "view" && input.Permission != "edit" && input.Permission != "none") {
-			fail(400, "invalid sharing request")
-			return
+func target(op operation) string {
+	if op.Action == "addPanel" {
+		if op.Dashboard != "" {
+			return "dashboard/" + op.Dashboard
 		}
-	} else if r.Method != "GET" {
-		fail(405, "expected GET or POST")
-		return
+		return "dashboard/" + op.ID
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c, e := load("config")
-	if e != nil {
-		fail(500, "cannot load dashboards")
-		return
+	id := op.ID
+	if op.Action == "create" && id == "" {
+		id = objectID(op.Data)
 	}
-	if !c.includes("dashboard", id) {
-		fail(404, "unknown dashboard")
-		return
-	}
-	db := s.accounts.db
-	problem := func() { fail(503, "sharing unavailable") }
-	if r.Method == "POST" {
-		email := address(input.Email)
-		if input.Permission == "none" {
-			_, e = db.Exec("DELETE FROM dashboard_shares WHERE dashboard=$1 AND email=$2", id, email)
-		} else {
-			result, err := db.Exec(`INSERT INTO dashboard_shares(dashboard,email,permission)
- SELECT $1,email,$3 FROM accounts WHERE email=$2 AND active AND role!='admin' AND (role='editor' OR $3='view')
- ON CONFLICT(dashboard,email) DO UPDATE SET permission=EXCLUDED.permission`, id, email, input.Permission)
-			if err != nil {
-				problem()
-				return
-			}
-			if n, _ := result.RowsAffected(); n == 0 {
-				fail(400, "ineligible account or permission")
-				return
-			}
-		}
-		if e != nil {
-			problem()
-			return
-		}
-	}
-	rows, e := db.Query(`SELECT accounts.email,role,active,COALESCE(permission,'none') FROM accounts
- LEFT JOIN dashboard_shares ON dashboard=$1 AND dashboard_shares.email=accounts.email
- WHERE role!='admin' ORDER BY accounts.email`, id)
-	if e != nil {
-		problem()
-		return
-	}
-	defer rows.Close()
-	list := []Row{}
-	for rows.Next() {
-		var email, role, p string
-		var active bool
-		if rows.Scan(&email, &role, &active, &p) != nil {
-			problem()
-			return
-		}
-		list = append(list, Row{"email": email, "role": role, "active": active, "permission": p})
-	}
-	if rows.Err() != nil {
-		problem()
-		return
-	}
-	send(200, list)
+	return op.Resource + "/" + id
 }
-
-// API로 ID를 삭제하거나 재사용할 때 이전 공유 설정이 따라가지 않도록 한다.
-func (s *Server) clearShares(ops []operation) error {
-	if s.accounts == nil {
-		return nil
+func (g grants) permit(b batch) bool {
+	if b.Preview != nil && !g.edits(b.Preview.Dashboard) {
+		return false
 	}
-	var ids []string
-	for _, op := range ops {
-		if op.Resource != "dashboard" {
+	for _, op := range b.Operations {
+		k := target(op)
+		switch op.Action {
+		case "create":
+			if !g.writes("/create") {
+				return false
+			}
+		case "delete":
+			if !g.manages(k) {
+				return false
+			}
+		default:
+			if !g.writes(k) {
+				return false
+			}
+		}
+	}
+	return true
+}
+func (g grants) links(old, next *Config, b batch) bool {
+	added := map[string]bool{}
+	for _, op := range b.Operations {
+		if op.Action == "create" {
+			added[target(op)] = true
+		}
+	}
+	allowed := func(k string) bool { return added[k] || g.writes(k) }
+	for _, op := range b.Operations {
+		kind, id, _ := strings.Cut(target(op), "/")
+		if op.Action == "delete" {
 			continue
 		}
-		switch op.Action {
-		case "delete":
-			ids = append(ids, op.ID)
-		case "create":
-			ids = append(ids, objectID(op.Data))
+		switch kind {
+		case "chart":
+			ds := next.Charts[id].Dataset
+			if !allowed("dataset/" + ds) {
+				return false
+			}
+		case "dashboard":
+			board := next.Dashboards[id]
+			for _, p := range board.Panels {
+				if !allowed("chart/" + p.Chart) {
+					return false
+				}
+			}
+			for _, f := range board.Filters {
+				if !allowed("dataset/" + f.Dataset) {
+					return false
+				}
+			}
 		}
 	}
-	if len(ids) == 0 {
-		return nil
-	}
-	_, e := s.accounts.db.Exec("DELETE FROM dashboard_shares WHERE dashboard=ANY($1)", pq.Array(ids))
-	return e
+	return true
 }

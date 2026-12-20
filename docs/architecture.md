@@ -8,7 +8,7 @@
 
 ## 조회 API
 
-GET /api/health, /api/datasets, /api/charts, /api/dashboards, /api/dashboards/{id}를 제공합니다. 데이터셋 응답에서 로컬 SQL과 집계식은 비웁니다. 기본 실행에서는 설정을 읽기만 합니다. 조회 요청은 등록된 차트와 필터만 받습니다. 데이터셋 수정은 별도 권한이 필요합니다.
+GET /api/health, /api/datasets, /api/charts, /api/dashboards, /api/dashboards/{id}를 제공합니다. 데이터셋 응답에서 로컬 SQL과 집계식은 비웁니다. Compose에서 편집을 기본으로 활성화합니다. 계정 모드에서는 PostgreSQL의 [그룹 및 리소스 정책](accounts.md)을 참조해 조회 범위와 변경 권한을 결정합니다. 조회 요청은 등록된 차트와 필터만 받습니다. 데이터셋 수정은 별도 권한이 필요합니다.
 
 ```bash
 curl -sS http://localhost:5740/api/query -H 'Content-Type: application/json' -d '{

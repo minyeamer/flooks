@@ -1,3 +1,4 @@
+import { Profile } from '../Profile'
 import { useEffect, useState } from 'react'
 import {
   labels,
@@ -14,7 +15,6 @@ import {
 } from './library'
 import ResourceDialog, { type Action } from './ResourceDialog'
 import './home.css'
-import Sharing from './Sharing'
 
 const icons = {
   dashboard: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
@@ -57,11 +57,21 @@ function Thumbnail({ board: d }: { board: Board }) {
             fill={color[i % 5]}
           />
         ))}
-        {[...(d.texts || []), ...(d.filters || []), ...(d.datePicker ? [d.datePicker] : [])].map(
-          (p, i) => (
-            <rect key={i} x={p.x} y={p.y} width={p.width} height={p.height} rx="6" fill="#dbe2f6" />
-          ),
-        )}
+        {[
+          ...(d.texts || []),
+          ...(d.filters || []),
+          ...(d.datePicker ? [d.datePicker] : []),
+        ].map((p, i) => (
+          <rect
+            key={i}
+            x={p.x}
+            y={p.y}
+            width={p.width}
+            height={p.height}
+            rx="6"
+            fill="#dbe2f6"
+          />
+        ))}
       </svg>
     </div>
   )
@@ -77,7 +87,7 @@ export default function Home({ account = false }: { account?: boolean }) {
   const [query, search] = useState('')
   const [stars, star] = useState(() => readList('favorites'))
   const [dialog, open] = useState<{ kind: Kind; action: Action; entry?: Entry }>()
-  const [sharing, share] = useState<Entry>()
+
   const [token, unlock] = useState('')
   const [missing, notFound] = useState(false)
   useEffect(() => {
@@ -148,7 +158,9 @@ export default function Home({ account = false }: { account?: boolean }) {
               </button>
             ) : (
               <>
-                {lib.admin && !account && <button onClick={() => location.reload()}>권한 해제</button>}
+                {lib.admin && !account && (
+                  <button onClick={() => location.reload()}>권한 해제</button>
+                )}
                 <button onClick={() => open({ kind, action: 'import' })}>JSON 가져오기</button>
                 <button className="primary" onClick={() => open({ kind, action: 'create' })}>
                   ＋ 새 {labels[kind]}
@@ -158,6 +170,7 @@ export default function Home({ account = false }: { account?: boolean }) {
           ) : (
             lib && <span>{lib.shared ? '공유받은 항목' : '읽기 전용'}</span>
           )}
+          <Profile />{' '}
         </div>
         <div className="shelfHead">
           <label className="search">
@@ -178,7 +191,20 @@ export default function Home({ account = false }: { account?: boolean }) {
           <p>목록을 불러오는 중…</p>
         ) : (
           <>
-            {missing && <p role="alert">해당 리소스를 찾을 수 없습니다.</p>}
+            {missing && (
+              <p role="alert">
+                해당 리소스를 찾을 수 없습니다.{' '}
+                {account && (
+                  <a
+                    href={
+                      '?home=access&target=' + encodeURIComponent(kind + '/' + params.get('id'))
+                    }
+                  >
+                    권한 요청
+                  </a>
+                )}
+              </p>
+            )}
             {!entries.length && (
               <div className="empty">
                 {query
@@ -220,11 +246,13 @@ export default function Home({ account = false }: { account?: boolean }) {
                       <span>{info}</span>
                     </a>
                     <div className="rowTools">
-                      {lib.sharing && kind === 'dashboard' && (
+                      {account && (
                         <button
                           className="shareButton"
                           aria-label={name + ' 공유'}
-                          onClick={() => share(entry)}
+                          onClick={() =>
+                            location.assign('?home=access&target=' + encodeURIComponent(key))
+                          }
                         >
                           공유
                         </button>
@@ -247,7 +275,7 @@ export default function Home({ account = false }: { account?: boolean }) {
                 )
               })}
             </div>
-            {sharing && <Sharing entry={sharing} close={() => share(undefined)} />}
+
             {dialog && (
               <ResourceDialog
                 {...dialog}

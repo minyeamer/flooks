@@ -1,3 +1,4 @@
+import { Profile } from '../Profile'
 import { impact } from '../utils/analysis'
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Box, Definition, Result, Selection } from '../types'
@@ -633,6 +634,7 @@ export default function Editor({
           <button className="primary" disabled={!dirty || busy} onClick={() => request()}>
             저장
           </button>
+          <Profile />
         </nav>
       </header>
       {layers && (

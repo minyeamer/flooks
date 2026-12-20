@@ -1,3 +1,4 @@
+import { Profile } from '../Profile'
 import { useComparisonPanels } from './useComparisonPanels'
 import { Views, saved, SortContext } from './Views'
 import { restorePeriod, viewSchema, dashboardLink, type Sorts } from '../utils/analysis'
@@ -443,6 +444,7 @@ export default function Dashboard({ config }: { config: Config }) {
           >
             ↻ 새로고침
           </button>
+          <Profile />
         </nav>
       </header>
       {period && (

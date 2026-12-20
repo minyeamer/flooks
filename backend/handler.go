@@ -97,7 +97,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 		fail(500, warning)
 		return
 	}
-	g, err := s.access(h)
+	g, err := s.access(h, c)
 	if err != nil {
 		fail(503, "sharing unavailable")
 		return

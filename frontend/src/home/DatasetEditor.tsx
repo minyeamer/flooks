@@ -12,6 +12,7 @@ import './dataset.css'
 
 type Preview = { schema: Column[]; bytes: number; rows?: Record<string, unknown>[] }
 type Props = {
+  owner?: string
   entry?: Entry
   suggested: string
   token: string
@@ -56,14 +57,25 @@ function Sql({ text, set }: { text: string; set: (v: string) => void }) {
         wrap="off"
         value={text}
         onChange={(e) => set(e.target.value)}
-        onScroll={(e) => pre.current?.scrollTo(e.currentTarget.scrollLeft, e.currentTarget.scrollTop)}
+        onScroll={(e) =>
+          pre.current?.scrollTo(e.currentTarget.scrollLeft, e.currentTarget.scrollTop)
+        }
       />
     </div>
   )
 }
 
 function Fields({ fields, set }: { fields: FieldRow[]; set: (v: FieldRow[]) => void }) {
-  const options = ['string', 'number', 'date', 'boolean', 'time', 'datetime', 'timestamp', 'metric']
+  const options = [
+    'string',
+    'number',
+    'date',
+    'boolean',
+    'time',
+    'datetime',
+    'timestamp',
+    'metric',
+  ]
   return (
     <>
       <div className="dsScroll">
@@ -124,7 +136,9 @@ function Fields({ fields, set }: { fields: FieldRow[]; set: (v: FieldRow[]) => v
                           value={agg || ''}
                           onChange={(e) =>
                             update({
-                              expression: e.target.value ? e.target.value + '(`' + f.id + '`)' : '',
+                              expression: e.target.value
+                                ? e.target.value + '(`' + f.id + '`)'
+                                : '',
                             })
                           }
                         >
@@ -148,11 +162,13 @@ function Fields({ fields, set }: { fields: FieldRow[]; set: (v: FieldRow[]) => v
                           value={f.format || ''}
                           onChange={(e) => update({ format: e.target.value })}
                         >
-                          {['', 'number', 'compact_ko', 'percent', 'currency_krw', 'date'].map((k) => (
-                            <option key={k} value={k}>
-                              {k || '기본'}
-                            </option>
-                          ))}
+                          {['', 'number', 'compact_ko', 'percent', 'currency_krw', 'date'].map(
+                            (k) => (
+                              <option key={k} value={k}>
+                                {k || '기본'}
+                              </option>
+                            ),
+                          )}
                         </select>
                       </td>
                     </>
@@ -173,7 +189,9 @@ function Fields({ fields, set }: { fields: FieldRow[]; set: (v: FieldRow[]) => v
           </tbody>
         </table>
       </div>
-      <button onClick={() => set([...fields, { id: '', label: '', type: 'string' }])}>＋ 차원</button>
+      <button onClick={() => set([...fields, { id: '', label: '', type: 'string' }])}>
+        ＋ 차원
+      </button>
       <button onClick={() => set([...fields, { id: '', label: '', type: 'metric' }])}>
         ＋ 계산 지표
       </button>
@@ -182,6 +200,7 @@ function Fields({ fields, set }: { fields: FieldRow[]; set: (v: FieldRow[]) => v
 }
 
 export default function DatasetEditor({
+  owner,
   entry,
   suggested,
   token,
@@ -210,6 +229,7 @@ export default function DatasetEditor({
   const headers = {
     ...(token ? { Authorization: 'Bearer ' + token } : {}),
     'Content-Type': 'application/json',
+    ...(owner ? { 'X-Flooks-Owner': encodeURIComponent(owner) } : {}),
   }
   useEffect(() => {
     if (!entry) return
@@ -248,13 +268,17 @@ export default function DatasetEditor({
       }
       if (
         saving &&
-        (!name.trim() || !data.dimensions[dateField] || data.dimensions[dateField].type !== 'date')
+        (!name.trim() ||
+          !data.dimensions[dateField] ||
+          data.dimensions[dateField].type !== 'date')
       )
         throw Error('Name and date dimension required.')
       const body = saving
         ? {
             revision,
-            operations: [{ action: entry ? 'replace' : 'create', resource: 'dataset', id, data }],
+            operations: [
+              { action: entry ? 'replace' : 'create', resource: 'dataset', id, data },
+            ],
           }
         : {
             sqlText: sql,

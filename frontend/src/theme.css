@@ -1,0 +1,279 @@
+.loginTheme {
+  position: fixed;
+  right: 24px;
+  top: 20px;
+}
+.profile {
+  margin-left: 10px;
+  flex: none;
+  position: relative;
+}
+.profile summary {
+  display: grid;
+  place-items: center;
+  list-style: none;
+  width: 36px;
+  height: 36px;
+  background: #384ca9;
+  color: white;
+  font:
+    600 16px 'Pretendard Variable',
+    sans-serif;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.profile summary::-webkit-details-marker {
+  display: none;
+}
+.profile > div {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  width: min(285px, 90vw);
+  padding: 18px;
+  display: grid;
+  gap: 8px;
+  border-radius: 14px;
+  border: 1px solid #dae0ef;
+  background: #fff;
+  box-shadow: 0 12px 40px #152b5326;
+  z-index: 900;
+  color: #263151;
+  font-size: 14px;
+  text-align: left;
+  white-space: normal;
+}
+.studio header .profile > div {
+  position: fixed;
+  top: 50px;
+  right: 16px;
+}
+.profile > div strong {
+  font-size: 15px;
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.profile small {
+  color: #728097;
+  margin-bottom: 6px;
+}
+.profile > div :is(a, button) {
+  display: block;
+  text-decoration: none;
+  text-align: left;
+  padding: 9px;
+  border-radius: 6px;
+  font-weight: 500;
+  color: inherit;
+}
+.profile a:hover {
+  background: #edf0ff;
+}
+.profile > div label,
+.accounts label.switchRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 9px;
+}
+.accounts label.switchRow {
+  padding: 16px 0;
+}
+.accounts label.switchRow input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+select.appearance {
+  padding: 7px;
+  border-radius: 7px;
+  border: 1px solid #cbd3e7;
+  background: white;
+  font: inherit;
+  margin-left: auto;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #101521;
+  --surface: #1b2334;
+  --raised: #252f44;
+  --border: #37435c;
+  --ink: #e4eaf8;
+  --muted: #adb9d3;
+  --accent: #a7bbff;
+}
+[data-theme='dark'] :is(body, .accounts, .library, .workspace, .studio, .shelf, .login) {
+  background: var(--page);
+  color: var(--ink);
+}
+[data-theme='dark']
+  :is(
+    header,
+    .rail,
+    .accountCard,
+    .profile > div,
+    .library .resource,
+    dialog,
+    .studio .inspector,
+    .studio .layers,
+    .picker,
+    .control,
+    .periodButton,
+    .chartSurface,
+    .rangeCalendar,
+    .analysisDialog,
+    .crossBar,
+    .comparisonBar,
+    .filterImpact,
+    .menu,
+    .notice,
+    .trend,
+    .explore,
+    .search,
+    .panel,
+    .dsScroll,
+    .library .manage,
+    .sqlBox
+  ) {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border-color: var(--border) !important;
+}
+[data-theme='dark']
+  :is(.accounts, .library, .studio, header, dialog, article)
+  :is(
+    h1,
+    h2,
+    h3,
+    h4,
+    strong,
+    b:not(.contributionRow b),
+    a,
+    .wordmark,
+    .accountCard > label,
+    .resource code,
+    .control > button,
+    .guide,
+    .layers summary,
+    .calendarDays button,
+    .periodButton,
+    .loading,
+    .accountRow,
+    .analysisHead
+  ) {
+  color: var(--ink) !important;
+}
+[data-theme='dark']
+  :is(.accounts, .library, .studio, dialog, header, article)
+  :is(
+    small,
+    p,
+    code,
+    .info,
+    .calendarDays span,
+    .calendarDays [data-outside='true'],
+    .guide p,
+    .resource span
+  ) {
+  color: var(--muted) !important;
+}
+[data-theme='dark']
+  :is(
+    input:not([type='checkbox']):not([type='color']),
+    textarea,
+    select,
+    .accounts input:read-only,
+    .thumbnail,
+    .manage pre,
+    .rail a[aria-current='page'],
+    .layers > div,
+    .studio .tools,
+    .studio fieldset,
+    .calendarDays [aria-pressed='true'],
+    .crossBar button
+  ) {
+  background: var(--raised) !important;
+  color: var(--ink) !important;
+  border-color: var(--border) !important;
+}
+[data-theme='dark']
+  :is(.accounts, .studio, .library, dialog, header, article)
+  button:not(.primary, .action, .crossCell) {
+  color: var(--ink);
+}
+[data-theme='dark']
+  :is(
+    button:hover,
+    .profile a:hover,
+    .rail a:hover,
+    .studio button[aria-pressed='true'],
+    .accessList button[aria-pressed='true'],
+    .calendarDays [data-edge='true'],
+    .contributionTools [aria-pressed='true']
+  ) {
+  background: #374c82 !important;
+  color: #fff !important;
+}
+[data-theme='dark']
+  :is(.accounts, .library, header, dialog, article, .studio)
+  :is(.primary, .action, .preview) {
+  background: #4b60cb;
+  color: white;
+}
+[data-theme='dark'] article {
+  background: #121b2b !important;
+  color: var(--ink);
+}
+[data-theme='dark'] article [class*='_card_'] {
+  background: #232e45 !important;
+  color: var(--ink) !important;
+}
+[data-theme='dark'] article > strong,
+[data-theme='dark'] article h3 {
+  color: var(--accent) !important;
+}
+[data-theme='dark'] :is(table, tbody, tfoot td, td, tr) {
+  background-color: var(--surface);
+  color: var(--ink);
+  border-color: var(--border);
+}
+[data-theme='dark'] :is(table th, table thead tr, table tfoot td) {
+  background: #313e5b !important;
+  color: var(--ink) !important;
+}
+[data-theme='dark'] tbody tr:nth-child(even) td {
+  background-color: #202b40;
+}
+[data-theme='dark'] tbody tr:hover td {
+  background-color: #2c3953;
+}
+[data-theme='dark'] td[style*='background'] {
+  color: #121729;
+}
+[data-theme='dark'] :is(.error, [role='alert'], .danger) {
+  color: #ff9f9f !important;
+}
+[data-theme='dark'] .sqlBox textarea {
+  background: transparent !important;
+  color: transparent !important;
+  caret-color: white;
+}
+[data-theme='dark'] .sqlBox pre {
+  background: var(--page) !important;
+  color: var(--ink) !important;
+}
+[data-theme='dark'] .sqlBox .keyword {
+  color: #a7baff;
+}
+.cards .shareButton {
+  position: absolute;
+  top: -195px;
+  right: -6px;
+  background: white;
+  box-shadow: 0 1px 6px #27324d26;
+}
+[data-theme='dark'] .cards .shareButton {
+  background: var(--raised);
+}

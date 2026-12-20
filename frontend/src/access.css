@@ -1,0 +1,66 @@
+.accessBody {
+  max-width: 1160px;
+  margin: auto;
+}
+.accessGrid {
+  display: grid;
+  grid-template-columns: minmax(270px, 32%) minmax(0, 1fr);
+  gap: 24px;
+}
+.accessGrid fieldset {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.accessGrid .accountCard {
+  margin: 0;
+  align-self: start;
+  overflow-wrap: anywhere;
+}
+.accessGrid .accountRow {
+  justify-content: flex-start;
+}
+.accessGrid h3 {
+  margin: 26px 0 12px;
+  border-top: 1px solid #dce3f4;
+  padding-top: 18px;
+  height: auto;
+}
+.accessList {
+  max-height: 48vh;
+  overflow: auto;
+  display: grid;
+  gap: 4px;
+}
+.accessList button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.accessList small {
+  color: #cf5432;
+}
+.accessList [aria-pressed='true'] {
+  background: #ebefff;
+}
+.accessGrid input[type='search'] {
+  width: 100%;
+  margin: 18px 0;
+}
+.accessGrid form > .action {
+  margin-top: 14px;
+}
+.accessGrid select {
+  max-width: 100%;
+}
+.accessGrid input {
+  width: 130px;
+}
+@media (max-width: 800px) {
+  .accessGrid {
+    grid-template-columns: 1fr;
+  }
+  .accessList {
+    max-height: 160px;
+  }
+}

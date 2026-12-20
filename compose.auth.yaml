@@ -6,7 +6,6 @@ services:
     environment:
       FLOOKS_AUTH: email
       FLOOKS_ADMIN_EMAIL: ${FLOOKS_ADMIN_EMAIL:?Set initial administrator email}
-      FLOOKS_ALLOWED_DOMAINS: ${FLOOKS_ALLOWED_DOMAINS:-}
       FLOOKS_AUTH_KEY: ${FLOOKS_AUTH_KEY:?Set a random key}
       PGHOST: accounts
       PGUSER: flooks

@@ -11,7 +11,11 @@ export default function App() {
   return (
     <AuthGate>
       {(enabled) =>
-        p.has('dashboard') || (p.size && !p.has('home')) ? <Report /> : <Home account={enabled} />
+        p.has('dashboard') || (p.size && !p.has('home')) ? (
+          <Report />
+        ) : (
+          <Home account={enabled} />
+        )
       }
     </AuthGate>
   )
@@ -34,7 +38,22 @@ function Report() {
     <Dashboard config={config} />
   ) : (
     <p className="notice">
-      {error || '보고서를 불러오는 중…'} {error && <a href="/">홈</a>}
+      {error || '보고서를 불러오는 중…'}{' '}
+      {error && (
+        <>
+          <a href="/">홈</a> ·{' '}
+          <a
+            href={
+              '?home=access&target=' +
+              encodeURIComponent(
+                'dashboard/' + new URLSearchParams(location.search).get('dashboard'),
+              )
+            }
+          >
+            접근 권한 요청
+          </a>
+        </>
+      )}
     </p>
   )
 }

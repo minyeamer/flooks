@@ -1,3 +1,4 @@
+import { api } from '../api'
 import type { Config, Dataset, Definition } from '../types'
 
 export const labels = { dashboard: '대시보드', chart: '차트', dataset: '데이터셋' }
@@ -20,6 +21,7 @@ export type Entry = {
   info: string
 }
 export type Library = {
+  access?: import('../Access').AccessList
   entries: Entry[]
   editor: boolean
   admin: boolean
@@ -129,6 +131,9 @@ export async function loadLibrary(token: string): Promise<Library> {
       `차원 ${Object.keys(d.dimensions).length}개 · 지표 ${Object.keys(d.metrics || {}).length}개`,
     )
   return {
+    access: headers.has('X-Flooks-Sharing')
+      ? await api<import('../Access').AccessList>('access')
+      : undefined,
     entries,
     shared,
     sharing: headers.has('X-Flooks-Sharing'),

@@ -1,3 +1,4 @@
+import { OwnerSelect } from '../Access'
 import DatasetEditor from './DatasetEditor'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { newChart } from '../editor/Properties'
@@ -62,6 +63,8 @@ export default function ResourceDialog({
   const [type, setType] = useState('scorecard')
   const [json, write] = useState('')
   const board = kind === 'dashboard' ? (entry?.data as Board) : undefined
+  const [owner, setOwner] = useState('')
+  const level = entry && lib.access ? lib.access[entry.key]?.level || 0 : 4
   const locked = kind === 'dataset' && !lib.admin
   const creating = mode === 'create' || mode === 'copy'
   const title = labels[kind] + ' ' + verbs[mode]
@@ -139,6 +142,7 @@ export default function ResourceDialog({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          ...(owner ? { 'X-Flooks-Owner': encodeURIComponent(owner) } : {}),
           ...(kind === 'dataset' && token ? { Authorization: 'Bearer ' + token } : {}),
         },
         body: JSON.stringify({ revision: lib.revision, operations }),
@@ -160,7 +164,7 @@ export default function ResourceDialog({
     }
   }
   const ds = lib.datasets[dataset]
-  const editingDataset = kind === 'dataset' && (mode === 'create' || mode === 'edit')
+  const editingDataset = !locked && kind === 'dataset' && (mode === 'create' || mode === 'edit')
   return (
     <dialog
       className={editingDataset ? 'manage studio' : 'manage'}
@@ -177,8 +181,12 @@ export default function ResourceDialog({
           ✕
         </button>
       </div>
+      {(creating || mode === 'import') && (
+        <OwnerSelect list={lib.access} value={owner} set={setOwner} />
+      )}
       {editingDataset ? (
         <DatasetEditor
+          owner={owner}
           entry={entry}
           suggested={suggested}
           token={token}
@@ -208,7 +216,17 @@ export default function ResourceDialog({
                 열기
               </a>
             )}
-            {lib.editor && !locked && (
+            {lib.editor && locked && lib.access && level >= 2 && (
+              <>
+                <button onClick={() => change('edit')}>이름 변경</button>
+                {level >= 3 && (
+                  <button disabled={!!references.length} onClick={() => change('delete')}>
+                    삭제
+                  </button>
+                )}
+              </>
+            )}
+            {lib.editor && !locked && level >= 2 && (
               <>
                 <button onClick={() => change('edit')}>
                   {kind === 'dashboard'
@@ -220,7 +238,7 @@ export default function ResourceDialog({
                 <button onClick={() => change('copy')}>복제</button>
                 <button
                   className="danger"
-                  disabled={!!references.length || lastBoard}
+                  disabled={level < 3 || !!references.length || lastBoard}
                   title={lastBoard ? '마지막 대시보드는 삭제할 수 없습니다.' : undefined}
                   onClick={() => change('delete')}
                 >
@@ -229,7 +247,7 @@ export default function ResourceDialog({
               </>
             )}
             {!locked && <button onClick={() => download(entry)}>JSON 내보내기</button>}
-            {lib.editor && locked && (
+            {lib.editor && !lib.access && locked && (
               <button onClick={() => change('unlock')}>편집 권한 확인</button>
             )}
           </div>

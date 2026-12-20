@@ -1,4 +1,4 @@
-import { useRef, useLayoutEffect } from 'react'
+import { useRef, useLayoutEffect, useState } from 'react'
 import { init, use, type EChartsCoreOption } from 'echarts/core'
 import { LineChart, BarChart } from 'echarts/charts'
 import { TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
@@ -18,12 +18,24 @@ export default function Plot({
   inset?: number
   select?: (index: number, series: string) => void
 }) {
+  const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
+  useLayoutEffect(() => {
+    const observer = new MutationObserver(() =>
+      setDark(document.documentElement.dataset.theme === 'dark'),
+    )
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+    return () => observer.disconnect()
+  }, [])
   const ref = useRef<HTMLDivElement>(null)
   const shade = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    const chart = init(ref.current!, undefined, { renderer: 'svg' })
+    const chart = init(ref.current!, dark ? 'dark' : undefined, { renderer: 'svg' })
     chart.setOption({
       animation: false,
+      backgroundColor: 'transparent',
       textStyle: { fontFamily: 'Pretendard Variable, sans-serif' },
       grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
       ...options,
@@ -38,7 +50,7 @@ export default function Plot({
       brush?.dispose()
       chart.dispose()
     }
-  }, [options, select, axis])
+  }, [options, select, axis, dark])
   return (
     <>
       <div className="plotHeading" style={{ marginRight: inset }}>

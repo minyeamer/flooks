@@ -3,9 +3,8 @@ import { api } from './api'
 import { setAccountStorage } from './home/library'
 import './account.css'
 
-const roles = { viewer: '조회자', editor: '편집자', admin: '관리자' }
-type User = { email: string; role: keyof typeof roles; active: boolean }
-type Session = { enabled: boolean; user?: User }
+import { AccountContext, Appearance, Profile, roles, type Session } from './Profile'
+import Access from './Access'
 type Token = { id: number; name: string; expires: string }
 
 export function AuthGate({ children }: { children: (enabled: boolean) => ReactNode }) {
@@ -20,125 +19,193 @@ export function AuthGate({ children }: { children: (enabled: boolean) => ReactNo
       .catch((e) => fail(e.message))
   }, [])
   if (!session) return <p className="notice">{error || '접속 확인 중…'}</p>
-  if (!session.enabled) return children(false)
-  if (!session.user) return <Login />
-  if (new URLSearchParams(location.search).get('home') === 'account')
-    return <Account user={session.user} />
-  return children(true)
+  if (session.enabled && !session.user) return <Login />
+  const page = new URLSearchParams(location.search).get('home')
+  return (
+    <AccountContext.Provider value={session}>
+      {session.user && page === 'account' ? (
+        <Account session={session} />
+      ) : session.user && page === 'access' ? (
+        <Access />
+      ) : (
+        children(session.enabled)
+      )}
+    </AccountContext.Provider>
+  )
 }
 
 function Login() {
+  const [signup, mode] = useState(false)
   const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
-  const [sent, setSent] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [password, setPassword] = useState('')
+  const [step, set] = useState('')
   const [error, fail] = useState('')
-  const [delay, setDelay] = useState(0)
+  const [busy, wait] = useState(false)
+  const [mfa, toggle] = useState(false)
+  const [delay, tick] = useState(0)
   useEffect(() => {
-    if (!delay) return
-    const timer = window.setTimeout(() => setDelay(delay - 1), 1000)
-    return () => window.clearTimeout(timer)
+    if (delay) {
+      const timer = setTimeout(() => tick(delay - 1), 1000)
+      return () => clearTimeout(timer)
+    }
   }, [delay])
-  async function submit(verify: boolean) {
-    setBusy(true)
+  async function submit(code = '', resend = false) {
     fail('')
+    wait(true)
     try {
-      await api(verify ? 'auth/verify' : 'auth/code', { email, code })
-      if (verify) location.reload()
-      else {
-        setDelay(60)
-        setSent(true)
-        setCode('')
+      const path = signup ? (code ? 'verify' : 'code') : 'login'
+      const data = await api<{ step?: string }>('auth/' + path, {
+        email,
+        password: path === 'code' ? undefined : password,
+        code,
+        mfa,
+      })
+      if (data.step === 'pending') {
+        set('pending')
+        setPassword('')
+        return
       }
-    } catch (e) {
-      fail(
-        verify
-          ? '인증코드가 올바르지 않거나 만료되었습니다.'
-          : '메일을 요청할 수 없습니다. 이메일과 발송 설정을 확인하세요.',
-      )
+      if (data.step === 'challenge' || path === 'code' || resend) {
+        set('code')
+        tick(60)
+        return
+      }
+      location.reload()
+    } catch {
+      fail('이메일, 비밀번호, 인증코드 및 가입 승인 상태를 확인하세요.')
     } finally {
-      setBusy(false)
+      wait(false)
     }
   }
   return (
     <div className="accounts login">
+      <div className="loginTheme">
+        <Appearance />
+      </div>
       <form
         className="accountCard"
         onSubmit={(e) => {
           e.preventDefault()
-          submit(sent)
+          submit(String(new FormData(e.currentTarget).get('code') || ''))
         }}
       >
         <strong>
           <i>F</i> flooks
         </strong>
-        <h1>{sent ? '메일함을 확인하세요' : '이메일로 로그인'}</h1>
-        <p>
-          {sent
-            ? '허용된 주소로 발송된 8자리 코드를 5분 이내에 입력하세요.'
-            : '등록된 이메일로 일회용 인증코드를 받으세요.'}
-        </p>
-        <label>
-          이메일
-          <input
-            type="email"
-            required
-            autoComplete="email"
-            placeholder="이메일 주소"
-            value={email}
-            readOnly={sent}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        {sent && (
-          <label>
-            인증코드
-            <input
-              autoFocus
-              required
-              inputMode="numeric"
-              pattern="[0-9]{8}"
-              maxLength={8}
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </label>
+        <h1>
+          {step === 'pending'
+            ? '가입 승인 대기'
+            : step
+              ? '이메일 인증'
+              : signup
+                ? '회원가입 · 첫 로그인'
+                : '로그인'}
+        </h1>
+        {step === 'pending' ? (
+          <p>이메일 인증을 마쳤습니다. 기본 그룹 가입이 승인되면 로그인하세요.</p>
+        ) : (
+          <>
+            <p>
+              {step
+                ? '메일로 받은 8자리 코드를 5분 안에 입력하세요.'
+                : signup
+                  ? '처음 사용하거나 기존 계정의 비밀번호를 등록하려면 이메일을 인증하세요.'
+                  : '이메일과 비밀번호를 입력하세요.'}
+            </p>
+            <label>
+              이메일
+              <input
+                required
+                type="email"
+                autoComplete="email"
+                value={email}
+                readOnly={!!step}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </label>
+            {(!signup || step) && (
+              <label>
+                {signup ? '새 비밀번호 (12자 이상, 최대 72바이트)' : '비밀번호'}
+                <input
+                  required
+                  type="password"
+                  minLength={12}
+                  autoComplete={signup ? 'new-password' : 'current-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+              </label>
+            )}
+            {step && (
+              <label>
+                인증코드
+                <input
+                  name="code"
+                  autoFocus
+                  required
+                  pattern="[0-9]{8}"
+                  maxLength={8}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                />
+              </label>
+            )}
+            {step && signup && (
+              <label className="switchRow">
+                <input
+                  type="checkbox"
+                  checked={mfa}
+                  onChange={(e) => toggle(e.target.checked)}
+                />
+                로그인 시 이메일 2단계 인증
+              </label>
+            )}
+            {error && <p role="alert">{error}</p>}
+            <button className="action" disabled={busy}>
+              {busy
+                ? '처리 중…'
+                : signup
+                  ? step
+                    ? '인증 및 등록'
+                    : '인증코드 받기'
+                  : '로그인'}
+            </button>
+            {step && (
+              <button
+                type="button"
+                disabled={busy || delay > 0}
+                onClick={() => submit('', true)}
+              >
+                {delay ? delay + '초 후 재전송' : '코드 재전송'}
+              </button>
+            )}
+          </>
         )}
-        {error && <p role="alert">{error}</p>}
-        <button className="action" disabled={busy}>
-          {busy ? '처리 중…' : sent ? '로그인' : '인증코드 받기'}
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            mode(step === 'code' ? signup : !signup)
+            set('')
+            setPassword('')
+            fail('')
+          }}
+        >
+          {step === 'code'
+            ? '다시 입력'
+            : signup
+              ? '로그인으로 돌아가기'
+              : '회원가입 · 첫 로그인'}
         </button>
-        {sent && (
-          <div className="accountRow">
-            <button
-              disabled={busy}
-              type="button"
-              onClick={() => {
-                setSent(false)
-                setCode('')
-                fail('')
-              }}
-            >
-              이메일 변경
-            </button>
-            <button type="button" disabled={busy || delay > 0} onClick={() => submit(false)}>
-              {delay ? delay + '초 후 재전송' : '인증코드 재전송'}
-            </button>
-          </div>
-        )}
       </form>
     </div>
   )
 }
-
-function Account({ user }: { user: User }) {
-  const [users, setUsers] = useState<User[]>([])
+function Account({ session }: { session: Session }) {
+  const user = session.user!
   const [tokens, setTokens] = useState<Token[]>([])
   const [secret, setSecret] = useState('')
   const [error, fail] = useState('')
-  const [email, setEmail] = useState('')
-  const [role, setRole] = useState<User['role']>('viewer')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   async function run(action?: () => Promise<void>) {
@@ -147,7 +214,6 @@ function Account({ user }: { user: User }) {
     try {
       await action?.()
       setTokens(await api<Token[]>('auth/tokens'))
-      if (user.role === 'admin') setUsers(await api<User[]>('auth/users'))
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -157,100 +223,57 @@ function Account({ user }: { user: User }) {
   useEffect(() => {
     run()
   }, [])
-  function save(item: User) {
-    const found = users.find((u) => u.email === item.email)
-    if (found && !confirm(item.email + ' 계정의 세션과 토큰이 모두 해제됩니다. 계속할까요?'))
-      return
-    run(async () => {
-      await api('auth/users', item)
-      setEmail('')
-      setRole('viewer')
-    })
-  }
-  const options = Object.entries(roles).map(([key, label]) => (
-    <option key={key} value={key}>
-      {label}
-    </option>
-  ))
   return (
     <div className="accounts">
       <div className="accountBody">
         <div className="accountRow">
           <a href="/">← Flooks 홈</a>
-          <button
-            disabled={busy}
-            onClick={() =>
-              run(async () => {
-                await api('auth/logout', {})
-                location.replace('/')
-              })
-            }
-          >
-            로그아웃
-          </button>
+          <Profile />{' '}
         </div>
         <h1>내 계정</h1>
         <p>
-          {user.email} · {roles[user.role]}
+          {user.email} · {roles[session.level || 0]}
         </p>
         {error && <p role="alert">{error}</p>}
-        {user.role === 'admin' && (
-          <div className="accountCard">
-            <h2>사용자 관리</h2>
-            <p>주소를 등록하면 해당 사용자가 직접 인증코드를 요청할 수 있습니다.</p>
-            <form
-              className="accountRow"
-              onSubmit={(e) => {
-                e.preventDefault()
-                save({ email: email.trim().toLowerCase(), role, active: true })
-              }}
-            >
-              <input
-                aria-label="사용자 이메일"
-                type="email"
-                placeholder="이메일"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-              <select
-                aria-label="새 사용자 역할"
-                value={role}
-                onChange={(e) => setRole(e.target.value as User['role'])}
-              >
-                {options}
-              </select>
-              <button
-                className="action"
-                disabled={busy || users.some((u) => u.email === email.trim().toLowerCase())}
-              >
-                등록
-              </button>
-            </form>
-            {users.map((u) => (
-              <div key={u.email} className="accountRow entry">
-                <span>
-                  {u.email}
-                  {u.email === user.email ? ' (나)' : ''}
-                </span>
-                <select
-                  aria-label={u.email + ' 역할'}
-                  disabled={busy || u.email === user.email}
-                  value={u.role}
-                  onChange={(e) => save({ ...u, role: e.target.value as User['role'] })}
-                >
-                  {options}
-                </select>
-                <button
-                  disabled={busy || u.email === user.email}
-                  onClick={() => save({ ...u, active: !u.active })}
-                >
-                  {u.active ? '비활성화' : '활성화'}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        <a href="?home=access">관리자 페이지 · 그룹 및 권한 →</a>
+        <form
+          className="accountCard"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const data = new FormData(e.currentTarget)
+            run(async () => {
+              await api('auth/security', {
+                password: data.get('password'),
+                newPassword: data.get('next'),
+                mfa: data.has('mfa'),
+              })
+              location.replace('/')
+            })
+          }}
+        >
+          <h2>비밀번호와 2단계 인증</h2>
+          <label>
+            현재 비밀번호
+            <input required name="password" type="password" autoComplete="current-password" />
+          </label>
+          <label>
+            새 비밀번호 (변경할 때만 12자 이상)
+            <input name="next" type="password" minLength={12} autoComplete="new-password" />
+          </label>
+          <label className="switchRow">
+            <input name="mfa" type="checkbox" defaultChecked={session.mfa} />
+            이메일 2단계 인증
+          </label>
+          <p>
+            {session.forced
+              ? '그룹 정책에 따라 개인 설정과 관계없이 2단계 인증이 필수입니다. '
+              : ''}
+            저장하면 모든 세션과 개인 API 토큰이 종료됩니다.
+          </p>
+          <button className="action" disabled={busy}>
+            저장 후 다시 로그인
+          </button>
+        </form>
         <div className="accountCard">
           <h2>개인 API 토큰</h2>
           <p>현재 계정 권한으로 30일간 사용할 수 있습니다. 발급 직후에만 토큰이 표시됩니다.</p>

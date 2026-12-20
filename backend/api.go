@@ -40,7 +40,11 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	if strings.HasPrefix(path, "sharing/") {
-		s.sharing(w, r, strings.TrimPrefix(path, "sharing/"))
+		s.legacyShare(w, r, strings.TrimPrefix(path, "sharing/"))
+		return
+	}
+	if path == "access" {
+		s.manage(w, r)
 		return
 	}
 	name, id, detail := strings.Cut(path, "/")
@@ -53,7 +57,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	}
 	read := r.Method == "GET"
 	edit := r.URL.Query().Get("view") == "edit"
-	if (!read || edit) && (!s.editor || !canEdit(r)) {
+	if (!read || edit) && (!s.editor || !canEdit(r) && s.accounts == nil) {
 		fail(403, "editor disabled")
 		return
 	}
@@ -154,28 +158,28 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(500, err.Error())
 		return
 	}
-	g, err := s.access(r)
+	original, err := all.validate()
+	if err != nil {
+		fail(400, err.Error())
+		return
+	}
+	g, err := s.access(r, original)
 	if err != nil {
 		fail(503, "sharing unavailable")
 		return
 	}
 	if read {
-		if user.Role == "admin" && !user.pat {
+		if user.Email != "" && !user.pat {
 			w.Header().Set("X-Flooks-Sharing", "enabled")
 		}
-		if s.editor && g == nil {
+		if s.editor && g.writes("/create") {
 			w.Header().Set("X-Flooks-Editor", "enabled")
 			if admin {
 				w.Header().Set("X-Flooks-Dataset-Write", "enabled")
 			}
 		}
 		w.Header().Set("ETag", `"`+rev+`"`)
-		cfg, e := all.validate()
-		if e != nil {
-			fail(400, e.Error())
-			return
-		}
-		cfg = g.visible(cfg)
+		cfg := g.visible(original)
 		if g != nil && kind == "dashboard" && !detail {
 			w.Header().Set("X-Flooks-Shared", "enabled")
 			var editable []string
@@ -190,14 +194,12 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			fail(404, notFound.Error())
 			return
 		}
-		if edit && g != nil && (kind != "dashboard" || !g.edits(id)) {
+		if edit && g != nil && (!detail || !g.writes(kind+"/"+id)) {
 			fail(403, "dashboard edit denied")
 			return
 		}
 		if kind == "dashboard" && detail && edit {
-			if g != nil {
-				cfg = grants{id: "edit"}.visible(cfg)
-			}
+
 			doc, usage, e := all.document(id, rev)
 			if e != nil {
 				fail(404, e.Error())
@@ -211,7 +213,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			}
 			available := map[string]json.RawMessage{}
 			for key, entry := range catalog {
-				if _, used := doc.Charts[key]; !used && g == nil {
+				if _, used := doc.Charts[key]; !used && g.writes("chart/"+key) {
 					available[key] = entry.value
 				}
 			}
@@ -238,7 +240,11 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		} else {
 			for k, v := range entries {
 				if cfg.includes(kind, k) {
-					result[k] = v.value
+					if kind == "dataset" && !g.writes("dataset/"+k) {
+						result[k] = public(cfg)[k]
+					} else {
+						result[k] = v.value
+					}
 				}
 			}
 		}
@@ -262,9 +268,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(409, conflict.Error())
 		return
 	}
-	var original *Config
 	if g != nil {
-		original, err = all.validate()
 		if err != nil || !g.allows(original, b) {
 			fail(403, "dashboard edit denied")
 			return
@@ -272,7 +276,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	}
 	before := maps.Clone(all)
 	for i, op := range b.Operations {
-		if err = all.change(op, admin); err != nil {
+		if err = all.change(op, admin || g != nil && (datasetLabels(original, op) || op.Resource == "dataset" && op.Action == "delete" && g.manages(target(op)))); err != nil {
 			code := 400
 			switch {
 			case errors.Is(err, duplicate):
@@ -324,11 +328,11 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	changes := difference(before, all)
 	code := 200
 	if !b.DryRun {
-		if err = s.clearShares(b.Operations); err != nil {
-			fail(503, "sharing unavailable")
-			return
-		}
-		if err = saveFiles("config", rev, changes); err != nil {
+		if err = s.persist(r, b.Operations, func() error { return saveFiles("config", rev, changes) }); err != nil {
+			if errors.Is(err, denied) {
+				fail(403, err.Error())
+				return
+			}
 			if errors.Is(err, conflict) {
 				fail(409, err.Error())
 			} else {
