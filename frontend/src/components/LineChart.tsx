@@ -4,8 +4,9 @@ import type { Props } from '../types'
 import { format } from '../utils/format'
 import { shift } from '../utils/date'
 import Plot from './Plot'
+import { BrushContext } from './Brush'
 import { CrossContext } from './Cross'
-export default function LineChart({ c, rows, end }: Props) {
+export default function LineChart({ c, d, rows, end }: Props) {
   const sums = new Map<string, number>(),
     series = new Map<string, Map<string, number>>()
   const dates = [...new Set(rows.map((r) => String(r[c.x])))].sort()
@@ -26,6 +27,7 @@ export default function LineChart({ c, rows, end }: Props) {
     const values = series.get(key)!
     values.set(day, (values.get(day) || 0) + Number(r[c.y]))
   }
+  const brush = useContext(BrushContext)
   const pick = useContext(ExploreContext)
   const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[
     c.series
@@ -39,6 +41,18 @@ export default function LineChart({ c, rows, end }: Props) {
       : dates
   return (
     <Plot
+      axis={
+        brush?.dates &&
+        c.x === d.dateField &&
+        days.length > 1 &&
+        days.every((v) => /^\d{4}-\d\d-\d\d$/.test(v))
+          ? {
+              labels: days,
+              selected: brush.interval?.source === c.id ? brush.interval : undefined,
+              apply: (v) => brush.apply(c.id, v),
+            }
+          : undefined
+      }
       title={c.title}
       select={
         pick

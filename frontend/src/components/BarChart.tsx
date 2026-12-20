@@ -3,8 +3,10 @@ import { ExploreContext } from './Explore'
 import type { Props } from '../types'
 import { format } from '../utils/format'
 import Plot from './Plot'
+import { BrushContext } from './Brush'
 import { CrossContext } from './Cross'
 export default function BarChart({ c, d, rows }: Props) {
+  const brush = useContext(BrushContext)
   const pick = useContext(ExploreContext)
   const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[c.x]
   const bottom = c.legend.position === 'bottom'
@@ -27,6 +29,11 @@ export default function BarChart({ c, d, rows }: Props) {
   )
   return (
     <Plot
+      axis={
+        brush && data.length > 1 && data.every((r) => r[c.x] != null && r[c.x] !== '')
+          ? { labels: data.map((r) => String(r[c.x])), apply: (v) => brush.apply(c.id, v) }
+          : undefined
+      }
       title={c.title}
       select={
         pick

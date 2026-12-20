@@ -1,0 +1,57 @@
+.plotHeading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.plotHeading h3 {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rangeButton {
+  color: #354cbc;
+  background: #eef1ff;
+  font-size: 12px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+.rangeDialog {
+  width: min(420px, 94vw);
+  font-weight: 400;
+}
+.rangeActions {
+  margin-top: 20px;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.brushSurface {
+  touch-action: pan-y;
+  cursor: crosshair;
+  user-select: none;
+}
+.brushShade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: #4058cd20;
+  border-inline: 1px solid #4058cd;
+  color: #203786;
+  text-shadow: 0 0 4px white;
+  font-size: 12px;
+  font-weight: 600;
+  overflow: visible;
+  white-space: nowrap;
+  text-align: center;
+}
+.brushShade span {
+  position: absolute;
+  top: 40%;
+  padding: 5px 8px;
+  background: #fff;
+  border-radius: 5px;
+  box-shadow: 0 1px 5px #17245f30;
+}

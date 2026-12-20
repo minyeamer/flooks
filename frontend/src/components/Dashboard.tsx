@@ -16,6 +16,8 @@ import Trend, { TrendContext } from './Trend'
 import Explore, { ExploreContext } from './Explore'
 import { applySelection, type PickValue } from '../utils/explore'
 import Filter from './Filter'
+import { BrushContext } from './Brush'
+import { follows, windowSelection, type Frame } from '../utils/brush'
 import { CrossContext } from './Cross'
 import { accepts, toggleCross, type Cross } from '../utils/cross'
 import { useOptions } from './useOptions'
@@ -25,7 +27,7 @@ import type { Session } from '../editor/model'
 import { batches, loadBatches } from '../utils/queue'
 
 const Panel = memo(Chart)
-const empty: Cross[] = []
+const empty: Frame = { cross: [] }
 
 function initial({ dashboard: d }: Config): Selection {
   const p = new URLSearchParams(location.search)
@@ -57,33 +59,71 @@ export default function Dashboard({ config }: { config: Config }) {
   const [trend, inspect] = useState<Definition>()
   const [pick, select] = useState<PickValue>()
   const [drill, drilling] = useState(false)
-  const [steps, remember] = useState<Cross[][]>([])
-  const cross = steps.at(-1) ?? empty
-  const analysis = useMemo(() => ({ ...sel, cross }), [sel, cross])
+  const [steps, remember] = useState<Frame[]>([])
+  const frame = steps.at(-1) ?? empty
+  const { cross, interval } = frame
+  const base = useMemo(
+    () => windowSelection(config, sel, { cross }).request,
+    [config, sel, cross],
+  )
+  const { request: analysis, paused } = useMemo(
+    () => windowSelection(config, sel, frame),
+    [config, sel, frame],
+  )
   function targets(p: Cross) {
     return Object.keys(charts).filter((id) => accepts(config, id, p))
   }
-  function replaceSteps(next: Cross[][]) {
+  function replaceSteps(next: Frame[]) {
     const after = next.at(-1) ?? empty
     const retry = Object.keys(charts).filter((id) => {
       const relevant = (p: Cross) => accepts(config, id, p)
       return (
         !data[id] ||
-        JSON.stringify(cross.filter(relevant)) !== JSON.stringify(after.filter(relevant))
+        (interval !== after.interval &&
+          (follows(config, id, interval) || follows(config, id, after.interval))) ||
+        JSON.stringify(cross.filter(relevant)) !== JSON.stringify(after.cross.filter(relevant))
       )
     })
     remember(next)
     reload({ retry })
     report('')
   }
-  function push(next: Cross[]) {
+  function commit(next: Frame) {
     replaceSteps([...steps.slice(-39), next])
   }
+  function push(next: Cross[]) {
+    commit({ cross: next, interval })
+  }
+  function applyBrush(source: string, labels: string[]) {
+    const chart = charts[source]
+    if (chart.type === 'bar') {
+      const pick = { source, fields: { [chart.x]: labels } }
+      if (labels.length > 500 || !targets(pick).length) {
+        report('적용 가능한 대상이 없거나 선택한 범주가 500개를 넘습니다.')
+        return
+      }
+      commit({ cross: [...cross.filter((p) => p.source !== source), pick], interval })
+      return
+    }
+    const start = labels[0],
+      end = labels.at(-1)!
+    if (Date.parse(end) - Date.parse(start) >= 90 * 86400000) {
+      report('90일 이내의 구간을 선택하세요.')
+      return
+    }
+    const next = { source, start, end }
+    if (!Object.keys(charts).some((id) => follows(config, id, next))) {
+      report('기본 기간을 사용하는 다른 차트가 없습니다.')
+      return
+    }
+    commit({ cross, interval: next })
+  }
+
   function chooseCross(p: Cross, add: boolean) {
     const ds = datasets[charts[p.source].dataset]
     if (
       p.fields[ds.dateField]?.some(
-        (day) => day < sel.dateRange.start || day > sel.dateRange.end,
+        (day) => day < analysis.dateRange.start || day > analysis.dateRange.end,
       )
     ) {
       report('선택한 날짜가 조회 기간 밖에 있습니다. 기간을 먼저 변경하세요.')
@@ -124,7 +164,10 @@ export default function Dashboard({ config }: { config: Config }) {
   const [choice, compare] = useState<Comparison>(() =>
     initialComparison(new URLSearchParams(location.search), sel.dateRange),
   )
-  const period = comparable.size ? compareRange(sel.dateRange, choice) : undefined
+  const effectiveChoice: Comparison = compareRange(analysis.dateRange, choice)
+    ? choice
+    : { mode: 'previous' }
+  const period = comparable.size ? compareRange(analysis.dateRange, effectiveChoice) : undefined
   const [range, edit] = useState(sel.dateRange)
   useEffect(() => {
     const fn = () => resize(innerWidth)
@@ -133,9 +176,9 @@ export default function Dashboard({ config }: { config: Config }) {
   }, [])
   useEffect(() => {
     const p = new URLSearchParams({ dashboard: d.id, ...sel.dateRange })
-    if (period && choice.mode !== 'previous') {
+    if (comparable.size && choice.mode !== 'previous') {
       p.set('_compare', choice.mode)
-      if (choice.mode === 'custom') p.set('_from', period.start)
+      if (choice.mode === 'custom') p.set('_from', choice.custom!)
     }
     if (sel.batch !== undefined) p.set('_batch', String(sel.batch))
     for (const [k, v] of Object.entries(sel.filters))
@@ -160,10 +203,17 @@ export default function Dashboard({ config }: { config: Config }) {
       new Set(ids.filter((k) => charts[k].type === 'scorecard')),
       visible,
     )
-    void loadBatches(groups, abort.signal, async (list) => {
+    // 같은 기간끼리만 묶어 원본 그래프의 기간을 보존한다.
+    const windows = groups.flatMap((group) => {
+      const common = group.filter((id) => follows(config, id, interval))
+      const original = group.filter((id) => !follows(config, id, interval))
+      return [common, original].filter((list) => list.length)
+    })
+    void loadBatches(windows, abort.signal, async (list) => {
+      const active = follows(config, list[0], interval) ? analysis : base
       try {
         const compareStart =
-          choice.mode !== 'previous' && list.some((id) => comparable.has(id))
+          effectiveChoice.mode !== 'previous' && list.some((id) => comparable.has(id))
             ? period?.start
             : undefined
         const v = await api<Record<string, Result>>(
@@ -171,7 +221,7 @@ export default function Dashboard({ config }: { config: Config }) {
           {
             dashboard: d.id,
             charts: list,
-            ...analysis,
+            ...active,
             compareStart,
             refresh: !!refresh.force,
           },
@@ -180,7 +230,7 @@ export default function Dashboard({ config }: { config: Config }) {
         if (period) {
           for (const id of list) {
             if (comparable.has(id) && v[id]) {
-              v[id].comparisonLabel = comparisons[choice.mode]
+              v[id].comparisonLabel = comparisons[effectiveChoice.mode]
               v[id].comparisonDates =
                 period.start === period.end ? period.start : period.start + ' – ' + period.end
             }
@@ -196,7 +246,7 @@ export default function Dashboard({ config }: { config: Config }) {
       }
     })
     return () => abort.abort()
-  }, [sel, refresh, choice, cross])
+  }, [sel, refresh, choice, frame])
   function change(id: string, v: string[]) {
     reload({})
     set(applySelection(config, sel, id, v))
@@ -262,10 +312,10 @@ export default function Dashboard({ config }: { config: Config }) {
       </header>
       {period && (
         <ComparisonBar
-          key={sel.dateRange.start + choice.mode}
-          choice={choice}
+          key={analysis.dateRange.start + effectiveChoice.mode}
+          choice={effectiveChoice}
           period={period}
-          start={sel.dateRange.start}
+          start={analysis.dateRange.start}
           apply={(next) => {
             compare(next)
             // 비교와 무관한 완료된 표와 그래프는 그대로 유지한다.
@@ -280,14 +330,14 @@ export default function Dashboard({ config }: { config: Config }) {
           config={config}
           sel={analysis}
           card={trend}
-          choice={choice}
+          choice={effectiveChoice}
           close={() => inspect(undefined)}
         />
       )}
       {pick && (
         <Explore
           config={config}
-          sel={analysis}
+          sel={follows(config, pick.chart.id, interval) ? analysis : base}
           pick={pick}
           close={() => select(undefined)}
           apply={() => {
@@ -302,6 +352,18 @@ export default function Dashboard({ config }: { config: Config }) {
       {!!steps.length && (
         <div className="crossBar">
           교차 필터
+          {interval && (
+            <>
+              <button title="날짜 구간 해제" onClick={() => commit({ cross })}>
+                {charts[interval.source].title || interval.source} · {interval.start} –{' '}
+                {interval.end} ×
+              </button>
+              {!!paused.length && <small>기간 충돌로 일시 중지 · {paused.join(', ')}</small>}
+              {effectiveChoice !== choice && (
+                <small>직접 지정한 비교일 대신 직전 기간 적용 중</small>
+              )}
+            </>
+          )}
           {cross.map((p) => {
             const chart = charts[p.source]
             const ds = datasets[chart.dataset]
@@ -416,20 +478,24 @@ export default function Dashboard({ config }: { config: Config }) {
               label={datasets[f.dataset].dimensions[f.field].label}
             />
           ))}
-          <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
-            <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
-              <ExploreContext.Provider value={onPick}>
-                {d.panels.map((p, i) => {
-                  const c = panels[i]
-                  return (
-                    <section key={i} data-chart={c.id} style={place(p)}>
-                      <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
-                    </section>
-                  )
-                })}
-              </ExploreContext.Provider>
-            </CrossContext.Provider>
-          </TrendContext.Provider>
+          <BrushContext.Provider
+            value={{ interval, dates: !d.datePicker.single, apply: applyBrush }}
+          >
+            <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
+              <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
+                <ExploreContext.Provider value={onPick}>
+                  {d.panels.map((p, i) => {
+                    const c = panels[i]
+                    return (
+                      <section key={i} data-chart={c.id} style={place(p)}>
+                        <Panel key={c.id} c={c} d={datasets[c.dataset]} result={data[c.id]} />
+                      </section>
+                    )
+                  })}
+                </ExploreContext.Provider>
+              </CrossContext.Provider>
+            </TrendContext.Provider>
+          </BrushContext.Provider>
         </article>
       </main>
     </>
