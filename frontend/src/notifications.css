@@ -1,0 +1,93 @@
+button.bell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex: none;
+  border-radius: 50%;
+  color: inherit;
+  background: transparent;
+  vertical-align: middle;
+}
+.bell span {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 12px;
+  font: 600 11px/17px sans-serif;
+  background: #ce314c;
+  color: white;
+}
+dialog.inbox {
+  width: min(460px, 94vw);
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.inboxTools,
+.inboxItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+.inboxTools button[aria-pressed='true'] {
+  background: #4058cd;
+  color: white;
+}
+.inboxTools button:last-child:not([aria-pressed]) {
+  margin-left: auto;
+}
+.inboxItem {
+  border-top: 1px solid var(--border, #dce2f2);
+  font-size: 14px;
+}
+.inboxItem > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.inboxItem > button:last-child:not(:first-child) {
+  flex: none;
+}
+.inbox button.inboxTarget {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  color: inherit;
+  white-space: normal;
+  background: transparent;
+  padding: 5px 9px;
+  border-left: 3px solid transparent;
+  border-radius: 3px;
+  opacity: 1;
+}
+.inboxItem[data-new='true'] button.inboxTarget {
+  border-left-color: var(--accent, #4058cd);
+  background: color-mix(in srgb, #6684ff 10%, transparent);
+}
+.inbox time {
+  font-size: 12px;
+  opacity: 0.8;
+}
+.inbox form {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.inbox form label {
+  margin: 0;
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.inbox form :is(select, input) {
+  width: 100%;
+  min-width: 0;
+}
+.inbox p {
+  font-size: 14px;
+  line-height: 1.5;
+}

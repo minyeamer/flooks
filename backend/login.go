@@ -122,7 +122,7 @@ func (a *accounts) enroll(in loginInput) (string, error) {
 	}
 	if !active || d.role(everyone, in.Email) == 0 {
 		d[everyone].Requests[in.Email] = viewer
-		if e = record(tx, in.Email, everyone, "request", in.Email, auditState{}, auditState{Pending: viewer}); e != nil {
+		if e = d.record(tx, in.Email, everyone, "request", in.Email, auditState{}, auditState{Pending: viewer}); e != nil {
 			return "", e
 		}
 		if e = d.write(tx); e != nil {

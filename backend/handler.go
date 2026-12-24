@@ -76,6 +76,10 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	reply := func(v any) { json.NewEncoder(w).Encode(v) }
 	fail := func(code int, msg string) { w.WriteHeader(code); reply(Row{"error": msg}) }
 	path := strings.TrimPrefix(h.URL.Path, "/api/")
+	if path == "v1/notifications" {
+		s.notifications(w, h)
+		return
+	}
 	if path == "docs" || strings.HasPrefix(path, "v1/") {
 		if path == "v1/exports" || path == "v1/trend" || path == "v1/drill" || path == "v1/query" || path == "v1/values" || path == "v1/health" || h.Method == "GET" && strings.HasPrefix(path, "v1/dashboards/") && h.URL.Query().Get("view") == "render" {
 			path = strings.TrimPrefix(path, "v1/")
@@ -227,7 +231,11 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 		fail(400, "unknown filter")
 		return
 	}
-	reply(s.query(ctx, c, r))
+	result := s.query(ctx, c, r)
+	if u := current(h); s.accounts != nil && u.Email != "" && !u.pat && ctx.Err() == nil {
+		s.accounts.evaluateAlerts(ctx, u.Email, c, d, result)
+	}
+	reply(result)
 }
 
 func (s *Server) query(ctx context.Context, c *Config, r Request) Row {

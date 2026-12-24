@@ -13,6 +13,9 @@ func sendCode(email, code string) error {
 	return sendMail(email, code, "login")
 }
 func sendMail(email, code, purpose string) error {
+	return deliver(email, "Flooks "+purpose+" code", code+"\r\nValid for 5 minutes.")
+}
+func deliver(email, subject, body string) error {
 	host, port, from := os.Getenv("SMTP_HOST"), os.Getenv("SMTP_PORT"), address(os.Getenv("SMTP_FROM"))
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 5*time.Second)
 	if err != nil {
@@ -45,7 +48,7 @@ func sendMail(email, code, purpose string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: Flooks %s code\r\n\r\n%s\r\nValid for 5 minutes.\r\n", from, email, purpose, code); err != nil {
+	if _, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\n\r\n%s\r\n", from, email, subject, body); err != nil {
 		return err
 	}
 	return w.Close()

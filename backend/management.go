@@ -119,7 +119,7 @@ func (d directory) change(tx *sql.Tx, actor string, x decision) error {
 	if x.Key == everyone && x.Action == "remove" {
 		for key, r := range d {
 			if key != everyone && (r.Members[subject] > 0 || r.Requests[subject] > 0) {
-				if err := record(tx, actor, key, "remove", subject, r.state("remove", subject), auditState{}); err != nil {
+				if err := d.record(tx, actor, key, "remove", subject, r.state("remove", subject), auditState{}); err != nil {
 					return err
 				}
 			}
@@ -162,7 +162,7 @@ func (d directory) change(tx *sql.Tx, actor string, x decision) error {
 			}
 		}
 	}
-	return record(tx, actor, x.Key, x.Action, subject, before, d[x.Key].state(x.Action, subject))
+	return d.record(tx, actor, x.Key, x.Action, subject, before, d[x.Key].state(x.Action, subject))
 }
 
 // 파일 저장 실패 시 소유자 변경도 롤백한다.
@@ -209,7 +209,7 @@ func (s *Server) persist(r *http.Request, ops []operation, save func() error) er
 		default:
 			continue
 		}
-		if err := record(tx, actor, key, op.Action, "", before, d[key].state(op.Action, "")); err != nil {
+		if err := d.record(tx, actor, key, op.Action, "", before, d[key].state(op.Action, "")); err != nil {
 			return err
 		}
 	}

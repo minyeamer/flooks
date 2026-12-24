@@ -1,0 +1,142 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log"
+	"math"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func alertType(c *Config, a Chart) string {
+	if a.Type != "scorecard" {
+		return ""
+	}
+	if c.Datasets[a.Dataset].Metrics[a.Metric].Format == "date" || a.Format == "date" {
+		return "stale"
+	}
+	return "below"
+}
+func alertSettings(db *sql.DB, c *Config, user string, levels map[string]int, x notificationInput) (Row, error) {
+	if x.Action != "" {
+		id, ok := strings.CutPrefix(x.Scope, "chart/")
+		a, exists := c.Charts[id]
+		if !ok || !exists || levels[x.Scope] == 0 || x.Kind == "" || x.Kind != "failure" && alertType(c, a) != x.Kind {
+			return nil, denied
+		}
+		if x.Action == "unsubscribe" {
+			_, e := db.Exec("DELETE FROM alert_rules WHERE recipient=$1 AND scope=$2 AND kind=$3", user, x.Scope, x.Kind)
+			return Row{"ok": true}, e
+		}
+		if x.Kind == "stale" && (x.Threshold < 0 || x.Threshold > 3650 || math.Trunc(x.Threshold) != x.Threshold) {
+			return nil, denied
+		}
+		_, e := db.Exec(`INSERT INTO alert_rules(recipient,scope,kind,threshold) VALUES($1,$2,$3,$4)
+ ON CONFLICT(recipient,scope,kind) DO UPDATE SET threshold=excluded.threshold,triggered=false
+ WHERE alert_rules.threshold<>excluded.threshold`, user, x.Scope, x.Kind, x.Threshold)
+		return Row{"ok": true}, e
+	}
+	options := map[string]Row{}
+	for id, a := range c.Charts {
+		key := "chart/" + id
+		if title, ok := notificationTitle(c, levels, key); ok {
+			options[key] = Row{"title": title, "type": alertType(c, a)}
+		}
+	}
+	rows, e := db.Query("SELECT scope,kind,threshold FROM alert_rules WHERE recipient=$1 ORDER BY scope,kind", user)
+	if e != nil {
+		return nil, e
+	}
+	defer rows.Close()
+	rules := []Row{}
+	for rows.Next() {
+		var key, kind string
+		var threshold float64
+		if e = rows.Scan(&key, &kind, &threshold); e != nil {
+			return nil, e
+		}
+		if options[key] != nil {
+			rules = append(rules, Row{"scope": key, "kind": kind, "threshold": threshold})
+		}
+	}
+	return Row{"options": options, "rules": rules}, rows.Err()
+}
+
+// 오류나 누락된 수치를 0으로 간주하지 않는다.
+func alertCondition(kind string, threshold float64, result Row, today string) (bool, bool) {
+	if kind == "failure" {
+		return result["error"] != nil, true
+	}
+	if result["error"] != nil || result["value"] == nil {
+		return false, false
+	}
+	raw := fmt.Sprint(result["value"])
+	if kind == "stale" {
+		date, e := time.Parse(time.DateOnly, raw)
+		day, err := time.Parse(time.DateOnly, today)
+		return day.Sub(date).Hours() > threshold*24, e == nil && err == nil
+	}
+	n, e := strconv.ParseFloat(raw, 64)
+	return n < threshold, e == nil && !math.IsNaN(n) && !math.IsInf(n, 0)
+}
+
+func (a *accounts) evaluateAlerts(ctx context.Context, user string, c *Config, d Dashboard, result Row) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := a.checkAlerts(ctx, user, c, d, result); err != nil && ctx.Err() == nil {
+		log.Print("alert evaluation failed")
+	}
+}
+func (a *accounts) checkAlerts(ctx context.Context, user string, c *Config, d Dashboard, result Row) error {
+	zone, err := time.LoadLocation(d.Timezone)
+	if err != nil {
+		return err
+	}
+	today := time.Now().In(zone).Format(time.DateOnly)
+	rows, err := a.db.QueryContext(ctx, "SELECT scope,kind,threshold,triggered FROM alert_rules WHERE recipient=$1", user)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type transition struct {
+		key, kind string
+		threshold float64
+		active    bool
+	}
+	var changes []transition
+	for rows.Next() {
+		var v transition
+		var previous bool
+		if err = rows.Scan(&v.key, &v.kind, &v.threshold, &previous); err != nil {
+			return err
+		}
+		id := strings.TrimPrefix(v.key, "chart/")
+		r, ok := result[id].(Row)
+		if !ok || v.kind != "failure" && alertType(c, c.Charts[id]) != v.kind {
+			continue
+		}
+		v.active, ok = alertCondition(v.kind, v.threshold, r, today)
+		if ok && v.active != previous {
+			changes = append(changes, v)
+		}
+	}
+	if rows.Err() != nil {
+		return rows.Err()
+	}
+	for _, v := range changes {
+		kind := v.kind
+		if !v.active {
+			kind += "_recovered"
+		}
+		_, err = a.db.ExecContext(ctx, `WITH changed AS (
+ UPDATE alert_rules SET triggered=$4 WHERE recipient=$1 AND scope=$2 AND kind=$3 AND threshold=$5 AND triggered<>$4 RETURNING recipient,scope)
+ INSERT INTO notifications(recipient,scope,kind) SELECT recipient,scope,$6 FROM changed`, user, v.key, v.kind, v.active, v.threshold, kind)
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}

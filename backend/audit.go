@@ -34,13 +34,17 @@ func (r *rules) state(action, subject string) auditState {
 	}
 }
 
-func record(tx *sql.Tx, actor, key, action, subject string, before, after auditState) error {
+func (d directory) record(tx *sql.Tx, actor, key, action, subject string, before, after auditState) error {
 	raw, err := json.Marshal([]auditState{before, after})
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec("INSERT INTO access_events(actor,scope,action,subject,changes) VALUES($1,$2,$3,$4,$5)", actor, key, action, subject, string(raw))
-	return err
+	var id int64
+	err = tx.QueryRow("INSERT INTO access_events(actor,scope,action,subject,changes) VALUES($1,$2,$3,$4,$5) RETURNING id", actor, key, action, subject, string(raw)).Scan(&id)
+	if err != nil {
+		return err
+	}
+	return d.notify(tx, id, key, action, subject, before, after)
 }
 
 func (d directory) canAudit(key, user string) bool {

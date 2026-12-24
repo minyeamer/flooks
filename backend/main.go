@@ -44,6 +44,9 @@ func main() {
 		log.Fatal(e)
 	}
 	s.accounts = auth
+	if auth != nil && localMailbox() {
+		go auth.signupMail()
+	}
 	mux.Handle("/api/", auth.wrap(http.HandlerFunc(s.handle)))
 	mux.Handle("/", http.FileServer(http.Dir("dist")))
 	addr := os.Getenv("LISTEN")

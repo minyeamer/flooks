@@ -113,6 +113,19 @@ func (a *accounts) migrate(admin string) error {
  id bigserial PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
  actor text NOT NULL, scope text NOT NULL, action text NOT NULL, subject text NOT NULL, changes jsonb NOT NULL);
  CREATE INDEX IF NOT EXISTS access_events_scope ON access_events(scope,id DESC);
+ CREATE TABLE IF NOT EXISTS notifications(
+ id bigserial PRIMARY KEY, recipient text NOT NULL REFERENCES accounts(email),
+ event_id bigint REFERENCES access_events(id), scope text NOT NULL, kind text NOT NULL,
+ level int NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ read_at timestamptz, mail_due timestamptz, attempts int NOT NULL DEFAULT 0,
+ UNIQUE(recipient,event_id));
+ CREATE INDEX IF NOT EXISTS notifications_user ON notifications(recipient,id DESC);
+ CREATE INDEX IF NOT EXISTS notifications_unread ON notifications(recipient) WHERE read_at IS NULL;
+ CREATE INDEX IF NOT EXISTS notifications_mail ON notifications(mail_due) WHERE mail_due IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS alert_rules(
+ recipient text NOT NULL REFERENCES accounts(email), scope text NOT NULL, kind text NOT NULL,
+ threshold double precision NOT NULL, triggered boolean NOT NULL DEFAULT false,
+ PRIMARY KEY(recipient,scope,kind));
  CREATE TABLE IF NOT EXISTS access_policy(id int PRIMARY KEY CHECK(id=1), doc jsonb NOT NULL);
  LOCK TABLE access_policy IN EXCLUSIVE MODE;`)
 	if e != nil {

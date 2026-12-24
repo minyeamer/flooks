@@ -1,3 +1,4 @@
+import Notifications from './Notifications'
 import { createContext, useContext, useEffect, useState, useRef } from 'react'
 import { api } from './api'
 import './theme.css'
@@ -58,31 +59,34 @@ export function Profile() {
   }, [])
   const email = s.user?.email
   return (
-    <details ref={ref} className="profile">
-      <summary aria-label="사용자 프로필">{email?.[0]?.toUpperCase() || 'F'}</summary>
-      <div>
-        <strong>{email || '로컬 모드'}</strong>
-        {email && (
-          <>
-            <small>기본 그룹 · {roles[s.level || 0]}</small>
-            <a href="?home=account">계정 설정</a>
-            <a href="?home=access">관리자 페이지 · 그룹 및 권한</a>
-          </>
-        )}
-        <label>
-          화면 테마 <Appearance />
-        </label>
-        {email && (
-          <button
-            onClick={async () => {
-              await api('auth/logout', {})
-              location.replace('/')
-            }}
-          >
-            로그아웃
-          </button>
-        )}
-      </div>
-    </details>
+    <>
+      {email && <Notifications key={email} />}
+      <details ref={ref} className="profile">
+        <summary aria-label="사용자 프로필">{email?.[0]?.toUpperCase() || 'F'}</summary>
+        <div>
+          <strong>{email || '로컬 모드'}</strong>
+          {email && (
+            <>
+              <small>기본 그룹 · {roles[s.level || 0]}</small>
+              <a href="?home=account">계정 설정</a>
+              <a href="?home=access">관리자 페이지 · 그룹 및 권한</a>
+            </>
+          )}
+          <label>
+            화면 테마 <Appearance />
+          </label>
+          {email && (
+            <button
+              onClick={async () => {
+                await api('auth/logout', {})
+                location.replace('/')
+              }}
+            >
+              로그아웃
+            </button>
+          )}
+        </div>
+      </details>
+    </>
   )
 }
