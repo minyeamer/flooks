@@ -1,6 +1,9 @@
 .tableViewport.regular {
   height: calc(100% - 32px);
 }
+.tableViewport.scrollingColumns {
+  overscroll-behavior-x: none;
+}
 .tableViewport.scrollingRows {
   overscroll-behavior-y: none;
 }
