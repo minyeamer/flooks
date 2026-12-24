@@ -1,10 +1,9 @@
+import Modal from './Modal'
 import {
   createContext,
   lazy,
   Suspense,
-  useEffect,
   useLayoutEffect,
-  useRef,
   useState,
 } from 'react'
 import type { Config, Selection, Definition } from '../types'
@@ -31,7 +30,6 @@ export default function Trend({
   choice: Comparison
   close: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const dataset = config.datasets[card.dataset]
   const metric = dataset.metrics[card.metric]
   const fixed =
@@ -53,11 +51,6 @@ export default function Trend({
   const start = span ? shift(end, 1 - span) : sel.dateRange.start
   const prior = card.comparison ? compareRange({ start, end }, choice) : undefined
   const compareStart = prior?.start
-  useEffect(() => {
-    const el = dialog.current!
-    el.showModal()
-    return () => el.close()
-  }, [])
   // 새 날짜에 이전 응답이 한 프레임 표시되지 않도록 그리기 전에 초기화한다.
   useLayoutEffect(() => {
     const controller = new AbortController()
@@ -129,9 +122,8 @@ export default function Trend({
     ],
   }
   return (
-    <dialog
+    <Modal
       className="explore trend"
-      ref={dialog}
       aria-labelledby="trendTitle"
       onCancel={close}
     >
@@ -217,6 +209,6 @@ export default function Trend({
           </div>
         </>
       )}
-    </dialog>
+    </Modal>
   )
 }

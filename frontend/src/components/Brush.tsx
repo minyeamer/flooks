@@ -1,4 +1,5 @@
-import { createContext, useLayoutEffect, useRef, useState } from 'react'
+import Modal from './Modal'
+import { createContext, useRef, useState } from 'react'
 import type { ECharts } from 'echarts/core'
 import { axisSlice, nearest, type Interval } from '../utils/brush'
 import './brush.css'
@@ -14,9 +15,6 @@ export type Axis = { labels: string[]; selected?: Interval; apply: (values: stri
 export function RangeButton({ axis, title }: { axis: Axis; title: string }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
-  useLayoutEffect(() => {
-    if (open) dialog.current?.showModal()
-  }, [open])
   const [from, start] = useState(0)
   const [to, end] = useState(0)
   const { labels, selected } = axis
@@ -37,7 +35,7 @@ export function RangeButton({ axis, title }: { axis: Axis; title: string }) {
         구간 선택
       </button>
       {open && (
-        <dialog
+        <Modal
           onClose={() => setOpen(false)}
           className="explore rangeDialog"
           ref={dialog}
@@ -79,7 +77,7 @@ export function RangeButton({ axis, title }: { axis: Axis; title: string }) {
               <button className="primary">구간 적용</button>
             </div>
           </form>
-        </dialog>
+        </Modal>
       )}
     </>
   )

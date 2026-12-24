@@ -20,6 +20,7 @@ type Props = {
   references: Entry[]
   busy: boolean
   wait: (v: boolean) => void
+  markChanged: () => void
 }
 const template = 'SELECT @start_date AS day, 1 AS amount'
 const syntax =
@@ -208,6 +209,7 @@ export default function DatasetEditor({
   references,
   busy,
   wait,
+  markChanged,
 }: Props) {
   const [base, load] = useState<Source>()
   const [original, remember] = useState('')
@@ -365,6 +367,7 @@ export default function DatasetEditor({
               ))}
               <button
                 onClick={() => {
+                  markChanged()
                   bind(params.filter((_, j) => i !== j))
                   show(undefined)
                 }}
@@ -375,6 +378,7 @@ export default function DatasetEditor({
           ))}
           <button
             onClick={() => {
+              markChanged()
               bind([...params, ['', '0']])
               show(undefined)
             }}
@@ -405,7 +409,13 @@ export default function DatasetEditor({
       </div>
       <div>
         {tab === '필드' ? (
-          <Fields fields={fields} set={set} />
+          <Fields
+            fields={fields}
+            set={(next) => {
+              markChanged()
+              set(next)
+            }}
+          />
         ) : tab === '참조' ? (
           references.length ? (
             references.map((r) => (
@@ -424,6 +434,7 @@ export default function DatasetEditor({
           <>
             <button
               onClick={() => {
+                markChanged()
                 set(importFields(fields, preview.schema))
                 view('필드')
               }}

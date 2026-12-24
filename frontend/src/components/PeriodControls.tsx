@@ -1,3 +1,4 @@
+import Modal from './Modal'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -74,7 +75,6 @@ function Calendar({
   const today = shift(yesterday(zone), 1)
   useLayoutEffect(() => {
     const el = dialog.current!
-    el.showModal()
     function position() {
       const r = anchor.getBoundingClientRect()
       el.style.left =
@@ -89,7 +89,6 @@ function Calendar({
     window.addEventListener('resize', position)
     return () => {
       window.removeEventListener('resize', position)
-      el.close()
     }
   }, [anchor])
   function select(day: string) {
@@ -117,21 +116,11 @@ function Calendar({
   const count = (Date.parse(range.end) - Date.parse(range.start)) / 86400000 + 1
   const valid = validRange(draft)
   return (
-    <dialog
+    <Modal
       ref={dialog}
       aria-label={def.label + ' 기간 선택'}
       className="rangeCalendar"
       onCancel={close}
-      onClick={(e) => {
-        const r = e.currentTarget.getBoundingClientRect()
-        if (
-          e.clientX < r.left ||
-          e.clientX > r.right ||
-          e.clientY < r.top ||
-          e.clientY > r.bottom
-        )
-          close()
-      }}
     >
       <div className="calendarHead">
         <b>{def.label}</b>
@@ -229,6 +218,6 @@ function Calendar({
           적용
         </button>
       </div>
-    </dialog>
+    </Modal>
   )
 }

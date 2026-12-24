@@ -1,3 +1,4 @@
+import Modal from './Modal'
 import { createContext, useRef, useState } from 'react'
 import { readList, storeList } from '../home/library'
 import {
@@ -94,7 +95,7 @@ export function Views({
       >
         저장된 보기
       </button>
-      <dialog className="analysisDialog" ref={dialog} aria-label="저장된 보기">
+      <Modal manual className="analysisDialog" ref={dialog} aria-label="저장된 보기">
         <div className="analysisHead">
           <h2>저장된 보기</h2>
           <button onClick={() => dialog.current?.close()}>닫기</button>
@@ -183,7 +184,7 @@ export function Views({
           보고서 링크 복사
         </button>
         <p role="status">{message}</p>
-      </dialog>
+      </Modal>
     </>
   )
 }

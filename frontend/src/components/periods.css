@@ -1,7 +1,16 @@
 .periodComparison {
-  height: 100%;
-  overflow: auto;
   font-variant-numeric: tabular-nums;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.periodComparison > .contributionTools {
+  flex: none;
+}
+.periodComparison > :is(.comparison, .contribution) {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
 }
 .periodComparison td,
 .periodComparison th {

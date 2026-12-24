@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import Modal from '../components/Modal'
+import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { link, type Entry } from './library'
 import './sharing.css'
@@ -11,7 +12,6 @@ type Member = {
 }
 
 export default function Sharing({ entry, close }: { entry: Entry; close: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const [users, set] = useState<Member[]>()
   const [busy, wait] = useState(false)
   const [notice, say] = useState('')
@@ -19,7 +19,6 @@ export default function Sharing({ entry, close }: { entry: Entry; close: () => v
   const [query, search] = useState('')
   const path = 'sharing/' + encodeURIComponent(entry.id)
   useEffect(() => {
-    ref.current?.showModal()
     api<Member[]>(path)
       .then(set)
       .catch((e) => fail(e.message))
@@ -39,9 +38,8 @@ export default function Sharing({ entry, close }: { entry: Entry; close: () => v
   }
   const list = users?.filter((u) => u.email.includes(query.trim().toLowerCase()))
   return (
-    <dialog
+    <Modal
       className="shareBox"
-      ref={ref}
       aria-labelledby="shareTitle"
       onCancel={(e) => {
         e.preventDefault()
@@ -114,6 +112,6 @@ export default function Sharing({ entry, close }: { entry: Entry; close: () => v
           링크 복사
         </button>
       </div>
-    </dialog>
+    </Modal>
   )
 }

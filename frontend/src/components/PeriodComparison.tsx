@@ -1,3 +1,4 @@
+import TableViewport from './TableViewport'
 import { useState } from 'react'
 import { Contribution } from './Contribution'
 import { lazy, Suspense } from 'react'
@@ -156,42 +157,44 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
       {detail && additive?.length ? (
         <Contribution c={c} d={d} sides={sides} metrics={additive} />
       ) : (
-        <table aria-label={c.title}>
-          <thead>
-            <tr>
-              {c.rows.map((k) => (
-                <th key={k}>{d.dimensions[k].label}</th>
-              ))}
-              {c.metrics.map((k) =>
-                [
-                  ...labels,
-                  '차이',
-                  ...(d.metrics[k].format === 'percent' ? [] : ['증감률']),
-                ].map((label, i) => (
-                  <th key={k + i} className="num">
-                    {d.metrics[k].label} · {label}
-                  </th>
-                )),
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {pairs.map(({ left, right }, i) => (
-              <tr key={i}>{row(left, right)}</tr>
-            ))}
-          </tbody>
-          {c.showTotals && (
-            <tfoot>
+        <TableViewport variant="comparison">
+          <table aria-label={c.title}>
+            <thead>
               <tr>
-                {row(
-                  sides[0].find((r) => r._depth === 0),
-                  sides[1].find((r) => r._depth === 0),
-                  true,
+                {c.rows.map((k) => (
+                  <th key={k}>{d.dimensions[k].label}</th>
+                ))}
+                {c.metrics.map((k) =>
+                  [
+                    ...labels,
+                    '차이',
+                    ...(d.metrics[k].format === 'percent' ? [] : ['증감률']),
+                  ].map((label, i) => (
+                    <th key={k + i} className="num">
+                      {d.metrics[k].label} · {label}
+                    </th>
+                  )),
                 )}
               </tr>
-            </tfoot>
-          )}
-        </table>
+            </thead>
+            <tbody>
+              {pairs.map(({ left, right }, i) => (
+                <tr key={i}>{row(left, right)}</tr>
+              ))}
+            </tbody>
+            {c.showTotals && (
+              <tfoot>
+                <tr>
+                  {row(
+                    sides[0].find((r) => r._depth === 0),
+                    sides[1].find((r) => r._depth === 0),
+                    true,
+                  )}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </TableViewport>
       )}
     </div>
   )

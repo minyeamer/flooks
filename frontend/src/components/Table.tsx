@@ -1,5 +1,5 @@
+import TableViewport from './TableViewport'
 import { SortContext } from './Views'
-import './table.css'
 import { Cell, CrossContext } from './Cross'
 import { cellPick } from '../utils/cross'
 import { useContext, useState } from 'react'
@@ -29,7 +29,7 @@ export default function Table({ c, d, rows }: Props) {
     )
   return (
     <>
-      <div className="scroll" style={{ height: 'calc(100% - 32px)' }}>
+      <TableViewport variant="regular">
         <table aria-label={c.title} className={c.rowHeight ? 'ruledTable' : undefined}>
           <colgroup>
             {fields.map((k) => (
@@ -121,7 +121,7 @@ export default function Table({ c, d, rows }: Props) {
             </tfoot>
           )}
         </table>
-      </div>
+      </TableViewport>
       <footer>
         {all.length ? page * n + 1 : 0} – {Math.min(all.length, (page + 1) * n)} / {all.length}
         <button disabled={!page} onClick={() => go(page - 1)}>

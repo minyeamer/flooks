@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import Modal from './Modal'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { Config, Definition, Selection, Row } from '../types'
 import { api } from '../api'
 import { format } from '../utils/format'
@@ -43,7 +44,6 @@ export default function Explore({
   close: () => void
   apply: () => void
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const { chart: c, step } = pick
   const ds = config.datasets[c.dataset]
   const metrics = c.type === 'line' ? [c.y] : c.metrics
@@ -52,9 +52,6 @@ export default function Explore({
   const [result, show] = useState<{ rows: Row[]; more: boolean }>()
   const [error, fail] = useState('')
   const fields = groups(config, c, path)
-  useEffect(() => {
-    ref.current?.showModal()
-  }, [])
   useEffect(() => {
     if (!group) return
     const abort = new AbortController()
@@ -79,7 +76,7 @@ export default function Explore({
     choose(field)
   }
   return (
-    <dialog ref={ref} className="explore" aria-label="교차 필터 및 드릴다운" onCancel={close}>
+    <Modal className="explore" aria-label="교차 필터 및 드릴다운" onCancel={close}>
       <div className="exploreHead">
         <h2>{c.title || ds.name}</h2>
         <button onClick={close} aria-label="닫기">
@@ -184,6 +181,6 @@ export default function Explore({
           </>
         ))
       )}
-    </dialog>
+    </Modal>
   )
 }

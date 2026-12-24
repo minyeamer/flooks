@@ -1,3 +1,4 @@
+import Modal from '../components/Modal'
 import { useEffect, useRef, useState } from 'react'
 import type { Selection } from '../types'
 import { api } from '../api'
@@ -27,7 +28,6 @@ export default function DeveloperTools({
   close,
   apply,
 }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const original = element(item, draft)
   const initial = JSON.stringify(original, null, 2)
@@ -43,14 +43,11 @@ export default function DeveloperTools({
   const id = item.box.chart
 
   useEffect(() => {
-    const el = dialog.current!
-    el.showModal()
     api<{ components: { schemas: Parameters<typeof suggestions>[0] } }>('openapi.json')
       .then((spec) =>
         setWords(suggestions(spec.components.schemas, item.kind, session.datasets)),
       )
       .catch(() => notify('자동완성 목록을 불러올 수 없습니다.'))
-    return () => el.close()
   }, [item.kind, session])
 
   function edit(value: string) {
@@ -133,9 +130,8 @@ export default function DeveloperTools({
       : ''
   const stats = report?.execution
   return (
-    <dialog
+    <Modal
       className="devTools"
-      ref={dialog}
       onCancel={(e) => {
         e.preventDefault()
         cancel()
@@ -291,6 +287,6 @@ export default function DeveloperTools({
           캔버스에 적용
         </button>
       </div>
-    </dialog>
+    </Modal>
   )
 }

@@ -1,3 +1,32 @@
+.tableViewport.regular {
+  height: calc(100% - 32px);
+}
+.tableViewport.scrollingRows {
+  overscroll-behavior-y: none;
+}
+.tableViewport :is(thead, tfoot) {
+  position: static;
+  box-shadow: none;
+}
+.tableViewport :is(thead th, tfoot td) {
+  position: sticky;
+  z-index: 1;
+  background: var(--surface, white);
+}
+.tableViewport thead th {
+  top: 0;
+  background: #c5cae9;
+}
+.tableViewport.pivot thead th {
+  background: white;
+}
+.tableViewport.pivot thead tr + tr th {
+  top: var(--first-row);
+}
+.tableViewport tfoot td {
+  bottom: 0;
+  box-shadow: 0 -1px var(--border, #dfe4f0);
+}
 .ruledTable th {
   height: 44px;
   padding: 4px 6px;

@@ -1,3 +1,4 @@
+import Modal from './Modal'
 import { useRef, useState } from 'react'
 import type { Config, Result } from '../types'
 import type { Job } from './usePanelData'
@@ -47,7 +48,7 @@ export function PanelInfo({
   return (
     <>
       <button onClick={() => ref.current?.showModal()}>조회 정보</button>
-      <dialog className="analysisDialog" ref={ref} aria-label="조회 정보">
+      <Modal manual className="analysisDialog" ref={ref} aria-label="조회 정보">
         <div className="analysisHead">
           <h2>패널별 조회 정보</h2>
           <button onClick={() => ref.current?.close()}>닫기</button>
@@ -103,7 +104,7 @@ export function PanelInfo({
         ) : (
           <p>추가 조건 없음</p>
         )}
-      </dialog>
+      </Modal>
     </>
   )
 }

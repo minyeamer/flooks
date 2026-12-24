@@ -1,6 +1,7 @@
+import Modal from '../components/Modal'
 import { OwnerSelect } from '../Access'
 import DatasetEditor from './DatasetEditor'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { newChart } from '../editor/Properties'
 import { fresh } from '../editor/model'
 import {
@@ -55,7 +56,6 @@ export default function ResourceDialog({
   authorize,
   close,
 }: Props) {
-  const ref = useRef<HTMLDialogElement>(null)
   const [mode, change] = useState(action)
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
@@ -93,9 +93,15 @@ export default function ResourceDialog({
         return kind === 'dataset' && 'dataset' in v && v.dataset === entry.id
       })
     : []
-  useEffect(() => {
-    ref.current?.showModal()
-  }, [])
+  const changed = useRef(false)
+  function markChanged() {
+    changed.current = true
+  }
+  function dismiss() {
+    if (busy) return
+    if (changed.current && !confirm('저장하지 않은 변경을 버릴까요?')) return
+    close()
+  }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy || mode === 'detail') return
@@ -166,18 +172,21 @@ export default function ResourceDialog({
   const ds = lib.datasets[dataset]
   const editingDataset = !locked && kind === 'dataset' && (mode === 'create' || mode === 'edit')
   return (
-    <dialog
+    <Modal
       className={editingDataset ? 'manage studio' : 'manage'}
-      ref={ref}
       aria-label={title}
+      onChangeCapture={(e) => {
+        if (mode !== 'unlock' && !(e.target instanceof HTMLInputElement && e.target.type === 'date'))
+          markChanged()
+      }}
       onCancel={(e) => {
         e.preventDefault()
-        if (!busy) close()
+        dismiss()
       }}
     >
       <div className="shelfHead">
         <h2>{title}</h2>
-        <button type="button" disabled={busy} aria-label="닫기" onClick={close}>
+        <button type="button" disabled={busy} aria-label="닫기" onClick={dismiss}>
           ✕
         </button>
       </div>
@@ -194,6 +203,7 @@ export default function ResourceDialog({
           references={references}
           busy={busy}
           wait={wait}
+          markChanged={markChanged}
         />
       ) : mode === 'detail' && entry ? (
         <>
@@ -399,7 +409,7 @@ export default function ResourceDialog({
               </div>
             )}
             <div className="commands">
-              <button type="button" onClick={close}>
+              <button type="button" onClick={dismiss}>
                 취소
               </button>
               <button className={mode === 'delete' ? 'danger' : 'primary'}>
@@ -409,6 +419,6 @@ export default function ResourceDialog({
           </fieldset>
         </form>
       )}
-    </dialog>
+    </Modal>
   )
 }

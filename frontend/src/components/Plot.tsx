@@ -82,7 +82,7 @@ export default function Plot({
   return (
     <>
       <div className="plotHeading" style={{ marginRight: inset }}>
-        <h3>{title}</h3>
+        <h3 tabIndex={title ? 0 : undefined}>{title}</h3>
         {axis && <RangeButton axis={axis} title={title} />}
       </div>
       <div style={{ height: 'calc(100% - 25px)', position: 'relative' }}>

@@ -1,3 +1,4 @@
+import TableViewport from './TableViewport'
 import { Cell } from './Cross'
 import { useState } from 'react'
 import type { Props, Row } from '../types'
@@ -98,7 +99,7 @@ export default function PivotTable({ c, d, rows }: Props) {
           .map((k) => (d.dimensions[k] || d.metrics[k]).label)
           .join(' / ')}
       </div>
-      <div className="scroll pivot">
+      <TableViewport variant="pivot">
         <table aria-label={c.title}>
           <thead>
             <tr>
@@ -190,7 +191,7 @@ export default function PivotTable({ c, d, rows }: Props) {
             </tfoot>
           )}
         </table>
-      </div>
+      </TableViewport>
     </>
   )
 }

@@ -130,6 +130,7 @@ export default function Dashboard({ config }: { config: Config }) {
   )
   const frame = steps.at(-1) ?? empty
   const { cross, interval } = frame
+  const filtering = !!interval || cross.length > 0
   const dates = useMemo(
     () => resolveRanges(defs, sel.dateRange, overrides, d.timezone, root),
     [d, sel.dateRange, overrides],
@@ -419,6 +420,9 @@ export default function Dashboard({ config }: { config: Config }) {
               ),
             }}
           />
+          {!filtering && !!steps.length && (
+            <button onClick={() => replaceSteps(steps.slice(0, -1))}>교차 필터 해제 취소</button>
+          )}
           <PanelInfo config={config} jobs={jobs} pending={pending} data={data} names={names} />
           {!!failed.length && Object.keys(data).length === ready.length && (
             <button onClick={() => reload({ retry: failed })}>
@@ -482,7 +486,7 @@ export default function Dashboard({ config }: { config: Config }) {
           }}
         />
       )}
-      {!!steps.length && (
+      {filtering && (
         <div className="crossBar">
           교차 필터
           {interval && (
