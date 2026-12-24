@@ -1,3 +1,4 @@
+import { seriesColor } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
@@ -34,6 +35,8 @@ export default function LineChart({ c, d, rows, end }: Props) {
     c.series
   ]
   const bottom = c.legend.position === 'bottom'
+  const dayLabel = (s: string) =>
+    format(s, c.xFormat === 'MM/DD' ? 'md' : 'text', null, c.columnStyles?.[c.x])
   const days =
     c.timeRange.days && /^\d{4}-/.test(dates[0])
       ? Array.from({ length: c.timeRange.days }, (_, i) =>
@@ -52,8 +55,10 @@ export default function LineChart({ c, d, rows, end }: Props) {
         ]}
         count={days.length}
         row={(i, f) => [
-          f && c.xFormat === 'MM/DD' ? days[i].slice(5).replace('-', '/') : days[i],
-          ...[...series.values()].map((v) => metricCell(v.get(days[i]), f, c.tooltipFormat)),
+          f ? dayLabel(days[i]) : days[i],
+          ...[...series.values()].map((v) =>
+            metricCell(v.get(days[i]), f, c.tooltipFormat, c.decimals, c.columnStyles?.[c.y]),
+          ),
         ]}
         note={c.topN ? '상위 ' + c.topN + '개 시리즈' + (c.other ? ' 및 기타' : '') : undefined}
       />
@@ -86,17 +91,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
         }
         inset={c.inset}
         options={{
-          color: [
-            '#2679ff',
-            '#ff9844',
-            '#af74ef',
-            '#93bd42',
-            '#f868a3',
-            '#5859bb',
-            '#e4b46c',
-            '#b2c4e0',
-            '#319996',
-          ],
+          color: [...series.keys()].map((name) => seriesColor(c, name)),
           grid: {
             top: bottom ? 6 : c.inset ? 54 : 46,
             bottom: bottom ? 54 : 6,
@@ -121,7 +116,8 @@ export default function LineChart({ c, d, rows, end }: Props) {
             trigger: 'axis',
             confine: true,
             renderMode: 'richText',
-            valueFormatter: (v: number) => format(v, c.tooltipFormat),
+            valueFormatter: (v: number) =>
+              format(v, c.tooltipFormat, c.decimals, c.columnStyles?.[c.y]),
           },
           xAxis: {
             type: 'category',
@@ -129,14 +125,15 @@ export default function LineChart({ c, d, rows, end }: Props) {
             boundaryGap: false,
             axisLabel: {
               fontSize: 11,
-              formatter: (s: string) =>
-                c.xFormat === 'MM/DD' ? s.slice(5).replace('-', '/') : s,
+              formatter: dayLabel,
             },
           },
           yAxis: {
             type: 'value',
             splitNumber: 4,
-            axisLabel: { formatter: (n: number) => format(n, c.yFormat) },
+            axisLabel: {
+              formatter: (n: number) => format(n, c.yFormat, c.decimals, c.columnStyles?.[c.y]),
+            },
           },
           series: [...series].map(([name, v]) => ({
             name,

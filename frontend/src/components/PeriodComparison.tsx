@@ -1,3 +1,4 @@
+import { seriesColor, cellStyle, rowRule } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
@@ -53,6 +54,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
         )
         return {
           type: 'line',
+          itemStyle: { color: seriesColor(c, key || labels[i]) },
           name: labels[i] + (series.length > 1 ? ' · ' + key : ''),
           data: axis.map((_, n) => values.get(days[i][n]) ?? null),
           symbolSize: 6,
@@ -71,8 +73,12 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
           count={axis.length}
           row={(i, f) => [
             axis[i],
-            ...days.map((side) => side[i]),
-            ...lines.map((line) => metricCell(line.data[i], f, c.tooltipFormat)),
+            ...days.map((side) =>
+              f && side[i] ? format(side[i], 'text', null, c.columnStyles?.[c.x]) : side[i],
+            ),
+            ...lines.map((line) =>
+              metricCell(line.data[i], f, c.tooltipFormat, c.decimals, c.columnStyles?.[c.y]),
+            ),
           ]}
           note={c.topN ? '상위 ' + c.topN + '개 시리즈' : undefined}
         />
@@ -98,16 +104,25 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
                     (v) =>
                       v.seriesName +
                       '   ' +
-                      (days[v.seriesIndex % 2][v.dataIndex] ?? '—') +
+                      format(
+                        days[v.seriesIndex % 2][v.dataIndex],
+                        'text',
+                        null,
+                        c.columnStyles?.[c.x],
+                        '—',
+                      ) +
                       '   ' +
-                      format(v.value, c.tooltipFormat),
+                      format(v.value, c.tooltipFormat, c.decimals, c.columnStyles?.[c.y]),
                   )
                   .join('\n'),
             },
             xAxis: { type: 'category', data: axis, boundaryGap: false },
             yAxis: {
               type: 'value',
-              axisLabel: { formatter: (v: number) => format(v, c.yFormat || 'compact_ko') },
+              axisLabel: {
+                formatter: (v: number) =>
+                  format(v, c.yFormat || 'compact_ko', c.decimals, c.columnStyles?.[c.y]),
+              },
             },
             series: lines,
           }}
@@ -141,27 +156,52 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
     const { delta, rate } = differences(left?.[k], right?.[k], points)
     return [left?.[k], right?.[k], delta, ...(points ? [] : [rate])].map((value, i) => ({
       value,
-      display:
-        value == null
-          ? '—'
-          : format(value, i === 3 ? 'percent' : kind) + (points && i === 2 ? 'p' : ''),
+      display: format(
+        value,
+        i === 3 ? 'percent' : kind,
+        c.decimals,
+        i === 3 || (points && i === 2)
+          ? { ...c.columnStyles?.[k], format: i === 3 ? 'percent' : 'points' }
+          : c.columnStyles?.[k],
+        '—',
+      ),
     }))
   }
   function exportRow(f: boolean, left?: Row, right?: Row, total = false) {
     return [
-      ...c.rows.map((k, i) => (total ? (i ? '' : '전체 합계') : (left ?? right)?.[k])),
+      ...c.rows.map((k, i) =>
+        total
+          ? i
+            ? ''
+            : '전체 합계'
+          : f
+            ? format((left ?? right)?.[k], 'text', null, c.columnStyles?.[k], '—')
+            : (left ?? right)?.[k],
+      ),
       ...c.metrics.flatMap((k) =>
         comparisonValues(k, left, right).map((v) => (f ? v.display : v.value)),
       ),
     ]
   }
   function row(left?: Row, right?: Row, total = false) {
+    const highlight =
+      rowRule(c, [...c.rows, ...c.metrics], left ?? right ?? {}, total) ??
+      rowRule(c, c.metrics, right ?? {}, total)
     return (
       <>
         {total ? (
-          <td colSpan={c.rows.length}>전체 합계</td>
+          <td style={cellStyle(undefined, 0, true, highlight)} colSpan={c.rows.length}>
+            전체 합계
+          </td>
         ) : (
-          c.rows.map((k) => <td key={k}>{(left ?? right)?.[k] ?? '—'}</td>)
+          c.rows.map((k) => (
+            <td
+              key={k}
+              style={cellStyle(c.columnStyles?.[k], (left ?? right)?.[k], false, highlight)}
+            >
+              {format((left ?? right)?.[k], 'text', null, c.columnStyles?.[k], '—')}
+            </td>
+          ))
         )}
         {c.metrics.map((k) => {
           return comparisonValues(k, left, right).map(({ value: v, display }, i) => (
@@ -175,6 +215,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
                       ? 'var(--increase, #c73738)'
                       : 'var(--decrease, #2865c4)'
                     : undefined,
+                ...cellStyle(c.columnStyles?.[k], v, total, highlight),
               }}
             >
               {display}

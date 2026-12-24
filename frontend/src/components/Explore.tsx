@@ -13,13 +13,15 @@ export function Dimension({
   chart,
   field,
   value,
+  children,
 }: {
   chart: Definition
   field: string
+  children: React.ReactNode
   value: Row[string]
 }) {
   const pick = useContext(ExploreContext)
-  if (!pick || value == null || value === '') return <>{value}</>
+  if (!pick || value == null || value === '') return <>{children}</>
   return (
     <button
       type="button"
@@ -27,7 +29,7 @@ export function Dimension({
       title={String(value) + ' · 교차 필터 및 드릴다운'}
       onClick={() => pick({ chart, step: { field, value: String(value) } })}
     >
-      {value}
+      {children}
     </button>
   )
 }
@@ -52,6 +54,7 @@ export default function Explore({
   const [group, choose] = useState('')
   const [result, show] = useState<{ rows: Row[]; more: boolean }>()
   const [error, fail] = useState('')
+  const label = (r: Row) => format(r[group], 'text', null, c.columnStyles?.[group], '—')
   const fields = groups(config, c, path)
   useEffect(() => {
     if (!group) return
@@ -147,9 +150,15 @@ export default function Explore({
               headers={[ds.dimensions[group].label, ...metrics.map((m) => ds.metrics[m].label)]}
               count={result.rows.length}
               row={(i, f) => [
-                result.rows[i][group],
+                f ? label(result.rows[i]) : result.rows[i][group],
                 ...metrics.map((m) =>
-                  metricCell(result.rows[i][m], f, ds.metrics[m].format, c.decimals),
+                  metricCell(
+                    result.rows[i][m],
+                    f,
+                    ds.metrics[m].format,
+                    c.decimals,
+                    c.columnStyles?.[m],
+                  ),
                 ),
               ]}
               note={result.more ? '첫 번째 지표 상위 100개만 포함합니다.' : undefined}
@@ -180,15 +189,15 @@ export default function Explore({
                               move([...path, { field: group, value: String(r[group]) }])
                             }
                           >
-                            {r[group]} ›
+                            {label(r)} ›
                           </button>
                         ) : (
-                          (r[group] ?? '—')
+                          label(r)
                         )}
                       </td>
                       {metrics.map((m) => (
                         <td className="num" key={m}>
-                          {format(r[m], ds.metrics[m].format, c.decimals)}
+                          {format(r[m], ds.metrics[m].format, c.decimals, c.columnStyles?.[m])}
                         </td>
                       ))}
                     </tr>

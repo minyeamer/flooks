@@ -1,3 +1,4 @@
+import type { ColumnStyle } from '../types'
 import { createContext, useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { api } from '../api'
@@ -13,8 +14,9 @@ export function metricCell(
   formatted: boolean,
   kind?: string,
   decimals?: number | null,
+  style?: ColumnStyle,
 ) {
-  return formatted && value != null ? format(value, kind, decimals) : value
+  return formatted ? format(value, kind, decimals, style, '') : value
 }
 export function changeCell(
   now: number | null | undefined,

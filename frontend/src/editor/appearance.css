@@ -1,0 +1,32 @@
+.formatPreview {
+  border-radius: 8px;
+  border: 1px solid var(--border, #dce1ed);
+  overflow: auto;
+  max-height: 160px;
+  margin: 10px 0;
+}
+.formatPreview output {
+  display: block;
+  padding: 5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+[data-theme='dark']
+  :is(
+    .formatPreview output,
+    article [class*='_card_'],
+    table td,
+    table th
+  )[style*='--rule-color'] {
+  background: color-mix(in srgb, var(--rule-color) 32%, var(--surface)) !important;
+  box-shadow: inset 3px 0 var(--rule-color);
+}
+[data-theme='dark']
+  :is(
+    .formatPreview output,
+    article [class*='_card_'],
+    table td,
+    table th
+  )[style*='--field-ink'] {
+  color: color-mix(in srgb, var(--field-ink) 25%, white) !important;
+}

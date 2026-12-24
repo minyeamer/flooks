@@ -22,17 +22,33 @@ export type Picker = Box & {
 }
 export type Presets = Record<string, Partial<Definition['style']>>
 export type ColumnStyle = {
+  heatMin?: number
+  heatMax?: number
+  format?: string
+  decimals?: number
+  ungrouped?: boolean
+  parentheses?: boolean
+  zero?: string
+  empty?: string
+  background?: string
+  textColor?: string
   width?: number
   wrap?: boolean
   hideTotal?: boolean
   align?: 'left' | 'center' | 'right' | ''
   rules?: {
-    operator: 'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'contains'
+    operator:
+      'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'contains' | 'between' | 'empty' | 'starts' | 'ends'
+    upper?: string
+    textColor?: string
+    totals?: boolean
+    row?: boolean
     value: string
     color: string
   }[]
 }
 export type Definition = {
+  seriesColors?: Record<string, string>
   rowHeight?: number
   preset?: string
   columnStyles?: Record<string, ColumnStyle>

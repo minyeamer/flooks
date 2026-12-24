@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { types } from '../home/library'
-import { conversions, resolvedChart } from '../utils/chart'
+import { format } from '../utils/format'
+import './appearance.css'
+import {
+  conversions,
+  resolvedChart,
+  copyStyle,
+  styleFields,
+  seriesColor,
+  cellStyle,
+} from '../utils/chart'
 import type { Definition, Dataset, ColumnStyle } from '../types'
 import { fresh, key, type Draft, type Item, type Session } from './model'
 
@@ -319,7 +328,24 @@ export function Properties({ session: s, draft, item, patch, chart, tab, commit 
   if (tab === '스타일')
     return (
       <>
-        <Appearance {...{ draft, c, commit, chart }} />
+        {pick(
+          '서식 가져오기',
+          '',
+          {
+            '': '같은 유형의 차트 선택',
+            ...Object.fromEntries(
+              Object.values(draft.charts)
+                .filter((x) => x.id !== c.id && x.type === c.type)
+                .map((x) => [x.id, x.title || x.id]),
+            ),
+          },
+          (id) => {
+            if (id) chart(copyStyle(draft.charts[id], c))
+          },
+        )}
+        <p>데이터 연결을 유지하고 같은 이름의 필드에 서식을 복사합니다.</p>
+        <Appearance key={c.id} {...{ draft, c, commit, chart }} />
+        {(line || bar) && <Series key={c.id} {...{ c, update, metrics }} />}
         {c.type === 'table' &&
           field(
             '최소 행 높이 (px)',
@@ -346,9 +372,13 @@ export function Properties({ session: s, draft, item, patch, chart, tab, commit 
             )}
           </>
         )}
-        {!card && !line && !bar && (
-          <Columns {...{ c, update }} names={{ ...dims, ...metrics }} />
-        )}
+        <Columns
+          key={'fields-' + c.id}
+          c={resolvedChart(c, draft.presets)}
+          d={d}
+          update={update}
+          names={{ ...dims, ...metrics }}
+        />
       </>
     )
   return (
@@ -588,9 +618,11 @@ function Appearance({
               ? '이 대시보드에서 같은 프리셋을 쓰는 차트에 반영됩니다.'
               : '개별 값이 우선합니다. 초기화하면 공통 값을 사용합니다.'}
           </p>
-          {!common && <button onClick={() => save({})}>개별 설정 전체 초기화</button>}
         </>
       )}
+      <button onClick={() => save({})}>
+        {common ? '공통 설정 전체 초기화' : '개별 설정 전체 초기화'}
+      </button>
       {fields.map((k) => {
         const color = k === 'color' || k === 'background'
         const fallback = k === 'color' ? '#353943' : card ? '#eceff8' : '#ffffff'
@@ -626,101 +658,327 @@ function Appearance({
   )
 }
 
+function Series({
+  c,
+  metrics,
+  update,
+}: {
+  c: Definition
+  metrics: Options
+  update: (v: Partial<Definition>) => void
+}) {
+  const [name, set] = useState('')
+  const colors = c.seriesColors || {}
+  const line = c.type === 'line'
+  const keys = line ? Object.keys(colors) : c.metrics
+  const change = (k: string, color?: string) => {
+    const next = { ...colors }
+    if (color) next[k] = color
+    else delete next[k]
+    update({ seriesColors: next })
+  }
+  return (
+    <>
+      <h4>시리즈 색상</h4>
+      {line && (
+        <div className="tools">
+          {field('시리즈 이름', name, set, 'text', '범례에 표시되는 이름')}
+          <button
+            disabled={!name.trim() || Object.hasOwn(colors, name.trim())}
+            onClick={() => {
+              change(name.trim(), seriesColor(c, name.trim()))
+              set('')
+            }}
+          >
+            추가
+          </button>
+        </div>
+      )}
+      {keys.map((k) => (
+        <div key={k} className="styleField">
+          {field(line ? k : metrics[k], seriesColor(c, k), (v) => change(k, v), 'color')}
+          <button disabled={!Object.hasOwn(colors, k)} onClick={() => change(k)}>
+            초기화
+          </button>
+        </div>
+      ))}
+    </>
+  )
+}
+
 function Columns({
+  d,
   c,
   names,
   update,
 }: {
   c: Definition
+  d: Dataset
   names: Options
   update: (v: Partial<Definition>) => void
 }) {
   const [selected, select] = useState('')
-  const fields = [...c.rows, ...c.metrics]
+  const [sample, setSample] = useState<string>()
+  const [sum, setSum] = useState(false)
+  const fields = styleFields(c)
+  const table = c.type === 'table' || c.type === 'pivot'
   const k = fields.includes(selected) ? selected : fields[0]
   if (!k) return null
+  const numeric = !!d.metrics[k] && d.metrics[k].format !== 'date'
+  const example = sample ?? (numeric ? '-12345678.9' : '2026-12-24')
+  const kind = numeric
+    ? (c.type === 'scorecard'
+        ? c.format || d.metrics[k].format
+        : c.type === 'line'
+          ? c.tooltipFormat
+          : c.type === 'bar'
+            ? c.denominator
+              ? 'percent'
+              : 'number'
+            : d.metrics[k].format) || 'number'
+    : c.type === 'line' && c.xFormat === 'MM/DD'
+      ? 'md'
+      : 'text'
   const v = c.columnStyles?.[k] || {},
     rules = v.rules || []
   const change = (patch: ColumnStyle) =>
     update({ columnStyles: { ...c.columnStyles, [k]: { ...v, ...patch } } })
   return (
     <>
-      <h4>열 서식</h4>
-      {pick('대상 열', k, Object.fromEntries(fields.map((f) => [f, names[f]])), select)}
+      <h4>{table ? '열 서식' : '표시 형식'}</h4>
+      {pick('대상 열', k, Object.fromEntries(fields.map((f) => [f, names[f]])), (key) => {
+        select(key)
+        setSample(undefined)
+        setSum(false)
+      })}
+      <div
+        className="formatPreview"
+        style={{
+          background: c.style?.background,
+          color: c.style?.color,
+          padding: c.style?.padding ?? 10,
+        }}
+      >
+        <span style={{ fontSize: c.style?.titleSize || 13 }}>{names[k]}</span>
+        <output style={{ fontSize: c.style?.valueSize || 18, ...cellStyle(v, example, sum) }}>
+          {format(example, kind, c.decimals, v, '—')}
+        </output>
+      </div>
+      {field('미리보기 값', example, setSample)}
+      {table && numeric && flag('합계 미리보기', sum, setSum)}
       {pick(
-        '가로 정렬',
-        v.align || '',
-        { '': '기본값', left: '왼쪽', center: '가운데', right: '오른쪽' },
-        (align) => change({ align: align as ColumnStyle['align'] }),
+        '표시 형식',
+        v.format || '',
+        numeric
+          ? { ...formats, man: '만 단위', eok: '억 단위', points: '퍼센트포인트' }
+          : {
+              '': '기본값',
+              date: '연-월-일',
+              ym: '연-월',
+              ymd: '연. 월. 일.',
+              weekday: '연. 월. 일. (요일)',
+              md: '월/일',
+            },
+        (format) => change({ format }),
       )}
-      {c.type === 'table' &&
-        field(
-          '열 너비 (px)',
-          v.width || '',
-          (value) => change({ width: Math.max(0, Math.floor(+value)) || undefined }),
-          'number',
-          '자동',
-        )}
-      {flag('줄바꿈', !!v.wrap, (wrap) => change({ wrap }))}
-      {c.metrics.includes(k) && (
+      {numeric && (
         <>
-          {flag('열 합계 표시', !v.hideTotal, (on) => change({ hideTotal: !on }))}
-          {c.type === 'pivot' && (
-            <>
-              {flag('히트맵', !!c.heatmap?.[k], (on) => {
-                const heatmap = { ...c.heatmap }
-                if (on) heatmap[k] = '#acdaff'
-                else delete heatmap[k]
-                update({ heatmap })
-              })}
-              {c.heatmap?.[k] &&
-                field(
-                  '색상',
-                  c.heatmap[k],
-                  (color) => update({ heatmap: { ...c.heatmap, [k]: color } }),
-                  'color',
-                )}
-            </>
+          {field(
+            '소수 자릿수',
+            v.decimals ?? '',
+            (s) =>
+              change({
+                decimals: s === '' ? undefined : Math.min(12, Math.max(0, Math.floor(+s))),
+              }),
+            'number',
+            '자동',
           )}
+          {flag('천 단위 구분', !v.ungrouped, (on) => change({ ungrouped: !on }))}
+          {flag('음수 괄호 표시', !!v.parentheses, (parentheses) => change({ parentheses }))}
+          {flag('0 대체 표시', v.zero != null, (on) => change({ zero: on ? '—' : undefined }))}
+          {v.zero != null && field('0 표시', v.zero, (zero) => change({ zero }))}
         </>
       )}
-      <h4>조건부 서식</h4>
-      <p>위에서부터 처음 일치한 조건의 배경색을 적용합니다.</p>
-      {rules.map((r, i) => {
-        const patch = (a: Partial<typeof r>) =>
-          change({ rules: rules.map((o, j) => (i === j ? { ...o, ...a } : o)) })
-        return (
-          <div className="condition" key={i}>
-            {pick(
-              '조건',
-              r.operator,
-              {
-                eq: '일치',
-                contains: '포함',
-                lt: '미만',
-                lte: '이하',
-                gt: '초과',
-                gte: '이상',
-              },
-              (operator) => patch({ operator: operator as typeof r.operator }),
-            )}
-            <div className="tools">
-              {field('기준값', r.value, (value) => patch({ value }))}
-              {field('셀 배경색', r.color, (color) => patch({ color }), 'color')}
-            </div>
-            <button onClick={() => change({ rules: rules.filter((_, j) => i !== j) })}>
-              규칙 삭제
-            </button>
-          </div>
-        )
-      })}
+      {flag('빈 값 대체 표시', v.empty != null, (on) =>
+        change({ empty: on ? '—' : undefined }),
+      )}
+      {v.empty != null && field('빈 값 표시', v.empty, (empty) => change({ empty }))}
       <button
-        onClick={() =>
-          change({ rules: [...rules, { operator: 'lte', value: '0', color: '#ffd4ce' }] })
-        }
+        onClick={() => {
+          const columnStyles = { ...c.columnStyles },
+            heatmap = { ...c.heatmap }
+          delete columnStyles[k]
+          delete heatmap[k]
+          update({ columnStyles, heatmap })
+        }}
       >
-        ＋ 규칙 추가
+        필드 서식 초기화
       </button>
+      {(table || c.type === 'scorecard') && (
+        <>
+          {(['background', 'textColor'] as const).map((prop) => (
+            <div className="styleField" key={prop}>
+              {field(
+                prop === 'background' ? '필드 배경색' : '필드 글자색',
+                v[prop] || (prop === 'background' ? '#ffffff' : '#353943'),
+                (color) => change({ [prop]: color }),
+                'color',
+              )}
+              <button disabled={!v[prop]} onClick={() => change({ [prop]: undefined })}>
+                초기화
+              </button>
+            </div>
+          ))}
+          {table && (
+            <>
+              {pick(
+                '가로 정렬',
+                v.align || '',
+                { '': '기본값', left: '왼쪽', center: '가운데', right: '오른쪽' },
+                (align) => change({ align: align as ColumnStyle['align'] }),
+              )}
+              {c.type === 'table' &&
+                field(
+                  '열 너비 (px)',
+                  v.width || '',
+                  (value) => change({ width: Math.max(0, Math.floor(+value)) || undefined }),
+                  'number',
+                  '자동',
+                )}
+              {flag('줄바꿈', !!v.wrap, (wrap) => change({ wrap }))}
+              {c.metrics.includes(k) && (
+                <>
+                  {flag('열 합계 표시', !v.hideTotal, (on) => change({ hideTotal: !on }))}
+                  {c.type === 'pivot' && (
+                    <>
+                      {flag('히트맵', !!c.heatmap?.[k], (on) => {
+                        const heatmap = { ...c.heatmap }
+                        if (on) heatmap[k] = '#acdaff'
+                        else delete heatmap[k]
+                        update({ heatmap })
+                      })}
+                      {c.heatmap?.[k] && (
+                        <>
+                          <div className="tools">
+                            {field(
+                              '히트맵 최솟값',
+                              v.heatMin ?? '',
+                              (x) => change({ heatMin: x === '' ? undefined : +x }),
+                              'number',
+                              '자동',
+                            )}
+                            {field(
+                              '히트맵 최댓값',
+                              v.heatMax ?? '',
+                              (x) => change({ heatMax: x === '' ? undefined : +x }),
+                              'number',
+                              '자동',
+                            )}
+                          </div>
+                          {v.heatMin != null && v.heatMax != null && v.heatMin >= v.heatMax && (
+                            <p role="alert">최댓값을 최솟값보다 크게 입력하세요.</p>
+                          )}
+                        </>
+                      )}
+                      {c.heatmap?.[k] &&
+                        field(
+                          '색상',
+                          c.heatmap[k],
+                          (color) => update({ heatmap: { ...c.heatmap, [k]: color } }),
+                          'color',
+                        )}
+                    </>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          <h4>조건부 서식</h4>
+          <p>
+            위에서부터 처음 일치한 조건을 적용합니다. 합계는 합계 적용을 선택한 규칙만
+            사용합니다.
+          </p>
+          {rules.map((r, i) => {
+            const patch = (a: Partial<typeof r>) =>
+              change({ rules: rules.map((o, j) => (i === j ? { ...o, ...a } : o)) })
+            return (
+              <div className="condition" key={i}>
+                {pick(
+                  '조건',
+                  r.operator,
+                  {
+                    eq: '일치',
+                    contains: '포함',
+                    starts: '시작 문자',
+                    ends: '끝 문자',
+                    between: '범위 (양끝 포함)',
+                    empty: '빈 값',
+                    lt: '미만',
+                    lte: '이하',
+                    gt: '초과',
+                    gte: '이상',
+                  },
+                  (operator) =>
+                    patch({
+                      operator: operator as typeof r.operator,
+                      upper: operator === 'between' ? r.upper || r.value : undefined,
+                    }),
+                )}
+                <div className="tools">
+                  {r.operator !== 'empty' &&
+                    field('기준값', r.value, (value) => patch({ value }))}
+                  {r.operator === 'between' &&
+                    field('최댓값', r.upper || '', (upper) => patch({ upper }))}
+                  {field('셀 배경색', r.color, (color) => patch({ color }), 'color')}
+                </div>
+                {flag('글자색 지정', !!r.textColor, (on) =>
+                  patch({ textColor: on ? '#212121' : undefined }),
+                )}
+                {r.textColor &&
+                  field(
+                    '규칙 글자색',
+                    r.textColor,
+                    (textColor) => patch({ textColor }),
+                    'color',
+                  )}
+                {table && (
+                  <>
+                    {flag('행 전체 강조', !!r.row, (row) => patch({ row }))}
+                    {flag('합계 적용', !!r.totals, (totals) => patch({ totals }))}
+                  </>
+                )}
+                {[-1, 1].map((offset) => (
+                  <button
+                    key={offset}
+                    disabled={!rules[i + offset]}
+                    onClick={() => {
+                      const next = [...rules]
+                      next.splice(i, 1)
+                      next.splice(i + offset, 0, r)
+                      change({ rules: next })
+                    }}
+                  >
+                    {offset < 0 ? '↑ 위로' : '↓ 아래로'}
+                  </button>
+                ))}
+                <button onClick={() => change({ rules: rules.filter((_, j) => i !== j) })}>
+                  규칙 삭제
+                </button>
+              </div>
+            )
+          })}
+          <button
+            onClick={() =>
+              change({ rules: [...rules, { operator: 'lte', value: '0', color: '#ffd4ce' }] })
+            }
+          >
+            ＋ 규칙 추가
+          </button>
+          <button disabled={!rules.length} onClick={() => change({ rules: [] })}>
+            규칙 초기화
+          </button>
+        </>
+      )}
     </>
   )
 }

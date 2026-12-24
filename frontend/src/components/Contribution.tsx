@@ -29,7 +29,8 @@ export function Contribution({
   const { total, up, down, rest, unmatched } = result
   const max = Math.max(1, ...[...up, ...down].map((r) => Math.abs(r.delta)))
   const amount = (n: number) =>
-    (n > 0 ? '+' : '') + format(n, d.metrics[metric].format, c.decimals)
+    (n > 0 ? '+' : '') +
+    format(n, d.metrics[metric].format, c.decimals, c.columnStyles?.[metric])
   const entries = [...up, ...down]
   return (
     <div className="contribution">

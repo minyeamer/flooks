@@ -1,3 +1,4 @@
+import { seriesColor } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
@@ -37,8 +38,16 @@ export default function BarChart({ c, d, rows }: Props) {
         ]}
         count={data.length}
         row={(i, f) => [
-          data[i][c.x],
-          ...values.map((v) => metricCell(v[i], f, pct ? 'percent' : 'number')),
+          f ? format(data[i][c.x], 'text', null, c.columnStyles?.[c.x]) : data[i][c.x],
+          ...values.map((v, j) =>
+            metricCell(
+              v[i],
+              f,
+              pct ? 'percent' : 'number',
+              c.decimals,
+              c.columnStyles?.[fields[j]],
+            ),
+          ),
         ]}
         note={c.topN ? '상위 ' + c.topN + '개 항목' : undefined}
       />
@@ -59,20 +68,7 @@ export default function BarChart({ c, d, rows }: Props) {
             : undefined
         }
         options={{
-          color:
-            c.metrics.length > 5
-              ? [
-                  '#79c37c',
-                  '#ff7745',
-                  '#d63335',
-                  '#63b6ef',
-                  '#aa4bac',
-                  '#5259b7',
-                  '#f15890',
-                  '#ffb300',
-                  '#aaa',
-                ]
-              : ['#64b5f6', '#ffc107', '#4caf50', '#f44336', '#ad65bb', '#aaa'],
+          color: fields.map((k) => seriesColor(c, k)),
           ...(bottom && {
             grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true },
           }),
@@ -87,12 +83,12 @@ export default function BarChart({ c, d, rows }: Props) {
             trigger: 'axis',
             confine: true,
             renderMode: 'richText',
-            valueFormatter: (v: number) => format(v, pct ? 'percent' : 'number'),
           },
           xAxis: {
             type: 'category',
             data: data.map((r) => r[c.x]),
             axisLabel: {
+              formatter: (v: string) => format(v, 'text', null, c.columnStyles?.[c.x]),
               rotate: 32,
               interval: 0,
               fontSize: 11,
@@ -105,12 +101,17 @@ export default function BarChart({ c, d, rows }: Props) {
             max: pct ? ({ max }: { max: number }) => Math.max(1, max) : undefined,
             splitNumber: 4,
             axisLabel: {
-              formatter: (n: number) => format(n, pct ? 'percent' : 'compact_ko', 0),
+              formatter: (n: number) =>
+                format(n, pct ? 'percent' : 'compact_ko', 0, c.columnStyles?.[fields[0]]),
             },
           },
           series: fields.map((k, i) => ({
             name: d.metrics[k]?.label || '차액',
             type: 'bar',
+            tooltip: {
+              valueFormatter: (v: number) =>
+                format(v, pct ? 'percent' : 'number', c.decimals, c.columnStyles?.[k]),
+            },
             stack: pct ? 'total' : undefined,
             data: selected
               ? values[i].map((value, j) => ({

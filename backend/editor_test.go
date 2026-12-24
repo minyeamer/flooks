@@ -24,7 +24,7 @@ func TestEditor(t *testing.T) {
 	}
 	write("datasets/d.sql", "SELECT @start_date AS day, @end_date AS stop, 1 AS amount")
 	write("datasets/d.json", `{"id":"d","sql":"d.sql","dateField":"day","dimensions":{"day":{"label":"Date","type":"date"}},"metrics":{"amount":{"label":"Amount","expression":"SUM(amount)"}}}`)
-	const card = `{"id":"card","type":"scorecard","dataset":"d","metric":"amount"}`
+	const card = `{"id":"card","type":"scorecard","dataset":"d","metric":"amount","columnStyles":{"amount":{"format":"man","zero":"","decimals":0,"rules":[{"operator":"empty","value":"","color":"#abcdef"}]}}}`
 	const path = "dashboards/main.json"
 	const dashboard = `{"id":"dash","canvas":{"width":800,"height":400},"timezone":"Asia/Seoul","defaultDateRange":"yesterday","panels":[{"chart":"card","width":200,"height":90}]}`
 	write(path, dashboard)
@@ -66,6 +66,10 @@ func TestEditor(t *testing.T) {
 	c, err := load("config")
 	if err != nil || len(c.Charts) != 3 || c.Dashboards["dash"].Panels[0].Width != 201 {
 		t.Fatal(err)
+	}
+	saved := c.Charts["copy"].ColumnStyles["amount"]
+	if saved.Format != "man" || saved.Zero == nil || *saved.Zero != "" || saved.Decimals == nil || *saved.Decimals != 0 || len(saved.Rules) != 1 {
+		t.Fatal("lost saved style")
 	}
 	after, _ := os.ReadFile("config/" + path)
 	if bytes.Contains(after, []byte("datePicker")) {

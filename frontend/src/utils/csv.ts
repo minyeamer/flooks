@@ -1,6 +1,7 @@
 export type Cell = string | number | null | undefined
 export type Sheet = {
   headers: string[]
+  formattedHeaders?: string[]
   count: number
   row: (i: number, formatted: boolean) => Cell[]
   total?: (formatted: boolean) => Cell[]
@@ -47,7 +48,7 @@ export function csvBlob(
       part = ''
     }
   }
-  append(sheet.headers)
+  append(formatted && sheet.formattedHeaders ? sheet.formattedHeaders : sheet.headers)
   for (let i = start; i < start + count; i++) append(sheet.row(i, formatted))
   if (total && sheet.total) append(sheet.total(formatted))
   chunks.push(part)

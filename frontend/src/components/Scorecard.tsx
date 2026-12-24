@@ -1,4 +1,5 @@
-import CsvExport, { metricCell, changeCell } from './CsvExport'
+import { cellStyle } from '../utils/chart'
+import CsvExport, { changeCell } from './CsvExport'
 import { useContext } from 'react'
 import { TrendContext } from './Trend'
 import type { Definition, Dataset, Result } from '../types'
@@ -19,6 +20,9 @@ export default function Scorecard({
     s = c.style,
     m = d.metrics[c.metric],
     delta = change(value, previous, c.comparisonMode)
+  const field = c.columnStyles?.[c.metric]
+  const paint = cellStyle(field, value)
+  const display = (n: typeof value) => format(n, c.format || m.format, c.decimals, field)
   const basis = result.comparisonLabel || '직전 기간'
   const label = basis === '직전 기간' ? '직전' : basis === '직접 지정' ? '지정일' : basis
   return (
@@ -30,10 +34,10 @@ export default function Scorecard({
         ]}
         count={1}
         row={(_, f) => [
-          metricCell(value, f, c.format || m.format, c.decimals),
+          f ? display(value) : value,
           ...(c.comparison
             ? [
-                metricCell(previous, f, m.format),
+                f ? display(previous) : previous,
                 changeCell(value, previous, c.comparisonMode, f),
               ]
             : []),
@@ -52,18 +56,19 @@ export default function Scorecard({
           }
         }}
         style={{
-          background: s.background || '#ECEFF8',
-          color: s.color || '#353943',
+          ...paint,
+          background: paint.background || s.background || '#ECEFF8',
+          color: paint.color || s.color || '#353943',
           padding: s.padding ?? 10,
         }}
       >
         <div style={{ fontSize: s.titleSize || 14 }}>{c.title || m.label}</div>
-        <div style={{ fontSize: s.valueSize || 28 }} title={format(value, m.format)}>
-          {format(value, c.format || m.format, c.decimals)}
+        <div style={{ fontSize: s.valueSize || 28 }} title={display(value)}>
+          {display(value)}
         </div>
         {c.comparison && (
           <div
-            title={[basis, result.comparisonDates, format(previous, m.format)]
+            title={[basis, result.comparisonDates, display(previous)]
               .filter(Boolean)
               .join(' · ')}
             style={{

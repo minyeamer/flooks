@@ -25,7 +25,12 @@ export function Cell({
 }) {
   const control = useContext(CrossContext)
   if (!control || control.drill) {
-    if (dimension) return <Dimension chart={chart} field={dimension} value={row[dimension]} />
+    if (dimension)
+      return (
+        <Dimension chart={chart} field={dimension} value={row[dimension]}>
+          {children}
+        </Dimension>
+      )
     return <>{children}</>
   }
   const pick = cellPick(chart, fields, row)

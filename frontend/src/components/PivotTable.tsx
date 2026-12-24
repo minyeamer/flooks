@@ -6,13 +6,14 @@ import { useContext, useState } from 'react'
 import { SortContext } from './Views'
 import { nextOrder, sortSiblings, type PivotOrder, type Group } from '../utils/pivot'
 import type { Props, Row } from '../types'
-import { cellStyle } from '../utils/chart'
+import { cellStyle, rowRule, heatWeight } from '../utils/chart'
 import { format } from '../utils/format'
 
 export default function PivotTable({ c, d, rows }: Props) {
   const viewer = useContext(SortContext)
   const [order, setOrder] = useState<PivotOrder>()
   const [fold, set] = useState<string[]>([])
+  const dimension = (k: string, v: unknown) => format(v, 'text', null, c.columnStyles?.[k], '—')
   const tree = new Map<string, Group>(),
     names = new Map<string, string>(),
     max = new Map<string, number>()
@@ -27,7 +28,7 @@ export default function PivotTable({ c, d, rows }: Props) {
       .map((k) => (r[k] == null ? null : String(r[k])))
     const labels = c.columns.map((k) => (r[k] == null ? null : String(r[k]))),
       col = JSON.stringify(labels)
-    names.set(col, labels.map((v) => v ?? '—').join(' / '))
+    names.set(col, labels.map((v, i) => dimension(c.columns[i], v)).join(' / '))
     group(path).cells.set(col, r)
     if (path.length) group(path.slice(0, -1)).children.add(JSON.stringify(path))
     if (path.length === c.rows.length)
@@ -102,10 +103,15 @@ export default function PivotTable({ c, d, rows }: Props) {
           values={function* () {
             for (const g of tree.values()) {
               if (column === undefined) {
-                if (g.path.length === index + 1) yield g.path[index] ?? '—'
+                if (g.path.length === index + 1) yield dimension(k, g.path[index])
               } else if (g !== root) {
                 const row = g.cells.get(column)
-                yield format(row ? row[k] : 0, d.metrics[k].format)
+                yield format(
+                  row ? row[k] : 0,
+                  d.metrics[k].format,
+                  c.decimals,
+                  c.columnStyles?.[k],
+                )
               }
             }
           }}
@@ -113,14 +119,30 @@ export default function PivotTable({ c, d, rows }: Props) {
       </th>
     )
   }
-  function cells(g: Group) {
+  function highlight(g: Group) {
+    if (g !== root) {
+      const rule = rowRule(
+        c,
+        c.rows.slice(0, g.path.length),
+        Object.fromEntries(g.path.map((v, i) => [c.rows[i], v])),
+      )
+      if (rule) return rule
+    }
+    for (const col of cols) {
+      const r = g.cells.get(col)
+      if (!r) continue
+      const rule = rowRule(c, c.metrics, r, g === root)
+      if (rule) return rule
+    }
+  }
+  function cells(g: Group, rule: ReturnType<typeof highlight>) {
     return cols.flatMap((col) =>
       c.metrics.map((k) => {
         const r = g.cells.get(col),
           val = r ? r[k] : 0,
           color = c.heatmap?.[k],
-          weight = Math.min(1, Math.abs(Number(val)) / (max.get(col + k) || 1))
-        const style = cellStyle(c.columnStyles?.[k], g === root || !r ? null : val)
+          weight = heatWeight(val, max.get(col + k) || 0, c.columnStyles?.[k])
+        const style = cellStyle(c.columnStyles?.[k], val, g === root, rule)
         return (
           <td
             className="num"
@@ -140,25 +162,40 @@ export default function PivotTable({ c, d, rows }: Props) {
                 fields={[...c.rows.slice(0, g.path.length), ...c.columns]}
                 row={r}
               >
-                {format(val, d.metrics[k].format)}
+                {format(val, d.metrics[k].format, c.decimals, c.columnStyles?.[k])}
               </Cell>
             ) : (
               !(g === root && c.columnStyles?.[k]?.hideTotal) &&
-              format(val, d.metrics[k].format)
+              format(val, d.metrics[k].format, c.decimals, c.columnStyles?.[k])
             )}
           </td>
         )
       }),
     )
   }
+  const totalRule = c.showTotals ? highlight(root) : undefined
   function exportGroup(g: Group, f: boolean) {
     return [
-      ...c.rows.map((_, i) => (g === root ? (i ? '' : '총 합계') : g.path[i])),
+      ...c.rows.map((k, i) =>
+        g === root
+          ? i
+            ? ''
+            : '총 합계'
+          : f && i < g.path.length
+            ? dimension(k, g.path[i])
+            : g.path[i],
+      ),
       ...cols.flatMap((col) =>
         c.metrics.map((k) => {
           if (g === root && c.columnStyles?.[k]?.hideTotal) return null
           const r = g.cells.get(col)
-          return metricCell(r ? r[k] : 0, f, d.metrics[k].format)
+          return metricCell(
+            r ? r[k] : 0,
+            f,
+            d.metrics[k].format,
+            c.decimals,
+            c.columnStyles?.[k],
+          )
         }),
       ),
     ]
@@ -169,6 +206,17 @@ export default function PivotTable({ c, d, rows }: Props) {
         <CsvExport
           inline
           headers={[
+            ...c.rows.map((k) => d.dimensions[k].label),
+            ...cols.flatMap((col) =>
+              c.metrics.map(
+                (k) =>
+                  (JSON.parse(col) as (string | null)[]).map((v) => v ?? '—').join(' / ') +
+                  ' / ' +
+                  d.metrics[k].label,
+              ),
+            ),
+          ]}
+          formattedHeaders={[
             ...c.rows.map((k) => d.dimensions[k].label),
             ...cols.flatMap((col) =>
               c.metrics.map((k) => names.get(col) + ' / ' + d.metrics[k].label),
@@ -194,7 +242,15 @@ export default function PivotTable({ c, d, rows }: Props) {
             <tr>
               <th colSpan={c.rows.length} />
               {cols.map((col) => (
-                <th className="num" key={col} colSpan={c.metrics.length}>
+                <th
+                  className="num"
+                  key={col}
+                  colSpan={c.metrics.length}
+                  style={cellStyle(
+                    c.columnStyles?.[c.columns[0]],
+                    root.cells.get(col)?.[c.columns[0]],
+                  )}
+                >
                   <Cell
                     chart={c}
                     fields={c.columns}
@@ -212,60 +268,66 @@ export default function PivotTable({ c, d, rows }: Props) {
             </tr>
           </thead>
           <tbody>
-            {visible.map((g, i) => (
-              <tr key={JSON.stringify(g.path)}>
-                {c.rows.map((k, j) => {
-                  const path = g.path.slice(0, j + 1),
-                    key = JSON.stringify(path),
-                    same = i > 0 && JSON.stringify(visible[i - 1].path.slice(0, j + 1)) === key
-                  return (
-                    <td
-                      style={cellStyle(c.columnStyles?.[k], same ? null : g.path[j])}
-                      key={k}
-                      title={g.path[j] ?? undefined}
-                    >
-                      {!same && j < g.path.length && (
-                        <>
-                          {j < c.rows.length - 1 && (
-                            <button
-                              aria-expanded={!fold.includes(key)}
-                              onClick={() =>
-                                set(
-                                  fold.includes(key)
-                                    ? fold.filter((x) => x !== key)
-                                    : [...fold, key],
-                                )
-                              }
-                            >
-                              {fold.includes(key) ? '⊞' : '⊟'}
-                            </button>
-                          )}
-                          {g.path[j] == null ? (
-                            '—'
-                          ) : (
-                            <Cell
-                              chart={c}
-                              fields={c.rows.slice(0, j + 1)}
-                              row={Object.fromEntries(path.map((v, i) => [c.rows[i], v]))}
-                              dimension={k}
-                            >
-                              {g.path[j]}
-                            </Cell>
-                          )}
-                        </>
-                      )}
-                    </td>
-                  )
-                })}
-                {cells(g)}
-              </tr>
-            ))}
+            {visible.map((g, i) => {
+              const rule = highlight(g)
+              return (
+                <tr key={JSON.stringify(g.path)}>
+                  {c.rows.map((k, j) => {
+                    const path = g.path.slice(0, j + 1),
+                      key = JSON.stringify(path),
+                      same =
+                        i > 0 && JSON.stringify(visible[i - 1].path.slice(0, j + 1)) === key
+                    return (
+                      <td
+                        style={cellStyle(c.columnStyles?.[k], g.path[j], false, rule)}
+                        key={k}
+                        title={g.path[j] ?? undefined}
+                      >
+                        {!same && j < g.path.length && (
+                          <>
+                            {j < c.rows.length - 1 && (
+                              <button
+                                aria-expanded={!fold.includes(key)}
+                                onClick={() =>
+                                  set(
+                                    fold.includes(key)
+                                      ? fold.filter((x) => x !== key)
+                                      : [...fold, key],
+                                  )
+                                }
+                              >
+                                {fold.includes(key) ? '⊞' : '⊟'}
+                              </button>
+                            )}
+                            {g.path[j] == null ? (
+                              dimension(k, null)
+                            ) : (
+                              <Cell
+                                chart={c}
+                                fields={c.rows.slice(0, j + 1)}
+                                row={Object.fromEntries(path.map((v, i) => [c.rows[i], v]))}
+                                dimension={k}
+                              >
+                                {dimension(k, g.path[j])}
+                              </Cell>
+                            )}
+                          </>
+                        )}
+                      </td>
+                    )
+                  })}
+                  {cells(g, rule)}
+                </tr>
+              )
+            })}
           </tbody>
           {c.showTotals && (
             <tfoot>
               <tr>
-                <td colSpan={c.rows.length}>총 합계</td>
-                {cells(root)}
+                <td style={cellStyle(undefined, 0, true, totalRule)} colSpan={c.rows.length}>
+                  총 합계
+                </td>
+                {cells(root, totalRule)}
               </tr>
             </tfoot>
           )}

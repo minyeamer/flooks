@@ -34,18 +34,33 @@ type Style struct {
 }
 
 type CellRule struct {
-	Operator string `json:"operator"`
-	Value    string `json:"value"`
-	Color    string `json:"color"`
+	Upper     string `json:"upper,omitempty"`
+	TextColor string `json:"textColor,omitempty"`
+	Row       bool   `json:"row,omitempty"`
+	Totals    bool   `json:"totals,omitempty"`
+	Operator  string `json:"operator"`
+	Value     string `json:"value"`
+	Color     string `json:"color"`
 }
 type ColumnStyle struct {
-	Width     int        `json:"width,omitempty"`
-	Wrap      bool       `json:"wrap,omitempty"`
-	Align     string     `json:"align,omitempty"`
-	HideTotal bool       `json:"hideTotal,omitempty"`
-	Rules     []CellRule `json:"rules,omitempty"`
+	HeatMin     *float64   `json:"heatMin,omitempty"`
+	HeatMax     *float64   `json:"heatMax,omitempty"`
+	Format      string     `json:"format,omitempty"`
+	Decimals    *int       `json:"decimals,omitempty"`
+	Ungrouped   bool       `json:"ungrouped,omitempty"`
+	Parentheses bool       `json:"parentheses,omitempty"`
+	Zero        *string    `json:"zero,omitempty"`
+	Empty       *string    `json:"empty,omitempty"`
+	TextColor   string     `json:"textColor,omitempty"`
+	Background  string     `json:"background,omitempty"`
+	Width       int        `json:"width,omitempty"`
+	Wrap        bool       `json:"wrap,omitempty"`
+	Align       string     `json:"align,omitempty"`
+	HideTotal   bool       `json:"hideTotal,omitempty"`
+	Rules       []CellRule `json:"rules,omitempty"`
 }
 type Chart struct {
+	SeriesColors   map[string]string      `json:"seriesColors,omitempty"`
 	RowHeight      int                    `json:"rowHeight,omitempty"`
 	Preset         string                 `json:"preset,omitempty"`
 	ColumnStyles   map[string]ColumnStyle `json:"columnStyles,omitempty"`

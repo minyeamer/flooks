@@ -15,11 +15,22 @@
     "decimals": { "type": ["integer", "null"], "minimum": 0, "maximum": 12 },
     "preset": { "type": "string" },
     "rowHeight": { "type": "integer", "minimum": 0 },
+    "seriesColors": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" } },
     "columnStyles": {
       "type": "object",
       "additionalProperties": {
         "type": "object", "additionalProperties": false,
         "properties": {
+          "format": { "enum": ["", "number", "compact_ko", "percent", "currency_krw", "date", "man", "eok", "points", "ym", "ymd", "weekday", "md"] },
+          "decimals": { "type": ["integer", "null"], "minimum": 0, "maximum": 12 },
+          "heatMin": { "type": "number" },
+          "heatMax": { "type": "number" },
+          "ungrouped": { "type": "boolean" },
+          "parentheses": { "type": "boolean" },
+          "empty": { "type": "string" },
+          "zero": { "type": "string" },
+          "background": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" },
+          "textColor": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" },
           "align": { "enum": ["", "left", "center", "right"] },
           "width": { "type": "integer", "minimum": 0 },
           "wrap": { "type": "boolean" },
@@ -29,7 +40,11 @@
             "items": {
               "type": "object", "additionalProperties": false, "required": ["operator", "value", "color"],
               "properties": {
-                "operator": { "enum": ["eq", "contains", "lt", "lte", "gt", "gte"] },
+                "operator": { "enum": ["eq", "contains", "lt", "lte", "gt", "gte", "between", "empty", "starts", "ends"] },
+                "upper": { "type": "string" },
+                "textColor": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" },
+                "row": { "type": "boolean" },
+                "totals": { "type": "boolean" },
                 "value": { "type": "string" },
                 "color": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" }
               }

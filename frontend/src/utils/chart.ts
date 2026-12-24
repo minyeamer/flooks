@@ -10,35 +10,143 @@ export function resolvedChart(c: Definition, presets?: Presets) {
   return { ...c, style: { ...common, ...Object.fromEntries(overrides) } as Definition['style'] }
 }
 
-export function cellStyle(column?: ColumnStyle, value?: unknown) {
-  const rule =
-    value == null
-      ? undefined
-      : column?.rules?.find((r) => {
-          if (r.operator === 'eq') return String(value) === r.value
-          if (r.operator === 'contains') return String(value).includes(r.value)
-          const n = Number(value),
-            threshold = Number(r.value)
-          if (
-            !String(value).trim() ||
-            !r.value.trim() ||
-            !Number.isFinite(n) ||
-            !Number.isFinite(threshold)
-          )
-            return false
-          return {
-            lt: n < threshold,
-            lte: n <= threshold,
-            gt: n > threshold,
-            gte: n >= threshold,
-          }[r.operator]
-        })
+type Rule = NonNullable<ColumnStyle['rules']>[number]
+export function matchRule(column: ColumnStyle | undefined, value: unknown, total = false) {
+  return column?.rules?.find((r) => {
+    if (total && !r.totals) return false
+    const blank = value == null || value === ''
+    if (r.operator === 'empty') return blank
+    if (blank) return false
+    const text = String(value)
+    switch (r.operator) {
+      case 'eq':
+        return text === r.value
+      case 'contains':
+        return text.includes(r.value)
+      case 'starts':
+        return text.startsWith(r.value)
+      case 'ends':
+        return text.endsWith(r.value)
+    }
+    const n = Number(value),
+      limit = Number(r.value)
+    if (!text.trim() || !r.value.trim() || !Number.isFinite(n) || !Number.isFinite(limit))
+      return false
+    switch (r.operator) {
+      case 'between':
+        return !!r.upper?.trim() && n >= limit && n <= Number(r.upper)
+      case 'lt':
+        return n < limit
+      case 'lte':
+        return n <= limit
+      case 'gt':
+        return n > limit
+      case 'gte':
+        return n >= limit
+    }
+  })
+}
+export function rowRule(
+  c: Definition,
+  fields: string[],
+  row: Record<string, unknown>,
+  total = false,
+) {
+  for (const k of fields) {
+    const rule = matchRule(c.columnStyles?.[k], row[k], total)
+    if (rule?.row) return rule
+  }
+}
+export function cellStyle(
+  column?: ColumnStyle,
+  value?: unknown,
+  total = false,
+  highlight?: Rule,
+) {
+  const body = arguments.length > 1
+  const rule = body ? (matchRule(column, value, total) ?? highlight) : undefined
+  const background = rule?.color ?? (body ? column?.background : undefined)
+  const color = rule?.textColor ?? (body ? column?.textColor : undefined)
   return {
     textAlign: column?.align || undefined,
     ...(column?.wrap ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' as const } : {}),
-    background: rule?.color,
-    ...(rule && { '--rule-color': rule.color }),
+    background,
+    ...(color && { color }),
+    ...(background && { '--rule-color': background }),
+    ...(color && { '--field-ink': color }),
   }
+}
+
+export function heatWeight(value: unknown, maximum: number, style?: ColumnStyle) {
+  if (value == null) return 0
+  const n = Number(value)
+  if (style?.heatMin == null && style?.heatMax == null)
+    return Math.min(1, Math.abs(n) / (maximum || 1))
+  const low = style.heatMin ?? 0,
+    high = style.heatMax ?? maximum
+  if (high <= low) return n > low ? 1 : 0
+  return Math.max(0, Math.min(1, (n - low) / (high - low)))
+}
+
+export function seriesColor(c: Definition, key: string) {
+  const color = c.seriesColors?.[key]
+  if (typeof color === 'string') return color
+  const palette = [
+    '#2679ff',
+    '#ff9844',
+    '#af74ef',
+    '#93bd42',
+    '#f868a3',
+    '#5859bb',
+    '#e4b46c',
+    '#319996',
+    '#ef5350',
+    '#4caf50',
+    '#ffa726',
+    '#26c6da',
+  ]
+  let hash = 0
+  for (const ch of key) hash = (Math.imul(hash, 31) + ch.codePointAt(0)!) >>> 0
+  return palette[hash % palette.length]
+}
+
+export function styleFields(c: Definition) {
+  if (c.type === 'scorecard') return [c.metric]
+  if (c.type === 'line') return [c.x, c.y]
+  return [...(c.type === 'bar' ? [c.x] : c.rows), ...(c.columns || []), ...c.metrics]
+}
+
+export function copyStyle(source: Definition, target: Definition): Definition {
+  const keys = styleFields(target)
+  const compatible = <T>(values?: Record<string, T>) =>
+    values && Object.fromEntries(Object.entries(values).filter(([k]) => keys.includes(k)))
+  const {
+    preset,
+    style,
+    decimals,
+    format,
+    xFormat,
+    yFormat,
+    tooltipFormat,
+    legend,
+    rowHeight,
+    seriesColors,
+  } = source
+  return {
+    ...target,
+    preset,
+    style,
+    decimals,
+    format,
+    xFormat,
+    yFormat,
+    tooltipFormat,
+    legend,
+    rowHeight,
+    seriesColors,
+    columnStyles: compatible(source.columnStyles),
+    heatmap: compatible(source.heatmap),
+  } as Definition
 }
 
 export function pickerSelection(p: Picker, range: Selection['dateRange'], batch?: number) {

@@ -76,8 +76,15 @@ export default function Trend({
       shift(from, i),
     )
   const points = alignDays(dates(start), compareStart ? dates(compareStart) : [], rows || [])
-  const display = (n: number | null) => format(n, metric.format, card.decimals)
-  const axis = (n: number) => format(n, metric.format === 'percent' ? 'percent' : 'compact_ko')
+  const display = (n: number | null) =>
+    format(n, card.format || metric.format, card.decimals, card.columnStyles?.[card.metric])
+  const axis = (n: number) =>
+    format(
+      n,
+      metric.format === 'percent' ? 'percent' : 'compact_ko',
+      null,
+      card.columnStyles?.[card.metric],
+    )
   const name = comparisons[choice.mode]
   const options = {
     color: ['#4058cd', '#d27a18'],
@@ -179,11 +186,23 @@ export default function Trend({
               const p = points[i]
               return [
                 p.day,
-                metricCell(p.value, f, metric.format, card.decimals),
+                metricCell(
+                  p.value,
+                  f,
+                  card.format || metric.format,
+                  card.decimals,
+                  card.columnStyles?.[card.metric],
+                ),
                 ...(prior
                   ? [
                       p.priorDay,
-                      metricCell(p.prior, f, metric.format, card.decimals),
+                      metricCell(
+                        p.prior,
+                        f,
+                        card.format || metric.format,
+                        card.decimals,
+                        card.columnStyles?.[card.metric],
+                      ),
                       changeCell(p.value, p.prior, card.comparisonMode, f),
                     ]
                   : []),

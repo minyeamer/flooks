@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+)
 
 func propertyConfig() *Config {
 	ds := Dataset{Id: "sales", DateField: "order_date", Dimensions: map[string]Field{"order_date": {Type: "date", Label: "Date"}}, Metrics: map[string]Field{"payment_amount": {Label: "Amount", Expression: "SUM(payment_amount)"}}}
@@ -57,7 +61,7 @@ func TestPickerBinding(t *testing.T) {
 
 func TestTableRules(t *testing.T) {
 	c := propertyConfig()
-	rules := []CellRule{{"lte", "0", "#00FF00"}}
+	rules := []CellRule{{Operator: "lte", Value: "0", Color: "#00FF00"}}
 	a := Chart{Id: "detail", Dataset: "sales", Type: "table", Rows: []string{"order_date"}, Metrics: []string{"payment_amount"}, Sort: Sort{"order_date", "asc"}, ColumnStyles: map[string]ColumnStyle{"payment_amount": {Rules: rules}}}
 	if err := c.check(a); err != nil {
 		t.Fatal(err)
@@ -65,5 +69,31 @@ func TestTableRules(t *testing.T) {
 	rules[0].Value = "NaN"
 	if c.check(a) == nil {
 		t.Fatal("accepted non-finite threshold")
+	}
+}
+
+func TestStyleRoundTrip(t *testing.T) {
+	var a Chart
+	if err := decode([]byte(`{"id":"a","type":"table","dataset":"sales","rows":["order_date"],"metrics":["payment_amount"],"seriesColors":{"A":"#ffffff"},"columnStyles":{"order_date":{"format":"weekday"},"payment_amount":{"format":"man","zero":"","decimals":0,"rules":[{"operator":"between","value":"-2","upper":"3","row":true,"totals":true,"textColor":"#111111","color":"#ffffff"}]}}}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	c := propertyConfig()
+	if err := c.check(a); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(a)
+	var b Chart
+	if err != nil || decode(data, &b) != nil || !reflect.DeepEqual(a, b) {
+		t.Fatal("style round trip failed")
+	}
+	v := b.ColumnStyles["payment_amount"]
+	v.Rules[0].Upper = "-4"
+	if c.check(b) == nil {
+		t.Fatal("accepted inverted range")
+	}
+	v.Rules[0].Upper = "3"
+	*v.Decimals = 13
+	if c.check(b) == nil {
+		t.Fatal("accepted excessive precision")
 	}
 }
