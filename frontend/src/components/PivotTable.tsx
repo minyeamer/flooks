@@ -1,12 +1,16 @@
+import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
 import { Cell } from './Cross'
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { SortContext } from './Views'
+import { nextOrder, sortSiblings, type PivotOrder, type Group } from '../utils/pivot'
 import type { Props, Row } from '../types'
 import { cellStyle } from '../utils/chart'
 import { format } from '../utils/format'
 
-type Group = { path: (string | null)[]; cells: Map<string, Row>; children: Set<string> }
 export default function PivotTable({ c, d, rows }: Props) {
+  const viewer = useContext(SortContext)
+  const [order, setOrder] = useState<PivotOrder>()
   const [fold, set] = useState<string[]>([])
   const tree = new Map<string, Group>(),
     names = new Map<string, string>(),
@@ -50,9 +54,64 @@ export default function PivotTable({ c, d, rows }: Props) {
       (a, b) =>
         dir * (sum(a) - sum(b)) || JSON.stringify(a.path).localeCompare(JSON.stringify(b.path)),
     )
+    sortSiblings(children, g.path.length, c.rows, active)
     children.forEach(visit)
   }
+  const active = order?.column && !cols.includes(order.column) ? undefined : order
   visit(root)
+  const columns = [
+    ...c.rows,
+    ...cols.flatMap((col) => c.metrics.map((k) => JSON.stringify([col, k]))),
+  ]
+
+  function heading(k: string, column?: string) {
+    const label = (column === undefined ? d.dimensions[k] : d.metrics[k]).label
+    const title = column === undefined ? label : names.get(column) + ' · ' + label
+    const direction =
+      active?.field === k && active.column === column ? active.direction : undefined
+    const index = c.rows.indexOf(k)
+    return (
+      <th
+        key={JSON.stringify([column, k])}
+        className={column === undefined ? '' : 'num'}
+        style={cellStyle(c.columnStyles?.[k])}
+        aria-sort={
+          direction === 'desc' ? 'descending' : direction === 'asc' ? 'ascending' : undefined
+        }
+      >
+        {viewer ? (
+          <button
+            type="button"
+            className="pivotSort"
+            aria-label={title + ' 정렬'}
+            title={title + ' · 내림차순 → 오름차순 → 기본 순서'}
+            onClick={() => setOrder(nextOrder(active, k, column))}
+          >
+            {label}
+            <span aria-hidden>
+              {direction === 'desc' ? ' ↓' : direction === 'asc' ? ' ↑' : ' ↕'}
+            </span>
+          </button>
+        ) : (
+          label
+        )}
+        <ResizeHandle
+          label={title}
+          extra={column === undefined && index < c.rows.length - 1 ? 20 : 0}
+          values={function* () {
+            for (const g of tree.values()) {
+              if (column === undefined) {
+                if (g.path.length === index + 1) yield g.path[index] ?? '—'
+              } else if (g !== root) {
+                const row = g.cells.get(column)
+                yield format(row ? row[k] : 0, d.metrics[k].format)
+              }
+            }
+          }}
+        />
+      </th>
+    )
+  }
   function cells(g: Group) {
     return cols.flatMap((col) =>
       c.metrics.map((k) => {
@@ -94,13 +153,14 @@ export default function PivotTable({ c, d, rows }: Props) {
   return (
     <>
       <div className="strip">
+        <ResetWidths />
         {c.topN ? '상위 ' + c.topN + '개 · ' : ''}
         {[...c.columns, ...c.metrics]
           .map((k) => (d.dimensions[k] || d.metrics[k]).label)
           .join(' / ')}
       </div>
       <TableViewport variant="pivot">
-        <table aria-label={c.title}>
+        <ColumnTable columns={columns} aria-label={c.title}>
           <thead>
             <tr>
               <th colSpan={c.rows.length} />
@@ -118,18 +178,8 @@ export default function PivotTable({ c, d, rows }: Props) {
               ))}
             </tr>
             <tr>
-              {c.rows.map((k) => (
-                <th style={cellStyle(c.columnStyles?.[k])} key={k}>
-                  {d.dimensions[k].label}
-                </th>
-              ))}
-              {cols.flatMap((col) =>
-                c.metrics.map((k) => (
-                  <th style={cellStyle(c.columnStyles?.[k])} className="num" key={col + k}>
-                    {d.metrics[k].label}
-                  </th>
-                )),
-              )}
+              {c.rows.map((k) => heading(k))}
+              {cols.flatMap((col) => c.metrics.map((k) => heading(k, col)))}
             </tr>
           </thead>
           <tbody>
@@ -190,7 +240,7 @@ export default function PivotTable({ c, d, rows }: Props) {
               </tr>
             </tfoot>
           )}
-        </table>
+        </ColumnTable>
       </TableViewport>
     </>
   )

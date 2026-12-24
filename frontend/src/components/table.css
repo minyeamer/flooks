@@ -61,3 +61,64 @@
   height: 32px;
   padding-inline: 3px;
 }
+.tableViewport table[data-sized='true'] :is(th, td) {
+  min-width: 0;
+  max-width: none;
+}
+.tableViewport th:has(.resizeHandle) {
+  padding-right: 12px;
+}
+.tableViewport th:has(.resizeHandle) button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+.pivotSort span {
+  opacity: 0.55;
+}
+th[aria-sort] .pivotSort span,
+.pivotSort:hover span {
+  opacity: 1;
+  color: var(--accent, #304fc0);
+}
+.resizeHandle {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.resizeHandle::after {
+  content: '';
+  position: absolute;
+  inset: 18% 2px 18% auto;
+  width: 1px;
+  background: currentColor;
+  opacity: 0.32;
+}
+.resizeHandle:is(:hover, :focus-visible, :active)::after {
+  inset-block: 0;
+  width: 3px;
+  opacity: 1;
+  background: var(--accent, #304fc0);
+}
+button.resetWidths {
+  font-size: 12px;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border: 1px solid currentColor;
+}
+.strip .resetWidths {
+  float: left;
+  margin-top: -2px;
+}
+.periodComparison > .resetWidths {
+  align-self: flex-start;
+}
+.strip:has(.resetWidths) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

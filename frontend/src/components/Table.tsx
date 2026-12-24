@@ -1,3 +1,4 @@
+import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
 import { SortContext } from './Views'
 import { Cell, CrossContext } from './Cross'
@@ -30,12 +31,12 @@ export default function Table({ c, d, rows }: Props) {
   return (
     <>
       <TableViewport variant="regular">
-        <table aria-label={c.title} className={c.rowHeight ? 'ruledTable' : undefined}>
-          <colgroup>
-            {fields.map((k) => (
-              <col key={k} style={{ width: c.columnStyles?.[k]?.width || undefined }} />
-            ))}
-          </colgroup>
+        <ColumnTable
+          columns={fields}
+          defaults={fields.map((k) => c.columnStyles?.[k]?.width)}
+          aria-label={c.title}
+          className={c.rowHeight ? 'ruledTable' : undefined}
+        >
           <thead>
             <tr>
               {fields.map((k) => (
@@ -61,6 +62,17 @@ export default function Table({ c, d, rows }: Props) {
                       </span>
                     )}
                   </button>
+                  <ResizeHandle
+                    label={(d.metrics[k] || d.dimensions[k]).label}
+                    values={function* () {
+                      for (const r of all)
+                        yield r[k] == null
+                          ? ''
+                          : d.metrics[k]
+                            ? format(r[k], d.metrics[k].format, c.decimals)
+                            : r[k]
+                    }}
+                  />
                 </th>
               ))}
             </tr>
@@ -120,9 +132,10 @@ export default function Table({ c, d, rows }: Props) {
               </tr>
             </tfoot>
           )}
-        </table>
+        </ColumnTable>
       </TableViewport>
       <footer>
+        <ResetWidths />
         {all.length ? page * n + 1 : 0} – {Math.min(all.length, (page + 1) * n)} / {all.length}
         <button disabled={!page} onClick={() => go(page - 1)}>
           ‹

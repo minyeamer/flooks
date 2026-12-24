@@ -1,3 +1,4 @@
+import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
 import { useState } from 'react'
 import { Contribution } from './Contribution'
@@ -107,6 +108,18 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
     c.topN,
     c.sort?.direction === 'asc',
   )
+  const columns = [
+    ...c.rows.map((key) => ({ key, label: d.dimensions[key].label, numeric: false })),
+    ...c.metrics.flatMap((k) =>
+      [...labels, '차이', ...(d.metrics[k].format === 'percent' ? [] : ['증감률'])].map(
+        (label, i) => ({
+          key: JSON.stringify([k, i]),
+          label: d.metrics[k].label + ' · ' + label,
+          numeric: true,
+        }),
+      ),
+    ),
+  ]
   function row(left?: Row, right?: Row, total = false) {
     return (
       <>
@@ -143,6 +156,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
   }
   return (
     <div className="periodComparison">
+      {!additive?.length && <ResetWidths />}
       {!!additive?.length && (
         <div className="contributionTools">
           <button aria-pressed={!detail} onClick={() => show(false)}>
@@ -151,6 +165,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
           <button aria-pressed={detail} onClick={() => show(true)}>
             증감 기여도
           </button>
+          {!detail && <ResetWidths />}
           <small>{labels.join(' − ')}</small>
         </div>
       )}
@@ -158,23 +173,15 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
         <Contribution c={c} d={d} sides={sides} metrics={additive} />
       ) : (
         <TableViewport variant="comparison">
-          <table aria-label={c.title}>
+          <ColumnTable columns={columns.map((col) => col.key)} aria-label={c.title}>
             <thead>
               <tr>
-                {c.rows.map((k) => (
-                  <th key={k}>{d.dimensions[k].label}</th>
+                {columns.map(({ key, label, numeric }) => (
+                  <th key={key} className={numeric ? 'num' : ''}>
+                    {label}
+                    <ResizeHandle label={label} />
+                  </th>
                 ))}
-                {c.metrics.map((k) =>
-                  [
-                    ...labels,
-                    '차이',
-                    ...(d.metrics[k].format === 'percent' ? [] : ['증감률']),
-                  ].map((label, i) => (
-                    <th key={k + i} className="num">
-                      {d.metrics[k].label} · {label}
-                    </th>
-                  )),
-                )}
               </tr>
             </thead>
             <tbody>
@@ -193,7 +200,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
                 </tr>
               </tfoot>
             )}
-          </table>
+          </ColumnTable>
         </TableViewport>
       )}
     </div>
