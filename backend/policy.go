@@ -105,7 +105,14 @@ func (a *accounts) migrate(admin string) error {
  ADD COLUMN IF NOT EXISTS mfa boolean NOT NULL DEFAULT false,
  ADD COLUMN IF NOT EXISTS failures int NOT NULL DEFAULT 0,
  ADD COLUMN IF NOT EXISTS blocked_until timestamptz,
+ ADD COLUMN IF NOT EXISTS reset_hash bytea,
+ ADD COLUMN IF NOT EXISTS reset_sent timestamptz,
+ ADD COLUMN IF NOT EXISTS reset_attempts integer NOT NULL DEFAULT 0,
  ADD COLUMN IF NOT EXISTS verified boolean NOT NULL DEFAULT false;
+ CREATE TABLE IF NOT EXISTS access_events(
+ id bigserial PRIMARY KEY, created_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+ actor text NOT NULL, scope text NOT NULL, action text NOT NULL, subject text NOT NULL, changes jsonb NOT NULL);
+ CREATE INDEX IF NOT EXISTS access_events_scope ON access_events(scope,id DESC);
  CREATE TABLE IF NOT EXISTS access_policy(id int PRIMARY KEY CHECK(id=1), doc jsonb NOT NULL);
  LOCK TABLE access_policy IN EXCLUSIVE MODE;`)
 	if e != nil {

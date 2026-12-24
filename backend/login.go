@@ -122,6 +122,9 @@ func (a *accounts) enroll(in loginInput) (string, error) {
 	}
 	if !active || d.role(everyone, in.Email) == 0 {
 		d[everyone].Requests[in.Email] = viewer
+		if e = record(tx, in.Email, everyone, "request", in.Email, auditState{}, auditState{Pending: viewer}); e != nil {
+			return "", e
+		}
 		if e = d.write(tx); e != nil {
 			return "", e
 		}
@@ -149,7 +152,7 @@ func (a *accounts) security(user string, in loginInput) error {
 			return e
 		}
 	}
-	if _, e = tx.Exec("UPDATE accounts SET password_hash=$2,mfa=$3,code=NULL WHERE email=$1", user, old, in.MFA); e != nil {
+	if _, e = tx.Exec("UPDATE accounts SET password_hash=$2,mfa=$3,code=NULL,reset_hash=NULL WHERE email=$1", user, old, in.MFA); e != nil {
 		return e
 	}
 	if _, e = tx.Exec("DELETE FROM credentials WHERE email=$1", user); e != nil {

@@ -10,6 +10,9 @@ import (
 )
 
 func sendCode(email, code string) error {
+	return sendMail(email, code, "login")
+}
+func sendMail(email, code, purpose string) error {
 	host, port, from := os.Getenv("SMTP_HOST"), os.Getenv("SMTP_PORT"), address(os.Getenv("SMTP_FROM"))
 	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 5*time.Second)
 	if err != nil {
@@ -42,7 +45,7 @@ func sendCode(email, code string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: Flooks login code\r\n\r\n%s\r\nValid for 5 minutes.\r\n", from, email, code); err != nil {
+	if _, err = fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: Flooks %s code\r\n\r\n%s\r\nValid for 5 minutes.\r\n", from, email, purpose, code); err != nil {
 		return err
 	}
 	return w.Close()

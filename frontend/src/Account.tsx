@@ -1,3 +1,4 @@
+import ResetPassword from './ResetPassword'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api } from './api'
 import { setAccountStorage } from './home/library'
@@ -35,6 +36,7 @@ export function AuthGate({ children }: { children: (enabled: boolean) => ReactNo
 }
 
 function Login() {
+  const [reset, resetMode] = useState(false)
   const [signup, mode] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -77,127 +79,137 @@ function Login() {
       wait(false)
     }
   }
+  const content = reset ? (
+    <ResetPassword
+      email={email}
+      back={(value) => {
+        setEmail(value)
+        resetMode(false)
+      }}
+    />
+  ) : (
+    <form
+      className="accountCard"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit(String(new FormData(e.currentTarget).get('code') || ''))
+      }}
+    >
+      <strong>
+        <i>F</i> flooks
+      </strong>
+      <h1>
+        {step === 'pending'
+          ? '가입 승인 대기'
+          : step
+            ? '이메일 인증'
+            : signup
+              ? '회원가입 · 첫 로그인'
+              : '로그인'}
+      </h1>
+      {step === 'pending' ? (
+        <p>이메일 인증을 마쳤습니다. 기본 그룹 가입이 승인되면 로그인하세요.</p>
+      ) : (
+        <>
+          <p>
+            {step
+              ? '메일로 받은 8자리 코드를 5분 안에 입력하세요.'
+              : signup
+                ? '처음 사용하거나 기존 계정의 비밀번호를 등록하려면 이메일을 인증하세요.'
+                : '이메일과 비밀번호를 입력하세요.'}
+          </p>
+          <label>
+            이메일
+            <input
+              required
+              type="email"
+              autoComplete="email"
+              value={email}
+              readOnly={!!step}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          {(!signup || step) && (
+            <label>
+              {signup ? '새 비밀번호 (12자 이상, 최대 72바이트)' : '비밀번호'}
+              <input
+                required
+                type="password"
+                minLength={12}
+                autoComplete={signup ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </label>
+          )}
+          {step && (
+            <label>
+              인증코드
+              <input
+                name="code"
+                autoFocus
+                required
+                pattern="[0-9]{8}"
+                maxLength={8}
+                inputMode="numeric"
+                autoComplete="one-time-code"
+              />
+            </label>
+          )}
+          {step && signup && (
+            <label className="switchRow">
+              <input type="checkbox" checked={mfa} onChange={(e) => toggle(e.target.checked)} />
+              로그인 시 이메일 2단계 인증
+            </label>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <button className="action" disabled={busy}>
+            {busy ? '처리 중…' : signup ? (step ? '인증 및 등록' : '인증코드 받기') : '로그인'}
+          </button>
+          {step && (
+            <button type="button" disabled={busy || delay > 0} onClick={() => submit('', true)}>
+              {delay ? delay + '초 후 재전송' : '코드 재전송'}
+            </button>
+          )}
+        </>
+      )}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          mode(step === 'code' ? signup : !signup)
+          set('')
+          setPassword('')
+          fail('')
+        }}
+      >
+        {step === 'code'
+          ? '다시 입력'
+          : signup
+            ? '로그인으로 돌아가기'
+            : '회원가입 · 첫 로그인'}
+      </button>
+      {!signup && !step && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setPassword('')
+            fail('')
+            resetMode(true)
+          }}
+        >
+          비밀번호 찾기
+        </button>
+      )}
+    </form>
+  )
   return (
     <div className="accounts login">
       <div className="loginTheme">
         <Appearance />
       </div>
-      <form
-        className="accountCard"
-        onSubmit={(e) => {
-          e.preventDefault()
-          submit(String(new FormData(e.currentTarget).get('code') || ''))
-        }}
-      >
-        <strong>
-          <i>F</i> flooks
-        </strong>
-        <h1>
-          {step === 'pending'
-            ? '가입 승인 대기'
-            : step
-              ? '이메일 인증'
-              : signup
-                ? '회원가입 · 첫 로그인'
-                : '로그인'}
-        </h1>
-        {step === 'pending' ? (
-          <p>이메일 인증을 마쳤습니다. 기본 그룹 가입이 승인되면 로그인하세요.</p>
-        ) : (
-          <>
-            <p>
-              {step
-                ? '메일로 받은 8자리 코드를 5분 안에 입력하세요.'
-                : signup
-                  ? '처음 사용하거나 기존 계정의 비밀번호를 등록하려면 이메일을 인증하세요.'
-                  : '이메일과 비밀번호를 입력하세요.'}
-            </p>
-            <label>
-              이메일
-              <input
-                required
-                type="email"
-                autoComplete="email"
-                value={email}
-                readOnly={!!step}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </label>
-            {(!signup || step) && (
-              <label>
-                {signup ? '새 비밀번호 (12자 이상, 최대 72바이트)' : '비밀번호'}
-                <input
-                  required
-                  type="password"
-                  minLength={12}
-                  autoComplete={signup ? 'new-password' : 'current-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </label>
-            )}
-            {step && (
-              <label>
-                인증코드
-                <input
-                  name="code"
-                  autoFocus
-                  required
-                  pattern="[0-9]{8}"
-                  maxLength={8}
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                />
-              </label>
-            )}
-            {step && signup && (
-              <label className="switchRow">
-                <input
-                  type="checkbox"
-                  checked={mfa}
-                  onChange={(e) => toggle(e.target.checked)}
-                />
-                로그인 시 이메일 2단계 인증
-              </label>
-            )}
-            {error && <p role="alert">{error}</p>}
-            <button className="action" disabled={busy}>
-              {busy
-                ? '처리 중…'
-                : signup
-                  ? step
-                    ? '인증 및 등록'
-                    : '인증코드 받기'
-                  : '로그인'}
-            </button>
-            {step && (
-              <button
-                type="button"
-                disabled={busy || delay > 0}
-                onClick={() => submit('', true)}
-              >
-                {delay ? delay + '초 후 재전송' : '코드 재전송'}
-              </button>
-            )}
-          </>
-        )}
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            mode(step === 'code' ? signup : !signup)
-            set('')
-            setPassword('')
-            fail('')
-          }}
-        >
-          {step === 'code'
-            ? '다시 입력'
-            : signup
-              ? '로그인으로 돌아가기'
-              : '회원가입 · 첫 로그인'}
-        </button>
-      </form>
+      {content}
     </div>
   )
 }

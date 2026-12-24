@@ -42,7 +42,7 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	d, e := policy(tx, true)
+	d, e := policy(tx, r.Method == "POST")
 	if e != nil {
 		problem()
 		return
@@ -50,6 +50,10 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request) {
 	d.sync(c)
 	if d.role(everyone, u.Email) == 0 {
 		fail(403, "membership required")
+		return
+	}
+	if key := r.URL.Query().Get("audit"); r.Method == "GET" && key != "" {
+		d.audit(tx, w, r, u.Email, key)
 		return
 	}
 	if r.Method == "POST" {
@@ -106,6 +110,21 @@ func (d directory) change(tx *sql.Tx, actor string, x decision) error {
 			}
 		}
 	}
+	subject := x.Subject
+	if x.Action == "request" {
+		subject = actor
+	}
+	before := d[x.Key].state(x.Action, subject)
+	// 기본 그룹에서 탈퇴하면 다른 모든 직접 권한과 대기 중인 요청도 삭제된다.
+	if x.Key == everyone && x.Action == "remove" {
+		for key, r := range d {
+			if key != everyone && (r.Members[subject] > 0 || r.Requests[subject] > 0) {
+				if err := record(tx, actor, key, "remove", subject, r.state("remove", subject), auditState{}); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if err := d.apply(actor, x); err != nil {
 		return err
 	}
@@ -116,7 +135,7 @@ func (d directory) change(tx *sql.Tx, actor string, x decision) error {
 			}
 			n := d.role(everyone, email)
 			role := []string{"viewer", "viewer", "editor", "admin", "admin"}[n]
-			if _, err := tx.Exec("UPDATE accounts SET active=$2,role=$3 WHERE email=$1", email, n > 0, role); err != nil {
+			if _, err := tx.Exec("UPDATE accounts SET active=$2,role=$3,reset_hash=CASE WHEN $2 THEN reset_hash END WHERE email=$1", email, n > 0, role); err != nil {
 				return err
 			}
 		}
@@ -143,7 +162,7 @@ func (d directory) change(tx *sql.Tx, actor string, x decision) error {
 			}
 		}
 	}
-	return nil
+	return record(tx, actor, x.Key, x.Action, subject, before, d[x.Key].state(x.Action, subject))
 }
 
 // 파일 저장 실패 시 소유자 변경도 롤백한다.
@@ -180,11 +199,18 @@ func (s *Server) persist(r *http.Request, ops []operation, save func() error) er
 		}
 	}
 	for _, op := range ops {
+		key := target(op)
+		before := d[key].state(op.Action, "")
 		switch op.Action {
 		case "delete":
 			delete(d, target(op))
 		case "create":
 			d[target(op)] = owned(by)
+		default:
+			continue
+		}
+		if err := record(tx, actor, key, op.Action, "", before, d[key].state(op.Action, "")); err != nil {
+			return err
 		}
 	}
 	if e = d.write(tx); e != nil {

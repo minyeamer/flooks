@@ -1,3 +1,4 @@
+import Audit from './Audit'
 import { useContext, useState, useEffect } from 'react'
 import { api } from './api'
 import { AccountContext, Profile, roles } from './Profile'
@@ -218,6 +219,9 @@ export default function Access() {
                   ' / 소유자 · ' +
                     (rule.owner.startsWith('group/') ? title(rule.owner) : rule.owner)}
               </p>
+              {me >= 3 && (
+                <Audit scope={key} all={list['group/default']?.direct === 4} revision={rule} />
+              )}
               {error && <p role="alert">{error}</p>}
               {message && <p role="status">{message}</p>}
               {key !== 'group/default' && me < 3 && (

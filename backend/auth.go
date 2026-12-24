@@ -105,12 +105,18 @@ func (a *accounts) hash(email, code string) []byte {
 	return h.Sum(nil)
 }
 
-func (a *accounts) issue(email string, enrollment bool) error {
+func newCode() (string, error) {
 	n, e := rand.Int(rand.Reader, big.NewInt(100000000))
+	if e != nil {
+		return "", e
+	}
+	return fmt.Sprintf("%08d", n), nil
+}
+func (a *accounts) issue(email string, enrollment bool) error {
+	code, e := newCode()
 	if e != nil {
 		return e
 	}
-	code := fmt.Sprintf("%08d", n)
 	result, e := a.db.Exec(`UPDATE accounts SET code=$2,sent=now(),attempts=0
  WHERE email=$1 AND ((active AND NOT $3) OR ($3 AND password_hash IS NULL)) AND (sent IS NULL OR sent<now()-interval '1 minute')`, email, a.hash(email, code), enrollment)
 	if e != nil {
@@ -247,6 +253,20 @@ func (a *accounts) wrap(next http.Handler) http.Handler {
 				send(Row{"enabled": true, "user": u, "level": d.role(everyone, u.Email), "mfa": mfa, "forced": d.forced(u.Email)})
 			}
 			return
+		case "POST reset-code":
+			if input.Email != "" && !a.requestReset(input.Email) {
+				fail(429, "please retry later")
+				return
+			}
+			send(ok)
+			return
+		case "POST reset":
+			if a.reset(input) != nil {
+				fail(400, "invalid reset code or password")
+				return
+			}
+			send(ok)
+			return
 		case "POST code":
 			if input.Email == "" {
 				fail(400, "invalid email")
@@ -341,6 +361,11 @@ func (a *accounts) wrap(next http.Handler) http.Handler {
 			defer tx.Rollback()
 			if e = tx.QueryRow("SELECT email FROM accounts WHERE email=$1 AND active FOR UPDATE", u.Email).Scan(&u.Email); e != nil {
 				dbFail()
+				return
+			}
+			// 계정 잠금을 기다리는 사이에 비밀번호가 재설정되었을 수 있다.
+			if e = tx.QueryRow("SELECT email FROM credentials WHERE email=$1 AND digest=$2 AND expires>now()", u.Email, digest(secret)).Scan(&u.Email); e != nil {
+				fail(401, "session required")
 				return
 			}
 			token, e := mintToken(tx, u.Email, name)
