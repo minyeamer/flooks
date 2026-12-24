@@ -1,3 +1,4 @@
+import { ExportContext } from './CsvExport'
 import { ColumnSession } from './ColumnWidths'
 import { Profile } from '../Profile'
 import { useComparisonPanels } from './useComparisonPanels'
@@ -671,23 +672,25 @@ export default function Dashboard({ config }: { config: Config }) {
                           data-period={owner(key)}
                           style={place(p)}
                         >
-                          <ColumnSession>
-                            {pending(key) ? (
-                              <div className="loading">화면에 표시되면 조회합니다</div>
-                            ) : other ? (
-                              <PeriodComparison
-                                additive={config.additive?.[p.chart]}
-                                c={c}
-                                d={datasets[c.dataset]}
-                                a={data[key]}
-                                b={data[key + ':compare']}
-                                dates={[active(key).dateRange, active(key, other).dateRange]}
-                                labels={[names[owner(key)], names[other]]}
-                              />
-                            ) : (
-                              <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
-                            )}
-                          </ColumnSession>
+                          <ExportContext.Provider value={{ dashboard: d.id, chart: p.chart, title: c.title }}>
+                            <ColumnSession>
+                              {pending(key) ? (
+                                <div className="loading">화면에 표시되면 조회합니다</div>
+                              ) : other ? (
+                                <PeriodComparison
+                                  additive={config.additive?.[p.chart]}
+                                  c={c}
+                                  d={datasets[c.dataset]}
+                                  a={data[key]}
+                                  b={data[key + ':compare']}
+                                  dates={[active(key).dateRange, active(key, other).dateRange]}
+                                  labels={[names[owner(key)], names[other]]}
+                                />
+                              ) : (
+                                <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
+                              )}
+                            </ColumnSession>
+                          </ExportContext.Provider>
                         </section>
                       )
                     })}

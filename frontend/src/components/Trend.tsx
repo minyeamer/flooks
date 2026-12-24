@@ -1,11 +1,6 @@
+import CsvExport, { metricCell, changeCell } from './CsvExport'
 import Modal from './Modal'
-import {
-  createContext,
-  lazy,
-  Suspense,
-  useLayoutEffect,
-  useState,
-} from 'react'
+import { createContext, lazy, Suspense, useLayoutEffect, useState } from 'react'
 import type { Config, Selection, Definition } from '../types'
 import { accepts, type Cross } from '../utils/cross'
 import { api } from '../api'
@@ -122,11 +117,7 @@ export default function Trend({
     ],
   }
   return (
-    <Modal
-      className="explore trend"
-      aria-labelledby="trendTitle"
-      onCancel={close}
-    >
+    <Modal className="explore trend" aria-labelledby="trendTitle" onCancel={close}>
       <div className="exploreHead">
         <h2 id="trendTitle">{card.title || metric.label} · 일별 추이</h2>
         <button onClick={close}>닫기</button>
@@ -175,6 +166,30 @@ export default function Trend({
               <Plot title="" options={options} />
             </Suspense>
           </div>
+          <CsvExport
+            inline
+            target={{
+              dashboard: config.dashboard.id,
+              chart: card.id,
+              title: (card.title || metric.label) + ' 일별 추이',
+            }}
+            headers={['날짜', '조회 값', ...(prior ? ['비교 날짜', '비교 값', '증감'] : [])]}
+            count={points.length}
+            row={(i, f) => {
+              const p = points[i]
+              return [
+                p.day,
+                metricCell(p.value, f, metric.format, card.decimals),
+                ...(prior
+                  ? [
+                      p.priorDay,
+                      metricCell(p.prior, f, metric.format, card.decimals),
+                      changeCell(p.value, p.prior, card.comparisonMode, f),
+                    ]
+                  : []),
+              ]
+            }}
+          />
           <div className="scroll">
             <table aria-label="일별 값">
               <thead>

@@ -1,3 +1,4 @@
+import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
 import type { Props } from '../types'
@@ -40,98 +41,115 @@ export default function LineChart({ c, d, rows, end }: Props) {
         )
       : dates
   return (
-    <Plot
-      axis={
-        brush?.dates &&
-        c.x === d.dateField &&
-        days.length > 1 &&
-        days.every((v) => /^\d{4}-\d\d-\d\d$/.test(v))
-          ? {
-              labels: days,
-              selected: brush.interval?.source === c.id ? brush.interval : undefined,
-              apply: (v) => brush.apply(c.id, v),
-            }
-          : undefined
-      }
-      title={c.title}
-      select={
-        pick
-          ? (_, name) => {
-              if (
-                name &&
-                keys.includes(name) &&
-                !(name === '기타' && c.other && sums.size > keys.length) &&
-                rows.some((r) => r[c.series] != null && String(r[c.series]) === name)
-              )
-                pick({ chart: c, step: { field: c.series, value: name } })
-            }
-          : undefined
-      }
-      inset={c.inset}
-      options={{
-        color: [
-          '#2679ff',
-          '#ff9844',
-          '#af74ef',
-          '#93bd42',
-          '#f868a3',
-          '#5859bb',
-          '#e4b46c',
-          '#b2c4e0',
-          '#319996',
-        ],
-        grid: {
-          top: bottom ? 6 : c.inset ? 54 : 46,
-          bottom: bottom ? 54 : 6,
-          left: 6,
-          right: 18,
-          containLabel: true,
-        },
-        legend: {
-          type: 'plain',
-          orient: 'horizontal',
-          left: 0,
-          width: c.inset ? 246 : 450,
-          itemGap: 6,
-          [bottom ? 'bottom' : 'top']: 0,
-          itemWidth: 13,
-          itemHeight: 3,
-          icon: 'roundRect',
-          textStyle: { width: c.inset ? 53 : 62, overflow: 'truncate', fontSize: 11 },
-          tooltip: { show: true },
-        },
-        tooltip: {
-          trigger: 'axis',
-          confine: true,
-          renderMode: 'richText',
-          valueFormatter: (v: number) => format(v, c.tooltipFormat),
-        },
-        xAxis: {
-          type: 'category',
-          data: days,
-          boundaryGap: false,
-          axisLabel: {
-            fontSize: 11,
-            formatter: (s: string) =>
-              c.xFormat === 'MM/DD' ? s.slice(5).replace('-', '/') : s,
+    <>
+      <CsvExport
+        inset={c.inset}
+        headers={[
+          d.dimensions[c.x]?.label || c.x,
+          ...[...series.keys()].map((name) =>
+            c.series ? name + ' / ' + d.metrics[c.y].label : name,
+          ),
+        ]}
+        count={days.length}
+        row={(i, f) => [
+          f && c.xFormat === 'MM/DD' ? days[i].slice(5).replace('-', '/') : days[i],
+          ...[...series.values()].map((v) => metricCell(v.get(days[i]), f, c.tooltipFormat)),
+        ]}
+        note={c.topN ? '상위 ' + c.topN + '개 시리즈' + (c.other ? ' 및 기타' : '') : undefined}
+      />
+      <Plot
+        axis={
+          brush?.dates &&
+          c.x === d.dateField &&
+          days.length > 1 &&
+          days.every((v) => /^\d{4}-\d\d-\d\d$/.test(v))
+            ? {
+                labels: days,
+                selected: brush.interval?.source === c.id ? brush.interval : undefined,
+                apply: (v) => brush.apply(c.id, v),
+              }
+            : undefined
+        }
+        title={c.title}
+        select={
+          pick
+            ? (_, name) => {
+                if (
+                  name &&
+                  keys.includes(name) &&
+                  !(name === '기타' && c.other && sums.size > keys.length) &&
+                  rows.some((r) => r[c.series] != null && String(r[c.series]) === name)
+                )
+                  pick({ chart: c, step: { field: c.series, value: name } })
+              }
+            : undefined
+        }
+        inset={c.inset}
+        options={{
+          color: [
+            '#2679ff',
+            '#ff9844',
+            '#af74ef',
+            '#93bd42',
+            '#f868a3',
+            '#5859bb',
+            '#e4b46c',
+            '#b2c4e0',
+            '#319996',
+          ],
+          grid: {
+            top: bottom ? 6 : c.inset ? 54 : 46,
+            bottom: bottom ? 54 : 6,
+            left: 6,
+            right: 18,
+            containLabel: true,
           },
-        },
-        yAxis: {
-          type: 'value',
-          splitNumber: 4,
-          axisLabel: { formatter: (n: number) => format(n, c.yFormat) },
-        },
-        series: [...series].map(([name, v]) => ({
-          name,
-          type: 'line',
-          showSymbol: false,
-          lineStyle: {
-            width: selected?.includes(name) ? 3 : 1.7,
-            opacity: !selected || selected.includes(name) ? 1 : 0.25,
+          legend: {
+            type: 'plain',
+            orient: 'horizontal',
+            left: 0,
+            width: c.inset ? 246 : 450,
+            itemGap: 6,
+            [bottom ? 'bottom' : 'top']: 0,
+            itemWidth: 13,
+            itemHeight: 3,
+            icon: 'roundRect',
+            textStyle: { width: c.inset ? 53 : 62, overflow: 'truncate', fontSize: 11 },
+            tooltip: { show: true },
           },
-          data: days.map((day) => v.get(day) ?? null),
-        })),
-      }}
-    />
+          tooltip: {
+            trigger: 'axis',
+            confine: true,
+            renderMode: 'richText',
+            valueFormatter: (v: number) => format(v, c.tooltipFormat),
+          },
+          xAxis: {
+            type: 'category',
+            data: days,
+            boundaryGap: false,
+            axisLabel: {
+              fontSize: 11,
+              formatter: (s: string) =>
+                c.xFormat === 'MM/DD' ? s.slice(5).replace('-', '/') : s,
+            },
+          },
+          yAxis: {
+            type: 'value',
+            splitNumber: 4,
+            axisLabel: { formatter: (n: number) => format(n, c.yFormat) },
+          },
+          series: [...series].map(([name, v]) => ({
+            name,
+            type: 'line',
+            showSymbol: false,
+            lineStyle: {
+              width: selected?.includes(name) ? 3 : 1.7,
+              opacity: !selected || selected.includes(name) ? 1 : 0.25,
+            },
+            data: days.map((day) => v.get(day) ?? null),
+          })),
+        }}
+      />
+    </>
   )
 }

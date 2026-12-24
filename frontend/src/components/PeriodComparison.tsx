@@ -1,3 +1,4 @@
+import CsvExport, { metricCell } from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
 import { useState } from 'react'
@@ -61,6 +62,20 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
     )
     return (
       <Suspense fallback={null}>
+        <CsvExport
+          headers={[
+            '일차',
+            ...labels.map((v) => v + ' 날짜'),
+            ...lines.map((line) => line.name + ' / ' + d.metrics[c.y].label),
+          ]}
+          count={axis.length}
+          row={(i, f) => [
+            axis[i],
+            ...days.map((side) => side[i]),
+            ...lines.map((line) => metricCell(line.data[i], f, c.tooltipFormat)),
+          ]}
+          note={c.topN ? '상위 ' + c.topN + '개 시리즈' : undefined}
+        />
         <Plot
           title={c.title}
           options={{
@@ -120,6 +135,26 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
       ),
     ),
   ]
+  function comparisonValues(k: string, left?: Row, right?: Row) {
+    const kind = d.metrics[k].format,
+      points = kind === 'percent'
+    const { delta, rate } = differences(left?.[k], right?.[k], points)
+    return [left?.[k], right?.[k], delta, ...(points ? [] : [rate])].map((value, i) => ({
+      value,
+      display:
+        value == null
+          ? '—'
+          : format(value, i === 3 ? 'percent' : kind) + (points && i === 2 ? 'p' : ''),
+    }))
+  }
+  function exportRow(f: boolean, left?: Row, right?: Row, total = false) {
+    return [
+      ...c.rows.map((k, i) => (total ? (i ? '' : '전체 합계') : (left ?? right)?.[k])),
+      ...c.metrics.flatMap((k) =>
+        comparisonValues(k, left, right).map((v) => (f ? v.display : v.value)),
+      ),
+    ]
+  }
   function row(left?: Row, right?: Row, total = false) {
     return (
       <>
@@ -129,10 +164,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
           c.rows.map((k) => <td key={k}>{(left ?? right)?.[k] ?? '—'}</td>)
         )}
         {c.metrics.map((k) => {
-          const kind = d.metrics[k].format,
-            points = kind === 'percent'
-          const { delta, rate } = differences(left?.[k], right?.[k], points)
-          return [left?.[k], right?.[k], delta, ...(points ? [] : [rate])].map((v, i) => (
+          return comparisonValues(k, left, right).map(({ value: v, display }, i) => (
             <td
               key={k + i}
               className="num"
@@ -145,9 +177,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
                     : undefined,
               }}
             >
-              {v == null
-                ? '—'
-                : format(v, i === 3 ? 'percent' : kind) + (points && i === 2 ? 'p' : '')}
+              {display}
             </td>
           ))
         })}
@@ -172,36 +202,55 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
       {detail && additive?.length ? (
         <Contribution c={c} d={d} sides={sides} metrics={additive} />
       ) : (
-        <TableViewport variant="comparison">
-          <ColumnTable columns={columns.map((col) => col.key)} aria-label={c.title}>
-            <thead>
-              <tr>
-                {columns.map(({ key, label, numeric }) => (
-                  <th key={key} className={numeric ? 'num' : ''}>
-                    {label}
-                    <ResizeHandle label={label} />
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {pairs.map(({ left, right }, i) => (
-                <tr key={i}>{row(left, right)}</tr>
-              ))}
-            </tbody>
-            {c.showTotals && (
-              <tfoot>
+        <>
+          <CsvExport
+            headers={columns.map((col) => col.label)}
+            count={pairs.length}
+            row={(i, f) => exportRow(f, pairs[i].left, pairs[i].right)}
+            total={
+              c.showTotals
+                ? (f) =>
+                    exportRow(
+                      f,
+                      sides[0].find((r) => r._depth === 0),
+                      sides[1].find((r) => r._depth === 0),
+                      true,
+                    )
+                : undefined
+            }
+            note={c.topN ? '상위 ' + c.topN + '개 항목' : undefined}
+          />
+          <TableViewport variant="comparison">
+            <ColumnTable columns={columns.map((col) => col.key)} aria-label={c.title}>
+              <thead>
                 <tr>
-                  {row(
-                    sides[0].find((r) => r._depth === 0),
-                    sides[1].find((r) => r._depth === 0),
-                    true,
-                  )}
+                  {columns.map(({ key, label, numeric }) => (
+                    <th key={key} className={numeric ? 'num' : ''}>
+                      {label}
+                      <ResizeHandle label={label} />
+                    </th>
+                  ))}
                 </tr>
-              </tfoot>
-            )}
-          </ColumnTable>
-        </TableViewport>
+              </thead>
+              <tbody>
+                {pairs.map(({ left, right }, i) => (
+                  <tr key={i}>{row(left, right)}</tr>
+                ))}
+              </tbody>
+              {c.showTotals && (
+                <tfoot>
+                  <tr>
+                    {row(
+                      sides[0].find((r) => r._depth === 0),
+                      sides[1].find((r) => r._depth === 0),
+                      true,
+                    )}
+                  </tr>
+                </tfoot>
+              )}
+            </ColumnTable>
+          </TableViewport>
+        </>
       )}
     </div>
   )

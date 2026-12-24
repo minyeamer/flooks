@@ -1,3 +1,4 @@
+import CsvExport, { metricCell } from './CsvExport'
 import Modal from './Modal'
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { Config, Definition, Selection, Row } from '../types'
@@ -136,6 +137,23 @@ export default function Explore({
                 ? ' · 항목을 선택하면 더 자세히 볼 수 있습니다.'
                 : ''}
             </p>
+            <CsvExport
+              inline
+              target={{
+                dashboard: config.dashboard.id,
+                chart: c.id,
+                title: (c.title || ds.name) + ' 드릴다운',
+              }}
+              headers={[ds.dimensions[group].label, ...metrics.map((m) => ds.metrics[m].label)]}
+              count={result.rows.length}
+              row={(i, f) => [
+                result.rows[i][group],
+                ...metrics.map((m) =>
+                  metricCell(result.rows[i][m], f, ds.metrics[m].format, c.decimals),
+                ),
+              ]}
+              note={result.more ? '첫 번째 지표 상위 100개만 포함합니다.' : undefined}
+            />
             <div className="scroll">
               <table>
                 <thead>

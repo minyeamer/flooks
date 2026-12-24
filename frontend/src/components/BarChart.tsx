@@ -1,3 +1,4 @@
+import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
 import type { Props } from '../types'
@@ -28,77 +29,99 @@ export default function BarChart({ c, d, rows }: Props) {
     }),
   )
   return (
-    <Plot
-      axis={
-        brush && data.length > 1 && data.every((r) => r[c.x] != null && r[c.x] !== '')
-          ? { labels: data.map((r) => String(r[c.x])), apply: (v) => brush.apply(c.id, v) }
-          : undefined
-      }
-      title={c.title}
-      select={
-        pick
-          ? (i) => {
-              const value = data[i]?.[c.x]
-              if (value != null && value !== '')
-                pick({ chart: c, step: { field: c.x, value: String(value) } })
-            }
-          : undefined
-      }
-      options={{
-        color:
-          c.metrics.length > 5
-            ? [
-                '#79c37c',
-                '#ff7745',
-                '#d63335',
-                '#63b6ef',
-                '#aa4bac',
-                '#5259b7',
-                '#f15890',
-                '#ffb300',
-                '#aaa',
-              ]
-            : ['#64b5f6', '#ffc107', '#4caf50', '#f44336', '#ad65bb', '#aaa'],
-        ...(bottom && {
-          grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true },
-        }),
-        legend: {
-          left: 8,
-          [bottom ? 'bottom' : 'top']: 2,
-          itemWidth: 15,
-          itemHeight: 10,
-          textStyle: { fontSize: 11 },
-        },
-        tooltip: {
-          trigger: 'axis',
-          confine: true,
-          renderMode: 'richText',
-          valueFormatter: (v: number) => format(v, pct ? 'percent' : 'number'),
-        },
-        xAxis: {
-          type: 'category',
-          data: data.map((r) => r[c.x]),
-          axisLabel: { rotate: 32, interval: 0, fontSize: 11, width: 80, overflow: 'truncate' },
-        },
-        yAxis: {
-          type: 'value',
-          max: pct ? ({ max }: { max: number }) => Math.max(1, max) : undefined,
-          splitNumber: 4,
-          axisLabel: { formatter: (n: number) => format(n, pct ? 'percent' : 'compact_ko', 0) },
-        },
-        series: fields.map((k, i) => ({
-          name: d.metrics[k]?.label || '차액',
-          type: 'bar',
-          stack: pct ? 'total' : undefined,
-          data: selected
-            ? values[i].map((value, j) => ({
-                value,
-                itemStyle: { opacity: selected.includes(String(data[j][c.x])) ? 1 : 0.25 },
-              }))
-            : values[i],
-          itemStyle: { borderColor: '#fff', borderWidth: 0.6 },
-        })),
-      }}
-    />
+    <>
+      <CsvExport
+        headers={[
+          d.dimensions[c.x]?.label || c.x,
+          ...fields.map((k) => d.metrics[k]?.label || '차액'),
+        ]}
+        count={data.length}
+        row={(i, f) => [
+          data[i][c.x],
+          ...values.map((v) => metricCell(v[i], f, pct ? 'percent' : 'number')),
+        ]}
+        note={c.topN ? '상위 ' + c.topN + '개 항목' : undefined}
+      />
+      <Plot
+        axis={
+          brush && data.length > 1 && data.every((r) => r[c.x] != null && r[c.x] !== '')
+            ? { labels: data.map((r) => String(r[c.x])), apply: (v) => brush.apply(c.id, v) }
+            : undefined
+        }
+        title={c.title}
+        select={
+          pick
+            ? (i) => {
+                const value = data[i]?.[c.x]
+                if (value != null && value !== '')
+                  pick({ chart: c, step: { field: c.x, value: String(value) } })
+              }
+            : undefined
+        }
+        options={{
+          color:
+            c.metrics.length > 5
+              ? [
+                  '#79c37c',
+                  '#ff7745',
+                  '#d63335',
+                  '#63b6ef',
+                  '#aa4bac',
+                  '#5259b7',
+                  '#f15890',
+                  '#ffb300',
+                  '#aaa',
+                ]
+              : ['#64b5f6', '#ffc107', '#4caf50', '#f44336', '#ad65bb', '#aaa'],
+          ...(bottom && {
+            grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true },
+          }),
+          legend: {
+            left: 8,
+            [bottom ? 'bottom' : 'top']: 2,
+            itemWidth: 15,
+            itemHeight: 10,
+            textStyle: { fontSize: 11 },
+          },
+          tooltip: {
+            trigger: 'axis',
+            confine: true,
+            renderMode: 'richText',
+            valueFormatter: (v: number) => format(v, pct ? 'percent' : 'number'),
+          },
+          xAxis: {
+            type: 'category',
+            data: data.map((r) => r[c.x]),
+            axisLabel: {
+              rotate: 32,
+              interval: 0,
+              fontSize: 11,
+              width: 80,
+              overflow: 'truncate',
+            },
+          },
+          yAxis: {
+            type: 'value',
+            max: pct ? ({ max }: { max: number }) => Math.max(1, max) : undefined,
+            splitNumber: 4,
+            axisLabel: {
+              formatter: (n: number) => format(n, pct ? 'percent' : 'compact_ko', 0),
+            },
+          },
+          series: fields.map((k, i) => ({
+            name: d.metrics[k]?.label || '차액',
+            type: 'bar',
+            stack: pct ? 'total' : undefined,
+            data: selected
+              ? values[i].map((value, j) => ({
+                  value,
+                  itemStyle: { opacity: selected.includes(String(data[j][c.x])) ? 1 : 0.25 },
+                }))
+              : values[i],
+            itemStyle: { borderColor: '#fff', borderWidth: 0.6 },
+          })),
+        }}
+      />
+    </>
   )
 }

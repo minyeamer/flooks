@@ -77,7 +77,7 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 	fail := func(code int, msg string) { w.WriteHeader(code); reply(Row{"error": msg}) }
 	path := strings.TrimPrefix(h.URL.Path, "/api/")
 	if path == "docs" || strings.HasPrefix(path, "v1/") {
-		if path == "v1/trend" || path == "v1/drill" || path == "v1/query" || path == "v1/values" || path == "v1/health" || h.Method == "GET" && strings.HasPrefix(path, "v1/dashboards/") && h.URL.Query().Get("view") == "render" {
+		if path == "v1/exports" || path == "v1/trend" || path == "v1/drill" || path == "v1/query" || path == "v1/values" || path == "v1/health" || h.Method == "GET" && strings.HasPrefix(path, "v1/dashboards/") && h.URL.Query().Get("view") == "render" {
 			path = strings.TrimPrefix(path, "v1/")
 		} else {
 			s.v1(w, h, strings.TrimPrefix(path, "v1/"))
@@ -103,6 +103,14 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 		return
 	}
 	c = g.visible(c)
+	if path == "exports" {
+		if warning != "" {
+			fail(503, "configuration unavailable")
+			return
+		}
+		authorizeExport(w, h, c, g)
+		return
+	}
 	if g != nil {
 		warning = ""
 	}

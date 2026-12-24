@@ -1,3 +1,4 @@
+import CsvExport from './CsvExport'
 import { useState } from 'react'
 import type { Row, Dataset, Definition } from '../types'
 import { contribution } from '../utils/analysis'
@@ -29,8 +30,23 @@ export function Contribution({
   const max = Math.max(1, ...[...up, ...down].map((r) => Math.abs(r.delta)))
   const amount = (n: number) =>
     (n > 0 ? '+' : '') + format(n, d.metrics[metric].format, c.decimals)
+  const entries = [...up, ...down]
   return (
     <div className="contribution">
+      <CsvExport
+        headers={['항목', d.metrics[metric].label + ' 차이']}
+        count={entries.length + 1}
+        row={(i, f) => {
+          const item = entries[i],
+            value = item ? item.delta : rest
+          return [
+            item ? c.rows.map((k) => item.row[k] ?? '—').join(' / ') : '나머지',
+            f ? amount(value) : value,
+          ]
+        }}
+        total={(f) => ['전체 차이', f ? amount(total) : total]}
+        note="증가·감소 상위 5개와 나머지"
+      />
       <div className="analysisLine">
         <select
           aria-label="기여도 지표"

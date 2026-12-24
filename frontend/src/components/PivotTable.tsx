@@ -1,3 +1,4 @@
+import CsvExport, { metricCell } from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
 import { Cell } from './Cross'
@@ -150,9 +151,37 @@ export default function PivotTable({ c, d, rows }: Props) {
       }),
     )
   }
+  function exportGroup(g: Group, f: boolean) {
+    return [
+      ...c.rows.map((_, i) => (g === root ? (i ? '' : '총 합계') : g.path[i])),
+      ...cols.flatMap((col) =>
+        c.metrics.map((k) => {
+          if (g === root && c.columnStyles?.[k]?.hideTotal) return null
+          const r = g.cells.get(col)
+          return metricCell(r ? r[k] : 0, f, d.metrics[k].format)
+        }),
+      ),
+    ]
+  }
   return (
     <>
       <div className="strip">
+        <CsvExport
+          inline
+          headers={[
+            ...c.rows.map((k) => d.dimensions[k].label),
+            ...cols.flatMap((col) =>
+              c.metrics.map((k) => names.get(col) + ' / ' + d.metrics[k].label),
+            ),
+          ]}
+          count={visible.length}
+          row={(i, f) => exportGroup(visible[i], f)}
+          total={c.showTotals ? (f) => exportGroup(root, f) : undefined}
+          note={
+            '현재 펼침 상태와 정렬을 적용합니다.' +
+            (c.topN ? ' 상위 ' + c.topN + '개 열만 포함합니다.' : '')
+          }
+        />
         <ResetWidths />
         {c.topN ? '상위 ' + c.topN + '개 · ' : ''}
         {[...c.columns, ...c.metrics]

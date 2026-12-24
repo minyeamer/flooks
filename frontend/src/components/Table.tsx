@@ -1,3 +1,4 @@
+import CsvExport, { metricCell } from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
 import { SortContext } from './Views'
@@ -135,6 +136,31 @@ export default function Table({ c, d, rows }: Props) {
         </ColumnTable>
       </TableViewport>
       <footer>
+        <CsvExport
+          inline
+          headers={fields.map((k) => (d.metrics[k] || d.dimensions[k]).label)}
+          count={all.length}
+          page={{ start: page * n, size: n }}
+          row={(i, f) =>
+            fields.map((k) =>
+              d.metrics[k]
+                ? metricCell(all[i][k], f, d.metrics[k].format, c.decimals)
+                : all[i][k],
+            )
+          }
+          total={
+            total && c.showTotals
+              ? (f) => [
+                  ...c.rows.map((_, i) => (i ? '' : '총 합계')),
+                  ...c.metrics.map((k) =>
+                    c.columnStyles?.[k]?.hideTotal
+                      ? null
+                      : metricCell(total[k], f, d.metrics[k].format, c.decimals),
+                  ),
+                ]
+              : undefined
+          }
+        />
         <ResetWidths />
         {all.length ? page * n + 1 : 0} – {Math.min(all.length, (page + 1) * n)} / {all.length}
         <button disabled={!page} onClick={() => go(page - 1)}>

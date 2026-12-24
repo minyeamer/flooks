@@ -1,0 +1,55 @@
+button.csvInline,
+button.csvMore {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 6px;
+  line-height: 16px;
+  border-radius: 5px;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.strip .csvInline {
+  float: left;
+}
+button.csvMore {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  z-index: 3;
+  background: var(--surface, white);
+  color: var(--ink, #3349ae);
+  box-shadow: 0 1px 4px #10172a30;
+}
+@media (hover: hover) {
+  section[data-panel]:not(:hover, :focus-within) .csvMore {
+    opacity: 0;
+  }
+}
+.csvMore + .plotHeading {
+  padding-right: 34px;
+}
+dialog.csvOptions {
+  width: min(395px, 94vw);
+  overflow-wrap: anywhere;
+}
+.csvOptions fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.csvOptions label:first-child {
+  margin-top: 0;
+}
+.csvOptions p {
+  font-size: 13px;
+}
+.csvOptions div {
+  text-align: right;
+}
+.csvOptions [role='alert'] {
+  color: var(--increase, #bf3030);
+}
+.csvMore + [role='button']:hover::after,
+.csvMore + [role='button']:focus-visible::after {
+  right: 36px;
+}
