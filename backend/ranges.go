@@ -47,6 +47,9 @@ func (c *Config) checkRanges(d *Dashboard) error {
 	}
 	panels := map[string]bool{}
 	for i, p := range d.Panels {
+		if m := p.Mobile; m != nil && (m.Order < 0 || m.Height != 0 && (m.Height < 80 || m.Height > 1200)) {
+			return fmt.Errorf("invalid panels[%d].mobile", i)
+		}
 		if p.Id != "" && (!validID.MatchString(p.Id) || panels[p.Id]) {
 			return fmt.Errorf("invalid or duplicate panels[%d].id", i)
 		}

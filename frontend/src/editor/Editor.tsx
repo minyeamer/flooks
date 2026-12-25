@@ -1,3 +1,4 @@
+import MobileEditor from './MobileEditor'
 import { Profile } from '../Profile'
 import { impact } from '../utils/analysis'
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
@@ -101,6 +102,7 @@ export default function Editor({
     .filter((i): i is Item => !!i)
   const item = selected.length === 1 ? selected[0] : undefined
   const locked = selected.some((i) => i.box.locked)
+  const [mobile, previewMobile] = useState(false)
   const [layers, showLayers] = useState(true)
   const [zoom, setZoom] = useState(0),
     [width, resize] = useState(innerWidth)
@@ -419,7 +421,8 @@ export default function Editor({
       else if (mod && k === 'y') step(true)
       else if (mod && k === 's') {
         if (dirty) void request()
-      } else if (mod && k === 'a') all()
+      } else if (mobile) return
+      else if (mod && k === 'a') all()
       else if (k === 'escape') {
         select([])
         setPan(false)
@@ -448,7 +451,7 @@ export default function Editor({
       e.preventDefault()
     }
     function onCopy(e: ClipboardEvent) {
-      if (ignore(e) || !selected.length || !e.clipboardData) return
+      if (mobile || ignore(e) || !selected.length || !e.clipboardData) return
       try {
         e.clipboardData.setData('text/plain', clipboardJSON(draft, selected))
         e.preventDefault()
@@ -457,7 +460,7 @@ export default function Editor({
       }
     }
     function onPaste(e: ClipboardEvent) {
-      if (ignore(e) || !e.clipboardData) return
+      if (mobile || ignore(e) || !e.clipboardData) return
       e.preventDefault()
       void paste(e.clipboardData.getData('text/plain'))
     }
@@ -579,8 +582,99 @@ export default function Editor({
     filters: '필터',
     ...(!picker.single && !picker.parameter ? { period: '기간 필터' } : {}),
   }
+  const toolbar = (
+    <header>
+      <b>
+        <i>F</i> flooks
+      </b>
+      <span>{d.title}</span>
+      <small>{dirty ? '저장 전' : '편집 모드'}</small>
+      <nav>
+        <button disabled={!history.past.length} onClick={() => step()}>
+          ↶ 실행 취소
+        </button>
+        <button disabled={!history.future.length} onClick={() => step(true)}>
+          ↷ 다시 실행
+        </button>
+        <button aria-pressed={mobile} onClick={() => previewMobile(!mobile)}>
+          {mobile ? '데스크톱 편집' : '모바일 미리보기'}
+        </button>
+        {!mobile && (
+          <>
+            <button aria-pressed={layers} onClick={() => showLayers(!layers)}>
+              레이어
+            </button>
+            <button aria-pressed={snap} onClick={() => setSnap(!snap)}>
+              스냅
+            </button>
+            <button aria-pressed={pan} onClick={() => setPan(!pan)}>
+              화면 이동
+            </button>
+            <button aria-label="축소" onClick={() => setZoom(Math.max(0.25, scale - 0.1))}>
+              −
+            </button>
+            <button title="원본 크기" onClick={() => setZoom(1)}>
+              {Math.round(scale * 100)}%
+            </button>
+            <button aria-label="확대" onClick={() => setZoom(Math.min(3, scale + 0.1))}>
+              ＋
+            </button>
+            <button onClick={() => setZoom(0)}>너비 맞춤</button>
+          </>
+        )}
+        <button
+          disabled={busy}
+          onClick={() => {
+            if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) close()
+          }}
+        >
+          취소
+        </button>
+        <button className="primary" disabled={!dirty || busy} onClick={() => request()}>
+          저장
+        </button>
+        <Profile />
+      </nav>
+    </header>
+  )
+  if (mobile)
+    return (
+      <div className="studio">
+        {toolbar}
+        <MobileEditor
+          {...{ draft, commit, label, message, busy }}
+          background={d.canvas.background}
+          render={(i, height, width) => {
+            const b = i.box
+            const a = {
+              ...resolvedChart(charts[b.chart!], draft.presets),
+              inset: 0,
+              title: label(i),
+            }
+            return b.compareTo && dates[b.compareTo] ? (
+              <PeriodComparison
+                c={a}
+                d={s.datasets[a.dataset]}
+                a={result(a, i)}
+                b={result(a, i, true)}
+                labels={[names[b.rangeId || root], names[b.compareTo]]}
+                dates={[dates[b.rangeId || root], dates[b.compareTo]]}
+              />
+            ) : (
+              <Preview
+                chart={a}
+                session={s}
+                width={width}
+                height={height}
+                result={result(a, i)}
+              />
+            )
+          }}
+        />
+      </div>
+    )
   return (
-    <div className="studio" data-layers={layers}>
+    <div className="studio" data-layers={!mobile && layers}>
       {tools && item && (
         <DeveloperTools
           {...{ item, draft, session: s, selection: scoped(item.box.rangeId) }}
@@ -591,52 +685,7 @@ export default function Editor({
           }}
         />
       )}
-      <header>
-        <b>
-          <i>F</i> flooks
-        </b>
-        <span>{d.title}</span>
-        <small>{dirty ? '저장 전' : '편집 모드'}</small>
-        <nav>
-          <button disabled={!history.past.length} onClick={() => step()}>
-            ↶ 실행 취소
-          </button>
-          <button disabled={!history.future.length} onClick={() => step(true)}>
-            ↷ 다시 실행
-          </button>
-          <button aria-pressed={layers} onClick={() => showLayers(!layers)}>
-            레이어
-          </button>
-          <button aria-pressed={snap} onClick={() => setSnap(!snap)}>
-            스냅
-          </button>
-          <button aria-pressed={pan} onClick={() => setPan(!pan)}>
-            화면 이동
-          </button>
-          <button aria-label="축소" onClick={() => setZoom(Math.max(0.25, scale - 0.1))}>
-            −
-          </button>
-          <button title="원본 크기" onClick={() => setZoom(1)}>
-            {Math.round(scale * 100)}%
-          </button>
-          <button aria-label="확대" onClick={() => setZoom(Math.min(3, scale + 0.1))}>
-            ＋
-          </button>
-          <button onClick={() => setZoom(0)}>너비 맞춤</button>
-          <button
-            disabled={busy}
-            onClick={() => {
-              if (!dirty || confirm('저장하지 않은 변경을 버릴까요?')) close()
-            }}
-          >
-            취소
-          </button>
-          <button className="primary" disabled={!dirty || busy} onClick={() => request()}>
-            저장
-          </button>
-          <Profile />
-        </nav>
-      </header>
+      {toolbar}
       {layers && (
         <div className="layers">
           <div>

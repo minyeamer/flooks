@@ -43,3 +43,13 @@
   color: white;
   font-size: 11px;
 }
+@container (346px <= width < 480px) {
+  .card > div:nth-child(2) {
+    font-size: clamp(18px, 5.5cqw, 26px) !important;
+  }
+  .card > div:first-child {
+    white-space: normal;
+    max-height: 2.44em;
+    overflow-wrap: anywhere;
+  }
+}

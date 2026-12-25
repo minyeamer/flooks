@@ -155,10 +155,17 @@ type DateRangeDef struct {
 	RelativeTo string `json:"relativeTo,omitempty"`
 	Preset     string `json:"preset,omitempty"`
 }
+type MobilePanel struct {
+	Order  int  `json:"order,omitempty"`
+	Height int  `json:"height,omitempty"`
+	Hidden bool `json:"hidden,omitempty"`
+}
+
 type Panel struct {
-	Id        string `json:"id,omitempty"`
-	RangeId   string `json:"rangeId,omitempty"`
-	CompareTo string `json:"compareTo,omitempty"`
+	Mobile    *MobilePanel `json:"mobile,omitempty"`
+	Id        string       `json:"id,omitempty"`
+	RangeId   string       `json:"rangeId,omitempty"`
+	CompareTo string       `json:"compareTo,omitempty"`
 	Box
 	Chart string `json:"chart"`
 }

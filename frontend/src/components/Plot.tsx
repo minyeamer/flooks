@@ -33,6 +33,13 @@ export default function Plot({
   const shade = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const chart = init(ref.current!, dark ? 'dark' : undefined, { renderer: 'svg' })
+    const surface = ref.current!
+    const mobile = surface.closest('.mobileGrid')
+    const observer = new ResizeObserver(() => {
+      if (surface.clientWidth !== chart.getWidth() || surface.clientHeight !== chart.getHeight())
+        chart.resize()
+    })
+    observer.observe(surface)
     chart.setOption({
       animation: false,
       backgroundColor: 'transparent',
@@ -40,6 +47,7 @@ export default function Plot({
       grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
       ...options,
     })
+    if (mobile && options.legend) chart.setOption({ legend: { type: 'scroll', width: '94%' } })
     if (dark) {
       chart.setOption({
         tooltip: {
@@ -75,6 +83,7 @@ export default function Plot({
           select(event.dataIndex, event.seriesName || '')
       })
     return () => {
+      observer.disconnect()
       brush?.dispose()
       chart.dispose()
     }

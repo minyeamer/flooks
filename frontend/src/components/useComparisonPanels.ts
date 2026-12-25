@@ -2,7 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Config } from '../types'
 
 // 첫 비교 표는 즉시 조회하고 나머지는 화면에 가까워질 때 한 번만 활성화한다.
-export function useComparisonPanels(config: Config, keys: string[], editing: boolean) {
+export function useComparisonPanels(
+  config: Config,
+  keys: string[],
+  editing: boolean,
+  mobile = false,
+) {
   const deferred = useMemo(
     () =>
       keys
@@ -32,7 +37,7 @@ export function useComparisonPanels(config: Config, keys: string[], editing: boo
       if (deferred.includes(el.dataset.panel!)) observer.observe(el)
     }
     return () => observer.disconnect()
-  }, [deferred, editing])
+  }, [deferred, editing, mobile])
   return (key: string) =>
     typeof IntersectionObserver !== 'undefined' && deferred.includes(key) && !seen.has(key)
 }

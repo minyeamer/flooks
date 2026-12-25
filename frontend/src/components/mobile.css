@@ -1,0 +1,198 @@
+.viewMode {
+  border: 1px solid var(--border, #d5dbe8);
+  background: var(--surface, white);
+  color: inherit;
+  font: inherit;
+  padding: 7px;
+  border-radius: 6px;
+}
+.reportHeader,
+.phoneHeader {
+  height: auto;
+  min-height: 54px;
+  flex-wrap: wrap;
+  padding-block: 8px;
+  gap: 10px;
+}
+.reportHeader nav,
+.phoneHeader nav {
+  flex-wrap: wrap;
+}
+.phoneHeader {
+  padding-inline: 12px;
+}
+.phoneHeader > span {
+  min-width: 0;
+  flex: 1;
+  padding-left: 10px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.phoneHeader nav {
+  width: 100%;
+  gap: 4px;
+}
+.phoneHeader nav[hidden] {
+  display: none;
+}
+.phoneHeader button,
+.phoneHeader select {
+  min-height: 40px;
+}
+.phoneHeader .profile {
+  margin: 0;
+}
+.phoneHeader ~ .crossBar {
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.phoneMain {
+  margin: 0 auto;
+  max-width: 1024px;
+  overflow: visible;
+}
+.mobileGrid {
+  display: grid;
+  container-type: inline-size;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  background: white;
+}
+.mobileGrid > * {
+  position: relative;
+  min-width: 0;
+  grid-column: 1/-1;
+}
+.mobileGrid > section[data-card='true'] {
+  grid-column: span 1;
+}
+@container (width < 346px) {
+  .mobileGrid > section[data-card='true'] {
+    grid-column: 1/-1;
+  }
+}
+.mobileGrid > :is(.control, .picker, .periodButton) {
+  inset: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 44px;
+  z-index: 2 !important;
+}
+.mobileGrid .periodButton::before {
+  content: attr(data-label);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted, #566387);
+  font-size: 12px;
+}
+.mobileGrid .periodButton {
+  padding: 0 10px;
+  font-size: 14px;
+}
+.mobileGrid .periodButton span:first-child {
+  flex: none;
+  margin-left: auto;
+}
+.mobileGrid .picker {
+  flex-wrap: wrap;
+}
+.mobileGrid .picker small {
+  position: static;
+}
+.mobileGrid .control button,
+.mobileGrid aside label {
+  min-height: 38px;
+}
+.mobileGrid aside {
+  overflow-wrap: anywhere;
+}
+.mobileGrid input {
+  font-size: 16px;
+}
+.mobileGrid[data-filters='false'] > .control {
+  display: none;
+}
+.mobileNotes {
+  overflow-wrap: anywhere;
+}
+.mobileNotes summary,
+.filterToggle {
+  padding: 10px;
+  cursor: pointer;
+  color: var(--accent, #354897);
+  font-weight: 600;
+}
+.filterToggle {
+  background: var(--raised, #eef2ff);
+  min-height: 42px;
+}
+.mobileGrid .plotHeading {
+  margin-right: 0 !important;
+}
+
+.mobileGrid .contributionTools {
+  flex-wrap: wrap;
+}
+.mobileGrid .tableViewport th button {
+  min-height: 26px;
+}
+.mobileRow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border, #ddd);
+  padding-top: 10px;
+}
+.mobileRow b {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.inspector .mobileRow label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.inspector .mobileRow input[type='number'] {
+  width: 74px;
+}
+.inspector .mobileRow input[type='checkbox'] {
+  width: auto;
+}
+@media (any-pointer: coarse) {
+  .studio .inspector .mobileRow input[type='number'] {
+    font-size: 16px;
+  }
+  .inspector .mobileRow button,
+  .inspector .mobileRow label {
+    min-height: 40px;
+  }
+  .inspector .mobileRow input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+}
+.mobileGrid .regular table:not([data-sized='true']) {
+  table-layout: auto;
+}
+.mobileGrid .regular table:not([data-sized='true']) :is(th, td) {
+  min-width: 100px;
+  max-width: 260px;
+}
+.mobileGrid footer {
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow-x: auto;
+  justify-content: safe flex-end;
+}
+.mobileGrid .strip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

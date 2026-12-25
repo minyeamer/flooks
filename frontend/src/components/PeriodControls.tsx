@@ -39,6 +39,7 @@ export function PeriodControl(props: Props) {
         className="periodButton"
         style={place(box)}
         data-range={def.id}
+        data-label={def.label}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={def.label + ' ' + periodText(dates)}

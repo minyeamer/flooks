@@ -1,3 +1,5 @@
+import { mobileRows, narrowScreen } from '../utils/mobile'
+import './mobile.css'
 import { ExportContext } from './CsvExport'
 import { ColumnSession } from './ColumnWidths'
 import { Profile } from '../Profile'
@@ -124,6 +126,17 @@ export default function Dashboard({ config }: { config: Config }) {
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
+  const [mode, setMode] = useState('auto')
+  const [menu, showMenu] = useState(false)
+  const [filters, showFilters] = useState(false)
+  const mobile =
+    mode === 'mobile' ||
+    (mode === 'auto' && narrowScreen(width, matchMedia('(any-pointer: coarse)').matches))
+  const rows = useMemo(() => {
+    if (!mobile)
+      return d.panels.map((box, index) => ({ box, index, card: false, height: box.height }))
+    return mobileRows(d.panels, (p) => charts[p.chart].type).filter((row) => !row.hidden)
+  }, [d, charts, mobile])
   const [trend, inspect] = useState<Definition>()
   const [pick, select] = useState<PickValue>()
   const [drill, drilling] = useState(false)
@@ -150,11 +163,13 @@ export default function Dashboard({ config }: { config: Config }) {
     (!datePick(p) || owner(p.source) === group) &&
     accepts(config, chartId(id), { ...p, source: chartId(p.source) })
   function targets(p: Cross) {
-    return keys.filter(
-      (k) =>
-        relevant(k, owner(k), p) ||
-        (!!layout[k].compareTo && relevant(k, layout[k].compareTo!, p)),
-    )
+    return rows
+      .map(({ index }) => keys[index])
+      .filter(
+        (k) =>
+          relevant(k, owner(k), p) ||
+          (!!layout[k].compareTo && relevant(k, layout[k].compareTo!, p)),
+      )
   }
   function active(id: string, group = owner(id)) {
     const picks = cross
@@ -246,12 +261,14 @@ export default function Dashboard({ config }: { config: Config }) {
     }
     const next = { source, start, end }
     if (
-      !keys.some(
-        (id) =>
-          id !== source &&
-          (owner(id) === owner(source) || layout[id].compareTo === owner(source)) &&
-          !charts[chartId(id)].timeRange?.mode,
-      )
+      !rows
+        .map(({ index }) => keys[index])
+        .some(
+          (id) =>
+            id !== source &&
+            (owner(id) === owner(source) || layout[id].compareTo === owner(source)) &&
+            !charts[chartId(id)].timeRange?.mode,
+        )
     ) {
       report('기본 기간을 사용하는 다른 차트가 없습니다.')
       return
@@ -338,8 +355,9 @@ export default function Dashboard({ config }: { config: Config }) {
     history.replaceState(null, '', '?' + p)
   }, [sel, choice, overrides, dates, viewId])
   const [session, open] = useState<Session>()
-  const pending = useComparisonPanels(config, keys, !!session)
-  const jobs: Job[] = keys.flatMap((key) => {
+  const pending = useComparisonPanels(config, keys, !!session, mobile)
+  const jobs: Job[] = rows.flatMap(({ index }) => {
+    const key = keys[index]
     const chart = chartId(key)
     const selection = active(key)
     const compare = layout[key].compareTo
@@ -389,7 +407,7 @@ export default function Dashboard({ config }: { config: Config }) {
         close={() => open(undefined)}
       />
     )
-  const failed = Object.keys(data).filter((k) => data[k].error)
+  const failed = ready.map((j) => j.key).filter((k) => data[k]?.error)
   const scale = fit ? Math.max(0.68, Math.min(1, (width - 36) / d.canvas.width)) : 1
   const invalid =
     !range.start ||
@@ -398,14 +416,33 @@ export default function Dashboard({ config }: { config: Config }) {
     Date.parse(range.end) - Date.parse(range.start) >= 90 * 86400000
   return (
     <>
-      <header>
+      <header className={mobile ? 'phoneHeader' : 'reportHeader'}>
         <a href="/" aria-label="홈" style={{ textDecoration: 'none' }}>
           <b>
             <i>F</i> flooks
           </b>
         </a>
         <span>{d.title}</span>
-        <nav>
+        {mobile && (
+          <button aria-expanded={menu} onClick={() => showMenu(!menu)}>
+            메뉴 {menu ? '▴' : '▾'}
+          </button>
+        )}
+        {mobile && <Profile />}
+        <nav hidden={mobile && !menu}>
+          <select
+            className="viewMode"
+            aria-label="대시보드 보기"
+            value={mode}
+            onChange={(e) => {
+              setMode(e.target.value)
+              showMenu(false)
+            }}
+          >
+            <option value="auto">자동 보기</option>
+            <option value="mobile">모바일 보기</option>
+            <option value="desktop">데스크톱 보기</option>
+          </select>
           <Views
             config={config}
             active={viewId}
@@ -423,10 +460,19 @@ export default function Dashboard({ config }: { config: Config }) {
             }}
           />
           {!filtering && !!steps.length && (
-            <button onClick={() => replaceSteps(steps.slice(0, -1))}>교차 필터 해제 취소</button>
+            <button onClick={() => replaceSteps(steps.slice(0, -1))}>
+              교차 필터 해제 취소
+            </button>
           )}
-          <PanelInfo config={config} jobs={jobs} pending={pending} data={data} names={names} />
-          {!!failed.length && Object.keys(data).length === ready.length && (
+          <PanelInfo
+            key={String(mobile)}
+            config={config}
+            jobs={jobs}
+            pending={pending}
+            data={data}
+            names={names}
+          />
+          {!!failed.length && ready.every((j) => data[j.key]) && (
             <button onClick={() => reload({ retry: failed })}>
               실패한 차트 다시 시도 ({failed.length})
             </button>
@@ -439,7 +485,9 @@ export default function Dashboard({ config }: { config: Config }) {
             {drill ? '클릭 동작 · 드릴다운' : '클릭 동작 · 교차 필터'}
           </button>
           {config.editor && <button onClick={start}>편집</button>}
-          <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
+          {!mobile && (
+            <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
+          )}
           <button onClick={() => location.assign('?dashboard=' + d.id)}>초기화</button>
           <button
             className="primary"
@@ -450,7 +498,7 @@ export default function Dashboard({ config }: { config: Config }) {
           >
             ↻ 새로고침
           </button>
-          <Profile />
+          {!mobile && <Profile />}
         </nav>
       </header>
       {period && (
@@ -531,8 +579,23 @@ export default function Dashboard({ config }: { config: Config }) {
       {config.warning && (
         <div className="notice">마지막 정상 설정을 표시합니다 · {config.warning}</div>
       )}
-      <main style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}>
-        <article style={{ ...d.canvas, transform: 'scale(' + scale + ')' }}>
+      <main
+        className={mobile ? 'phoneMain' : undefined}
+        style={
+          mobile
+            ? undefined
+            : { width: d.canvas.width * scale, height: d.canvas.height * scale }
+        }
+      >
+        <article
+          className={mobile ? 'mobileGrid' : undefined}
+          data-filters={filters}
+          style={
+            mobile
+              ? { background: d.canvas.background }
+              : { ...d.canvas, transform: 'scale(' + scale + ')' }
+          }
+        >
           {!d.panels.length && !d.texts?.length && !d.filters.length && (
             <div style={{ top: '40%', width: '100%', textAlign: 'center', color: '#697189' }}>
               <h2>빈 대시보드</h2>
@@ -543,11 +606,20 @@ export default function Dashboard({ config }: { config: Config }) {
               )}
             </div>
           )}
-          {d.texts?.map((t, i) => (
-            <strong key={i} style={{ ...place(t), fontSize: t.size, color: t.color }}>
-              {t.text}
-            </strong>
-          ))}
+          {mobile && !!d.texts?.length && (
+            <details className="mobileNotes">
+              <summary>대시보드 설명</summary>
+              {d.texts.map((t, i) => (
+                <p key={i}>{t.text}</p>
+              ))}
+            </details>
+          )}
+          {!mobile &&
+            d.texts?.map((t, i) => (
+              <strong key={i} style={{ ...place(t), fontSize: t.size, color: t.color }}>
+                {t.text}
+              </strong>
+            ))}
           {d.datePicker.single || d.datePicker.parameter ? (
             <form
               className="picker"
@@ -639,6 +711,16 @@ export default function Dashboard({ config }: { config: Config }) {
               )
             })
           )}
+          {mobile && !!d.filters.length && (
+            <button
+              className="filterToggle"
+              aria-expanded={filters}
+              onClick={() => showFilters(!filters)}
+            >
+              필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}개 적용{' '}
+              {filters ? '▴' : '▾'}
+            </button>
+          )}
           {d.filters.map((f) => (
             <Filter
               key={
@@ -660,9 +742,28 @@ export default function Dashboard({ config }: { config: Config }) {
               <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
                 <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
                   <ExploreContext.Provider value={onPick}>
-                    {d.panels.map((p, i) => {
+                    {mobile && !rows.length && !!d.panels.length && (
+                      <div className="notice">모바일에 표시할 차트가 없습니다.</div>
+                    )}
+                    {rows.map(({ box: p, index: i, card, height }) => {
                       const key = keys[i]
-                      const c = panels[i].id === key ? panels[i] : { ...panels[i], id: key }
+                      const source =
+                        panels[i].id === key ? panels[i] : { ...panels[i], id: key }
+                      const c =
+                        mobile &&
+                        (source.type === 'line' || source.type === 'bar' || defs.length)
+                          ? {
+                              ...source,
+                              inset: 0,
+                              title: defs.length
+                                ? names[owner(key)] +
+                                  ' · ' +
+                                  (source.title ||
+                                    datasets[source.dataset].metrics[source.metric]?.label ||
+                                    p.chart)
+                                : source.title,
+                            }
+                          : source
                       const other = p.compareTo
                       return (
                         <section
@@ -670,9 +771,12 @@ export default function Dashboard({ config }: { config: Config }) {
                           data-panel={key}
                           data-chart={p.chart}
                           data-period={owner(key)}
-                          style={place(p)}
+                          data-card={card}
+                          style={mobile ? { height } : place(p)}
                         >
-                          <ExportContext.Provider value={{ dashboard: d.id, chart: p.chart, title: c.title }}>
+                          <ExportContext.Provider
+                            value={{ dashboard: d.id, chart: p.chart, title: c.title }}
+                          >
                             <ColumnSession>
                               {pending(key) ? (
                                 <div className="loading">화면에 표시되면 조회합니다</div>

@@ -15,7 +15,7 @@ export type Item = {
   key: string
   kind: Kind
   box: Board['datePicker'] &
-    Partial<FilterDef & Board['texts'][number] & { chart: string; compareTo: string }>
+    Partial<FilterDef & Board['texts'][number] & Board['panels'][number]>
 }
 export type Draft = {
   dateRanges?: Board['dateRanges']

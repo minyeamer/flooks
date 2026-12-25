@@ -98,7 +98,9 @@ export type NamedRange = {
   relativeTo?: string
   preset?: 'previous_period' | 'week' | 'month' | 'year'
 }
+export type MobilePanel = { order?: number; height?: number; hidden?: boolean }
 export type Placement = Box & {
+  mobile?: MobilePanel
   chart: string
   id?: string
   rangeId?: string
