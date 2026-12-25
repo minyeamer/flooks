@@ -23,3 +23,12 @@ export function mobileRows<T extends Box>(boxes: T[], type: (box: T) => string) 
         (a.box.x ?? 0) - (b.box.x ?? 0),
     )
 }
+
+export function reportLayout(width: number, touch: boolean, mode: string, canvas: number) {
+  const mobile = mode === 'mobile' || (mode !== 'desktop' && narrowScreen(width, touch))
+  return {
+    mobile,
+    compact: mobile || width <= 1240,
+    scale: Math.min(1, Math.max(1, width - 36) / canvas),
+  }
+}

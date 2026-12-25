@@ -53,6 +53,7 @@ export function PanelInfo({
           <h2>패널별 조회 정보</h2>
           <button onClick={() => ref.current?.close()}>닫기</button>
         </div>
+        <small>화면 빌드 · {new URL(import.meta.url).pathname.split('/').pop()}</small>
         <select
           aria-label="조회 패널"
           value={index}

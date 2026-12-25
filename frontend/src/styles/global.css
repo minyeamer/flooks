@@ -59,7 +59,7 @@ header i {
   border-radius: 8px;
   padding: 3px 9px;
 }
-header span {
+header > span {
   border-left: 1px solid #ddd;
   padding-left: 18px;
   font-weight: 600;
@@ -131,7 +131,7 @@ label.control,
   text-overflow: ellipsis;
 }
 .control > input,
-aside > input {
+.control aside > input {
   border-bottom: 1px solid #ccc;
   width: 100%;
   min-width: 0;
@@ -140,7 +140,7 @@ aside > input {
 .control:has(aside) {
   z-index: 2147483647 !important;
 }
-aside {
+.control aside {
   position: absolute;
   left: 0;
   top: 100%;
@@ -150,17 +150,17 @@ aside {
   padding: 12px;
   border-radius: 6px;
 }
-aside div {
+.control aside div {
   overflow: auto;
   max-height: 240px;
   margin: 10px 0;
   white-space: normal;
 }
-aside label {
+.control aside label {
   display: block;
   padding: 4px;
 }
-aside button:last-child {
+.control aside button:last-child {
   float: right;
 }
 .notice,

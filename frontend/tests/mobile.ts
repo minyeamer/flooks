@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { narrowScreen, mobileRows } from '../src/utils/mobile.ts'
+import { narrowScreen, mobileRows, reportLayout } from '../src/utils/mobile.ts'
 import { begin, serialize, operations } from '../src/editor/model.ts'
 
 test('mobile width and touch landscape', () => {
@@ -51,4 +51,20 @@ test('mobile layout preserves desktop order and distinct repeated chart placemen
     [1, 3, 0],
   )
   assert.equal(rows[0].height, 185)
+})
+
+test('compact navigation stays reachable across layout overrides and tablet sizes', () => {
+  for (const width of [320, 360, 390, 500, 768, 769, 844, 1024, 1240, 1440]) {
+    const auto = reportLayout(width, false, 'auto', 1680)
+    assert.equal(auto.mobile, width <= 768)
+    assert.equal(auto.compact, width <= 1240)
+    const desktop = reportLayout(width, true, 'desktop', 1680)
+    assert(!desktop.mobile)
+    assert(desktop.scale * 1680 <= width)
+    assert.equal(desktop.compact, width <= 1240)
+    const phone = reportLayout(width, false, 'mobile', 1680)
+    assert(phone.mobile && phone.compact)
+  }
+  assert(reportLayout(844, true, 'auto', 1500).mobile)
+  assert.equal(reportLayout(1920, false, 'auto', 1500).scale, 1)
 })

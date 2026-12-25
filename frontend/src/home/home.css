@@ -326,34 +326,3 @@
   justify-content: flex-end;
   margin: 0;
 }
-@media (max-width: 760px) {
-  .library {
-    display: block;
-  }
-  .rail {
-    flex-direction: row;
-    padding: 8px;
-    overflow: auto;
-    white-space: nowrap;
-  }
-  .rail a,
-  .rail a:nth-child(5),
-  .rail .wordmark {
-    margin: 0;
-    padding: 8px;
-    font-size: 14px;
-  }
-  .shelf {
-    padding: 22px 14px;
-  }
-  .shelfHead {
-    flex-wrap: wrap;
-  }
-  .rows span,
-  .rail small {
-    display: none;
-  }
-  .library h1 {
-    font-size: 22px;
-  }
-}

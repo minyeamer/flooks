@@ -1,3 +1,4 @@
+import { Icon, Rail, Menu, Navigation, tabs, type Tab } from './Navigation'
 import { Profile } from '../Profile'
 import { useEffect, useState } from 'react'
 import {
@@ -16,31 +17,6 @@ import {
 import ResourceDialog, { type Action } from './ResourceDialog'
 import './home.css'
 
-const icons = {
-  dashboard: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
-  chart: 'M4 3v17h17 M9 15v-4 M14 15V5 M19 15V8',
-  dataset: 'M3 6c0-5 18-5 18 0s-18 5-18 0v12c0 5 18 5 18 0V6 M3 12c0 5 18 5 18 0',
-  favorites: 'M12 2l3 6.5 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4L7 14.5l-5-5 7-1Z',
-  recent: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
-  search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
-}
-function Icon({ name, fill = false }: { name: keyof typeof icons; fill?: boolean }) {
-  return (
-    <svg
-      aria-hidden="true"
-      width="19"
-      height="19"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      fill={fill ? 'currentColor' : 'none'}
-      strokeLinejoin="round"
-      strokeLinecap="round"
-    >
-      <path d={icons[name]} />
-    </svg>
-  )
-}
 function Thumbnail({ board: d }: { board: Board }) {
   const color = ['#a6b7f6', '#728ce7', '#c4cff9', '#6886de', '#adc2ff']
   return (
@@ -76,8 +52,6 @@ function Thumbnail({ board: d }: { board: Board }) {
     </div>
   )
 }
-const tabs = { ...labels, favorites: '즐겨찾기', recent: '최근 항목' }
-type Tab = keyof typeof tabs
 const params = new URLSearchParams(location.search)
 const tab = (Object.keys(tabs) as Tab[]).find((t) => t === params.get('home')) || 'dashboard'
 
@@ -128,51 +102,48 @@ export default function Home({ account = false }: { account?: boolean }) {
   const entries = list(tab).filter((r) => matches(r, query))
   const kind: Kind = tab === 'favorites' || tab === 'recent' ? 'dashboard' : tab
   const locked = kind === 'dataset' && !lib?.admin
+  const actions = lib?.editor ? (
+    locked && account ? (
+      <span>읽기 전용</span>
+    ) : locked ? (
+      <button className="primary" onClick={() => open({ kind, action: 'unlock' })}>
+        데이터셋 편집 권한 확인
+      </button>
+    ) : (
+      <>
+        {lib.admin && !account && <button onClick={() => location.reload()}>권한 해제</button>}
+        <button onClick={() => open({ kind, action: 'import' })}>JSON 가져오기</button>
+        <button className="primary" onClick={() => open({ kind, action: 'create' })}>
+          ＋ 새 {labels[kind]}
+        </button>
+      </>
+    )
+  ) : (
+    lib && <span>{lib.shared ? '공유받은 항목' : '읽기 전용'}</span>
+  )
   return (
     <div className="library">
-      <div className="rail">
-        <a href="/" className="wordmark">
-          <i>F</i> flooks
-        </a>
-        {(Object.keys(tabs) as Tab[]).map((t) => (
-          <a key={t} href={'?home=' + t} aria-current={tab === t ? 'page' : undefined}>
-            <Icon name={t} />
-            {tabs[t]}
-            <small>{list(t).length}</small>
-          </a>
-        ))}
-        {account && <a href="?home=account">내 계정</a>}
-        <a href="/api/docs" className="apiLink">
-          REST API 문서 ↗
-        </a>
+      <div className="desktopRail">
+        <Rail tab={tab} count={(t) => list(t).length} />
       </div>
       <div className="shelf">
-        <div className="shelfHead">
+        <div className="shelfHead homeBar">
+          <Navigation tab={tab} count={(t) => list(t).length} />
           <h1>{tabs[tab]}</h1>
-          {lib?.editor ? (
-            locked && account ? (
-              <span>읽기 전용</span>
-            ) : locked ? (
-              <button className="primary" onClick={() => open({ kind, action: 'unlock' })}>
-                데이터셋 편집 권한 확인
-              </button>
-            ) : (
-              <>
-                {lib.admin && !account && (
-                  <button onClick={() => location.reload()}>권한 해제</button>
-                )}
-                <button onClick={() => open({ kind, action: 'import' })}>JSON 가져오기</button>
-                <button className="primary" onClick={() => open({ kind, action: 'create' })}>
-                  ＋ 새 {labels[kind]}
-                </button>
-              </>
-            )
-          ) : (
-            lib && <span>{lib.shared ? '공유받은 항목' : '읽기 전용'}</span>
-          )}
+          <div className="desktopActions">{actions}</div>
           <Profile />{' '}
         </div>
-        <div className="shelfHead">
+        <div className="compactActions">
+          <span>{entries.length}개</span>
+          {lib?.editor && !(locked && account) ? (
+            <Menu action title="리소스 추가">
+              {actions}
+            </Menu>
+          ) : (
+            actions
+          )}
+        </div>
+        <div className="shelfHead searchRow">
           <label className="search">
             <Icon name="search" />
             <input

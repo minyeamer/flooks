@@ -1,0 +1,287 @@
+.desktopRail .rail {
+  height: 100%;
+}
+.desktopActions,
+.sheetHeading,
+.quickActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.homeBar .navToggle,
+.compactActions {
+  display: none;
+}
+.homeBar {
+  flex-wrap: wrap;
+}
+.sheetHeading {
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-size: 17px;
+  border-bottom: 1px solid var(--border, #dde2ee);
+}
+dialog.navigationSheet,
+dialog.actionSheet {
+  border: 0;
+  color: inherit;
+  padding: 0;
+  box-shadow: 0 14px 44px #12244830;
+  overscroll-behavior: contain;
+}
+dialog.navigationSheet {
+  margin: 0;
+  width: min(320px, 88vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+.navigationSheet .rail {
+  padding: 12px;
+  border: none;
+}
+.navigationSheet .rail a {
+  text-decoration: none;
+  min-height: 44px;
+}
+.navigationSheet .rail .wordmark {
+  margin-bottom: 4px;
+}
+.navigationSheet .rail a:nth-child(5) {
+  margin-top: 10px;
+}
+dialog.actionSheet {
+  border-radius: 16px;
+  width: min(360px, 94vw);
+}
+.actionSheet > div:last-child {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+}
+.navigationSheet::backdrop,
+.actionSheet::backdrop {
+  background: #0b143e66;
+}
+:root:has(dialog:modal) {
+  overflow-y: hidden;
+}
+.phoneHeader,
+.homeBar {
+  gap: 8px;
+}
+.phoneHeader .navToggle,
+.homeBar button.navToggle,
+.sheetHeading button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  line-height: 0;
+}
+.phoneHeader > span {
+  border: 0;
+  padding: 0;
+  font-size: 18px;
+}
+.phoneHeader .quickActions {
+  width: 100%;
+  gap: 4px;
+  justify-content: space-between;
+}
+.phoneHeader .quickActions button {
+  font-size: 13px;
+  padding: 6px;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.phoneHeader nav:not([hidden]) {
+  padding-block: 8px;
+  border-top: 1px solid var(--border, #dde2ee);
+}
+.phoneHeader nav > :is(button, select) {
+  min-height: 44px;
+}
+.phoneHeader .bell,
+.homeBar .bell {
+  padding: 0;
+}
+.reportHeader > span {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.phoneHeader .profile > div,
+.homeBar .profile > div,
+.accounts .profile > div {
+  max-height: calc(var(--visibleHeight, 100dvh) - 90px);
+  overflow: auto;
+}
+@media (max-width: 1024px) {
+  .library {
+    display: block;
+  }
+  .desktopRail,
+  .desktopActions,
+  .searchRow > span,
+  .rows .resource a > span {
+    display: none;
+  }
+  .shelf {
+    padding: 0 12px 24px;
+  }
+  .homeBar {
+    padding: 10px 0;
+    flex-wrap: nowrap;
+  }
+  .homeBar button.navToggle {
+    display: inline-grid;
+    place-items: center;
+  }
+  .homeBar h1 {
+    font-size: 20px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .homeBar .profile {
+    margin: 0;
+  }
+  .compactActions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 44px;
+  }
+  .compactActions .addMenu {
+    min-height: 44px;
+  }
+  .searchRow .search {
+    margin: 10px 0 16px;
+    width: 100%;
+    min-height: 46px;
+  }
+  .search input {
+    min-width: 0;
+    font-size: 16px;
+  }
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .resource {
+    min-width: 0;
+  }
+  .cards a > div:nth-child(2) {
+    margin-right: 96px;
+  }
+  .rows .resource,
+  .rows .resource a {
+    gap: 8px;
+  }
+  .rows .resource {
+    padding: 0 8px;
+  }
+  .rowTools button,
+  .sheetHeading button,
+  .actionSheet button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .accounts {
+    padding: 12px;
+    overflow-wrap: anywhere;
+  }
+  .accounts.login {
+    padding-top: 68px;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+  .loginTheme {
+    position: absolute;
+  }
+  .accounts .accountCard {
+    padding: 16px;
+    min-width: 0;
+  }
+  .accounts :is(input, select, button, label, form, fieldset, .accountRow > *) {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .accounts .accountRow > input:not([type='checkbox']) {
+    flex-basis: 150px;
+  }
+  .accountBody > .accountRow:first-child,
+  .accessBody > .accountRow:first-child {
+    justify-content: flex-end;
+  }
+  .accounts .accountRow > a:first-child {
+    margin-right: auto;
+  }
+  .accessGrid {
+    gap: 12px;
+  }
+  .accessList {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shareLine,
+  .inboxTools,
+  .manage .shelfHead,
+  .explore label {
+    flex-wrap: wrap;
+  }
+  .shareLine > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .inbox form,
+  .manage fieldset,
+  .manage label,
+  .dsGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .library dialog.manage.studio[open] {
+    display: block;
+    height: auto;
+  }
+  .inbox .inboxTools button {
+    padding: 8px;
+  }
+  .accounts :is(input, select),
+  dialog :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .phoneHeader .bell,
+  .homeBar .bell,
+  .accounts .bell,
+  .profile summary {
+    height: 44px;
+    width: 44px;
+  }
+  .profile > div {
+    top: 48px;
+  }
+}
+@media (max-width: 800px) {
+  .accessGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px), (max-height: 500px) {
+  dialog:not(.navigationSheet, .rangeCalendar) {
+    max-height: calc(var(--visibleHeight, 100dvh) - 20px);
+    max-width: calc(100vw - 20px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+  }
+  dialog:is(.manage, .shareBox, .inbox, .analysisDialog, .explore, .trend) {
+    padding: 14px;
+  }
+  .accountCard .accountRow.entry > span {
+    flex-basis: 100%;
+  }
+  .mobileGrid .picker select {
+    flex: 1;
+  }
+  .mobileGrid .picker button {
+    min-height: 44px;
+  }
+}

@@ -1,4 +1,5 @@
-import { mobileRows, narrowScreen } from '../utils/mobile'
+import { Navigation } from '../home/Navigation'
+import { mobileRows, reportLayout } from '../utils/mobile'
 import './mobile.css'
 import { ExportContext } from './CsvExport'
 import { ColumnSession } from './ColumnWidths'
@@ -8,7 +9,7 @@ import { Views, saved, SortContext } from './Views'
 import { restorePeriod, viewSchema, dashboardLink, type Sorts } from '../utils/analysis'
 import { yesterday } from '../utils/date'
 import { PanelInfo } from './PanelInfo'
-import { useState, useEffect, memo, useMemo } from 'react'
+import { useState, useEffect, memo, useMemo, useRef } from 'react'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import { place } from '../utils/place'
 import type { Config, Selection, Definition } from '../types'
@@ -126,12 +127,49 @@ export default function Dashboard({ config }: { config: Config }) {
     [width, resize] = useState(innerWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
-  const [mode, setMode] = useState('auto')
+  const [session, open] = useState<Session>()
+  const [mode, setMode] = useState(() => {
+    try {
+      return sessionStorage.getItem('flooks.layout') || 'auto'
+    } catch {
+      return 'auto'
+    }
+  })
+  const {
+    mobile,
+    compact,
+    scale: fitScale,
+  } = reportLayout(width, matchMedia('(any-pointer: coarse)').matches, mode, d.canvas.width)
+  const toolsButton = useRef<HTMLButtonElement>(null)
+  const canvas = useRef<HTMLElement>(null)
   const [menu, showMenu] = useState(false)
+  useEffect(() => {
+    if (!compact || session) {
+      showMenu(false)
+      return
+    }
+    if (!menu) return
+    const close = (e: PointerEvent) => {
+      if (
+        e.target instanceof Element &&
+        !e.target.closest('#reportTools, [aria-controls="reportTools"], dialog')
+      )
+        showMenu(false)
+    }
+    const escape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        showMenu(false)
+        toolsButton.current?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [menu, compact, session])
   const [filters, showFilters] = useState(false)
-  const mobile =
-    mode === 'mobile' ||
-    (mode === 'auto' && narrowScreen(width, matchMedia('(any-pointer: coarse)').matches))
   const rows = useMemo(() => {
     if (!mobile)
       return d.panels.map((box, index) => ({ box, index, card: false, height: box.height }))
@@ -354,7 +392,6 @@ export default function Dashboard({ config }: { config: Config }) {
       p.set('range.' + id, typeof value === 'string' ? value : value.start + ',' + value.end)
     history.replaceState(null, '', '?' + p)
   }, [sel, choice, overrides, dates, viewId])
-  const [session, open] = useState<Session>()
   const pending = useComparisonPanels(config, keys, !!session, mobile)
   const jobs: Job[] = rows.flatMap(({ index }) => {
     const key = keys[index]
@@ -408,33 +445,77 @@ export default function Dashboard({ config }: { config: Config }) {
       />
     )
   const failed = ready.map((j) => j.key).filter((k) => data[k]?.error)
-  const scale = fit ? Math.max(0.68, Math.min(1, (width - 36) / d.canvas.width)) : 1
+  const scale = fit ? fitScale : 1
   const invalid =
     !range.start ||
     !range.end ||
     range.start > range.end ||
     Date.parse(range.end) - Date.parse(range.start) >= 90 * 86400000
+  const refreshButton = (
+    <button
+      className="primary"
+      onClick={() => {
+        refreshOptions()
+        reload({ force: true })
+      }}
+    >
+      ↻ 새로고침
+    </button>
+  )
   return (
     <>
-      <header className={mobile ? 'phoneHeader' : 'reportHeader'}>
-        <a href="/" aria-label="홈" style={{ textDecoration: 'none' }}>
-          <b>
-            <i>F</i> flooks
-          </b>
-        </a>
-        <span>{d.title}</span>
-        {mobile && (
-          <button aria-expanded={menu} onClick={() => showMenu(!menu)}>
-            메뉴 {menu ? '▴' : '▾'}
-          </button>
+      <header className={compact ? 'phoneHeader' : 'reportHeader'}>
+        {compact ? (
+          <Navigation />
+        ) : (
+          <a href="/" aria-label="홈" style={{ textDecoration: 'none' }}>
+            <b>
+              <i>F</i> flooks
+            </b>
+          </a>
         )}
-        {mobile && <Profile />}
-        <nav hidden={mobile && !menu}>
+        <span title={d.title}>{d.title}</span>
+        {compact && <Profile />}
+        {compact && (
+          <div className="quickActions">
+            {mobile && (
+              <button
+                onClick={() => {
+                  const input = canvas.current?.querySelector<HTMLInputElement>('.picker input')
+                  if (input) input.focus()
+                  else
+                    canvas.current?.querySelector<HTMLButtonElement>('.periodButton')?.click()
+                }}
+              >
+                기간
+              </button>
+            )}
+            {mobile && !!d.filters.length && (
+              <button aria-expanded={filters} onClick={() => showFilters(!filters)}>
+                필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}
+              </button>
+            )}
+            {refreshButton}
+            <button
+              aria-expanded={menu}
+              ref={toolsButton}
+              aria-controls="reportTools"
+              onClick={() => showMenu(!menu)}
+            >
+              더보기 {menu ? '▴' : '▾'}
+            </button>
+          </div>
+        )}
+        <nav id="reportTools" hidden={compact && !menu}>
           <select
             className="viewMode"
             aria-label="대시보드 보기"
             value={mode}
             onChange={(e) => {
+              try {
+                sessionStorage.setItem('flooks.layout', e.target.value)
+              } catch {}
+              toolsButton.current?.focus()
               setMode(e.target.value)
               showMenu(false)
             }}
@@ -489,16 +570,8 @@ export default function Dashboard({ config }: { config: Config }) {
             <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
           )}
           <button onClick={() => location.assign('?dashboard=' + d.id)}>초기화</button>
-          <button
-            className="primary"
-            onClick={() => {
-              refreshOptions()
-              reload({ force: true })
-            }}
-          >
-            ↻ 새로고침
-          </button>
-          {!mobile && <Profile />}
+          {!compact && refreshButton}
+          {!compact && <Profile />}
         </nav>
       </header>
       {period && (
@@ -588,6 +661,7 @@ export default function Dashboard({ config }: { config: Config }) {
         }
       >
         <article
+          ref={canvas}
           className={mobile ? 'mobileGrid' : undefined}
           data-filters={filters}
           style={
@@ -710,16 +784,6 @@ export default function Dashboard({ config }: { config: Config }) {
                 />
               )
             })
-          )}
-          {mobile && !!d.filters.length && (
-            <button
-              className="filterToggle"
-              aria-expanded={filters}
-              onClick={() => showFilters(!filters)}
-            >
-              필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}개 적용{' '}
-              {filters ? '▴' : '▾'}
-            </button>
           )}
           {d.filters.map((f) => (
             <Filter

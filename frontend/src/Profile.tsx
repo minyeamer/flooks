@@ -48,7 +48,10 @@ export function Profile() {
       if (ref.current && !ref.current.contains(e.target as Node)) ref.current.open = false
     }
     const escape = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && ref.current) ref.current.open = false
+      if (e.key === 'Escape' && ref.current?.open) {
+        ref.current.open = false
+        ref.current.querySelector('summary')?.focus()
+      }
     }
     document.addEventListener('pointerdown', close)
     document.addEventListener('keydown', escape)
