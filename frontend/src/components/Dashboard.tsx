@@ -1,3 +1,5 @@
+import MobileCanvas from './MobileCanvas'
+import type { ReactNode } from 'react'
 import { Navigation } from '../home/Navigation'
 import { mobileRows, reportLayout } from '../utils/mobile'
 import './mobile.css'
@@ -124,7 +126,7 @@ export default function Dashboard({ config }: { config: Config }) {
     [config],
   )
   const [sel, set] = useState(() => view?.sel ?? initial(config)),
-    [width, resize] = useState(innerWidth),
+    [width, resize] = useState(() => document.documentElement.clientWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
   const [session, open] = useState<Session>()
@@ -170,11 +172,31 @@ export default function Dashboard({ config }: { config: Config }) {
     }
   }, [menu, compact, session])
   const [filters, showFilters] = useState(false)
+  const custom = mobile ? d.mobileLayout : undefined
+  const cells = useMemo(
+    () => new Map(custom?.sections.flatMap((s) => s.rows.flat()).map((c) => [c.ref, c])),
+    [custom],
+  )
+  function reveal(prefix: string) {
+    const cell = canvas.current?.querySelector<HTMLElement>('[data-ref^="' + prefix + ':"]')
+    const section = cell?.closest('details')
+    if (section) section.open = true
+    cell?.scrollIntoView({ block: 'center' })
+    return cell
+  }
   const rows = useMemo(() => {
     if (!mobile)
       return d.panels.map((box, index) => ({ box, index, card: false, height: box.height }))
-    return mobileRows(d.panels, (p) => charts[p.chart].type).filter((row) => !row.hidden)
-  }, [d, charts, mobile])
+    const list = mobileRows(d.panels, (p) => charts[p.chart].type)
+    if (!custom) return list.filter((row) => !row.hidden)
+    const byRef = new Map(
+      list.map((row) => ['panels:' + (row.box.id || row.box.mobileId), row]),
+    )
+    return Array.from(cells.values()).flatMap((c) => {
+      const row = byRef.get(c.ref)
+      return row ? [{ ...row, height: c.height ?? row.height }] : []
+    })
+  }, [d, charts, mobile, custom, cells])
   const [trend, inspect] = useState<Definition>()
   const [pick, select] = useState<PickValue>()
   const [drill, drilling] = useState(false)
@@ -370,7 +392,7 @@ export default function Dashboard({ config }: { config: Config }) {
   const period = comparable.size ? compareRange(analysis.dateRange, effectiveChoice) : undefined
   const [range, edit] = useState(sel.dateRange)
   useEffect(() => {
-    const fn = () => resize(innerWidth)
+    const fn = () => resize(document.documentElement.clientWidth)
     addEventListener('resize', fn)
     return () => removeEventListener('resize', fn)
   }, [])
@@ -434,16 +456,6 @@ export default function Dashboard({ config }: { config: Config }) {
       report(String(e))
     }
   }
-  if (session)
-    return (
-      <Editor
-        overridesFromReport={overrides}
-        session={session}
-        selection={sel}
-        data={data}
-        close={() => open(undefined)}
-      />
-    )
   const failed = ready.map((j) => j.key).filter((k) => data[k]?.error)
   const scale = fit ? fitScale : 1
   const invalid =
@@ -462,6 +474,185 @@ export default function Dashboard({ config }: { config: Config }) {
       ↻ 새로고침
     </button>
   )
+  const dateControls =
+    d.datePicker.single || d.datePicker.parameter ? (
+      <form
+        className="picker"
+        style={place(d.datePicker)}
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!invalid) {
+            if (!compareRange(range, choice)) compare({ mode: 'previous' })
+            const selection = pickerSelection(d.datePicker, range, batch)
+            try {
+              updateDates(
+                resolveRanges(defs, selection.dateRange, overrides, d.timezone, root),
+                {
+                  ...sel,
+                  ...selection,
+                },
+              )
+            } catch {
+              report('연결된 기간을 계산할 수 없습니다.')
+            }
+          }
+        }}
+      >
+        <input
+          type="date"
+          required
+          aria-label="시작일"
+          value={range.start}
+          onChange={(e) =>
+            edit(pickerSelection(d.datePicker, { ...range, start: e.target.value }).dateRange)
+          }
+        />
+        {!d.datePicker.single && (
+          <input
+            type="date"
+            required
+            aria-label="종료일"
+            value={range.end}
+            onChange={(e) => edit({ ...range, end: e.target.value })}
+          />
+        )}
+        {!!d.datePicker.options?.length && (
+          <select
+            aria-label="조회 배치"
+            style={{ minWidth: 0, maxWidth: 150, font: 'inherit' }}
+            value={batch}
+            onChange={(e) => choose(Number(e.target.value))}
+          >
+            {d.datePicker.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        )}
+        <button disabled={invalid}>적용</button>
+        {invalid && <small>1~90일을 선택하세요</small>}
+      </form>
+    ) : (
+      periodBoxes(d).map(({ def, box }) => {
+        const parent = def.relativeTo
+        return (
+          <PeriodControl
+            key={def.id}
+            def={def}
+            box={box}
+            dates={dates[def.id]}
+            zone={d.timezone}
+            parent={parent ? { name: names[parent], dates: dates[parent] } : undefined}
+            mode={overrides[def.id] ?? def.preset}
+            apply={(v) => {
+              if (def.id !== root || parent) {
+                updateRange(def.id, v)
+                return
+              }
+              if (typeof v === 'string') return
+              try {
+                const next = resolveRanges(defs, v, overrides, d.timezone, root)
+                if (!compareRange(v, choice)) compare({ mode: 'previous' })
+                updateDates(next, { ...sel, dateRange: v })
+              } catch {
+                report('연결된 기간을 계산할 수 없습니다.')
+              }
+            }}
+          />
+        )
+      })
+    )
+  const filterControls = d.filters.map((f) => (
+    <Filter
+      key={
+        f.type === 'text'
+          ? JSON.stringify([f.id, sel.filters[f.id]])
+          : JSON.stringify([generation, sources[f.id].key])
+      }
+      {...{ f, sel, change, cache }}
+      source={sources[f.id]}
+      label={datasets[f.dataset].dimensions[f.field].label}
+    />
+  ))
+  const nodes = new Map<string, ReactNode>()
+  if (custom || session) {
+    const periods = periodBoxes(d)
+    ;(Array.isArray(dateControls) ? dateControls : [dateControls]).forEach((node, i) =>
+      nodes.set('period:' + periods[i].def.id, node),
+    )
+    filterControls.forEach((node, i) => nodes.set('filters:' + d.filters[i].id, node))
+  }
+  if (session)
+    return (
+      <Editor
+        controls={nodes}
+        initialMobile={mobile}
+        overridesFromReport={overrides}
+        session={session}
+        selection={sel}
+        data={data}
+        close={() => open(undefined)}
+      />
+    )
+  const panelNodes = rows.map(({ box: p, index: i, card, height }) => {
+    const key = keys[i]
+    const source = panels[i].id === key ? panels[i] : { ...panels[i], id: key }
+    const c =
+      mobile && (source.type === 'line' || source.type === 'bar' || defs.length)
+        ? {
+            ...source,
+            inset: 0,
+            title: defs.length
+              ? names[owner(key)] +
+                ' · ' +
+                (source.title ||
+                  datasets[source.dataset].metrics[source.metric]?.label ||
+                  p.chart)
+              : source.title,
+          }
+        : source
+    const other = p.compareTo
+    return (
+      <section
+        key={key}
+        data-panel={key}
+        data-chart={p.chart}
+        data-period={owner(key)}
+        data-card={card}
+        style={mobile ? { height } : place(p)}
+      >
+        <ExportContext.Provider value={{ dashboard: d.id, chart: p.chart, title: c.title }}>
+          <ColumnSession>
+            {pending(key) ? (
+              <div className="loading">화면에 표시되면 조회합니다</div>
+            ) : other ? (
+              <PeriodComparison
+                additive={config.additive?.[p.chart]}
+                c={c}
+                d={datasets[c.dataset]}
+                a={data[key]}
+                b={data[key + ':compare']}
+                dates={[active(key).dateRange, active(key, other).dateRange]}
+                labels={[names[owner(key)], names[other]]}
+              />
+            ) : (
+              <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
+            )}
+          </ColumnSession>
+        </ExportContext.Provider>
+      </section>
+    )
+  })
+  if (custom) {
+    d.texts?.forEach((t) =>
+      nodes.set('texts:' + t.mobileId, <div style={{ whiteSpace: 'pre-wrap' }}>{t.text}</div>),
+    )
+    panelNodes.forEach((node, i) => {
+      const p = rows[i].box
+      nodes.set('panels:' + (p.id || p.mobileId), node)
+    })
+  }
   return (
     <>
       <header className={compact ? 'phoneHeader' : 'reportHeader'}>
@@ -478,23 +669,33 @@ export default function Dashboard({ config }: { config: Config }) {
         {compact && <Profile />}
         {compact && (
           <div className="quickActions">
-            {mobile && (
-              <button
-                onClick={() => {
-                  const input = canvas.current?.querySelector<HTMLInputElement>('.picker input')
-                  if (input) input.focus()
-                  else
-                    canvas.current?.querySelector<HTMLButtonElement>('.periodButton')?.click()
-                }}
-              >
-                기간
-              </button>
-            )}
-            {mobile && !!d.filters.length && (
-              <button aria-expanded={filters} onClick={() => showFilters(!filters)}>
-                필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}
-              </button>
-            )}
+            {mobile &&
+              (!custom || Array.from(cells.keys()).some((k) => k.startsWith('period:'))) && (
+                <button
+                  onClick={() => {
+                    const target = custom ? reveal('period') : canvas.current
+                    const input = target?.querySelector<HTMLInputElement>('.picker input')
+                    if (input) input.focus()
+                    else target?.querySelector<HTMLButtonElement>('.periodButton')?.click()
+                  }}
+                >
+                  기간
+                </button>
+              )}
+            {mobile &&
+              !!d.filters.length &&
+              (!custom || d.filters.some((f) => cells.has('filters:' + f.id))) && (
+                <button
+                  aria-expanded={custom ? undefined : filters}
+                  onClick={() =>
+                    custom
+                      ? reveal('filters')?.querySelector<HTMLElement>('button,input')?.focus()
+                      : showFilters(!filters)
+                  }
+                >
+                  필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}
+                </button>
+              )}
             {refreshButton}
             <button
               aria-expanded={menu}
@@ -680,7 +881,7 @@ export default function Dashboard({ config }: { config: Config }) {
               )}
             </div>
           )}
-          {mobile && !!d.texts?.length && (
+          {mobile && !custom && !!d.texts?.length && (
             <details className="mobileNotes">
               <summary>대시보드 설명</summary>
               {d.texts.map((t, i) => (
@@ -694,109 +895,12 @@ export default function Dashboard({ config }: { config: Config }) {
                 {t.text}
               </strong>
             ))}
-          {d.datePicker.single || d.datePicker.parameter ? (
-            <form
-              className="picker"
-              style={place(d.datePicker)}
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!invalid) {
-                  if (!compareRange(range, choice)) compare({ mode: 'previous' })
-                  const selection = pickerSelection(d.datePicker, range, batch)
-                  try {
-                    updateDates(
-                      resolveRanges(defs, selection.dateRange, overrides, d.timezone, root),
-                      {
-                        ...sel,
-                        ...selection,
-                      },
-                    )
-                  } catch {
-                    report('연결된 기간을 계산할 수 없습니다.')
-                  }
-                }
-              }}
-            >
-              <input
-                type="date"
-                required
-                aria-label="시작일"
-                value={range.start}
-                onChange={(e) =>
-                  edit(
-                    pickerSelection(d.datePicker, { ...range, start: e.target.value })
-                      .dateRange,
-                  )
-                }
-              />
-              {!d.datePicker.single && (
-                <input
-                  type="date"
-                  required
-                  aria-label="종료일"
-                  value={range.end}
-                  onChange={(e) => edit({ ...range, end: e.target.value })}
-                />
-              )}
-              {!!d.datePicker.options?.length && (
-                <select
-                  aria-label="조회 배치"
-                  style={{ minWidth: 0, maxWidth: 150, font: 'inherit' }}
-                  value={batch}
-                  onChange={(e) => choose(Number(e.target.value))}
-                >
-                  {d.datePicker.options.map((o) => (
-                    <option key={o.value} value={o.value}>
-                      {o.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button disabled={invalid}>적용</button>
-              {invalid && <small>1~90일을 선택하세요</small>}
-            </form>
-          ) : (
-            periodBoxes(d).map(({ def, box }) => {
-              const parent = def.relativeTo
-              return (
-                <PeriodControl
-                  key={def.id}
-                  def={def}
-                  box={box}
-                  dates={dates[def.id]}
-                  zone={d.timezone}
-                  parent={parent ? { name: names[parent], dates: dates[parent] } : undefined}
-                  mode={overrides[def.id] ?? def.preset}
-                  apply={(v) => {
-                    if (def.id !== root || parent) {
-                      updateRange(def.id, v)
-                      return
-                    }
-                    if (typeof v === 'string') return
-                    try {
-                      const next = resolveRanges(defs, v, overrides, d.timezone, root)
-                      if (!compareRange(v, choice)) compare({ mode: 'previous' })
-                      updateDates(next, { ...sel, dateRange: v })
-                    } catch {
-                      report('연결된 기간을 계산할 수 없습니다.')
-                    }
-                  }}
-                />
-              )
-            })
+          {!custom && (
+            <>
+              {dateControls}
+              {filterControls}
+            </>
           )}
-          {d.filters.map((f) => (
-            <Filter
-              key={
-                f.type === 'text'
-                  ? JSON.stringify([f.id, sel.filters[f.id]])
-                  : JSON.stringify([generation, sources[f.id].key])
-              }
-              {...{ f, sel, change, cache }}
-              source={sources[f.id]}
-              label={datasets[f.dataset].dimensions[f.field].label}
-            />
-          ))}
           <SortContext.Provider
             value={{ sorts, set: (id, value) => sort((prev) => ({ ...prev, [id]: value })) }}
           >
@@ -806,62 +910,14 @@ export default function Dashboard({ config }: { config: Config }) {
               <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
                 <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
                   <ExploreContext.Provider value={onPick}>
-                    {mobile && !rows.length && !!d.panels.length && (
+                    {mobile && !custom && !rows.length && !!d.panels.length && (
                       <div className="notice">모바일에 표시할 차트가 없습니다.</div>
                     )}
-                    {rows.map(({ box: p, index: i, card, height }) => {
-                      const key = keys[i]
-                      const source =
-                        panels[i].id === key ? panels[i] : { ...panels[i], id: key }
-                      const c =
-                        mobile &&
-                        (source.type === 'line' || source.type === 'bar' || defs.length)
-                          ? {
-                              ...source,
-                              inset: 0,
-                              title: defs.length
-                                ? names[owner(key)] +
-                                  ' · ' +
-                                  (source.title ||
-                                    datasets[source.dataset].metrics[source.metric]?.label ||
-                                    p.chart)
-                                : source.title,
-                            }
-                          : source
-                      const other = p.compareTo
-                      return (
-                        <section
-                          key={key}
-                          data-panel={key}
-                          data-chart={p.chart}
-                          data-period={owner(key)}
-                          data-card={card}
-                          style={mobile ? { height } : place(p)}
-                        >
-                          <ExportContext.Provider
-                            value={{ dashboard: d.id, chart: p.chart, title: c.title }}
-                          >
-                            <ColumnSession>
-                              {pending(key) ? (
-                                <div className="loading">화면에 표시되면 조회합니다</div>
-                              ) : other ? (
-                                <PeriodComparison
-                                  additive={config.additive?.[p.chart]}
-                                  c={c}
-                                  d={datasets[c.dataset]}
-                                  a={data[key]}
-                                  b={data[key + ':compare']}
-                                  dates={[active(key).dateRange, active(key, other).dateRange]}
-                                  labels={[names[owner(key)], names[other]]}
-                                />
-                              ) : (
-                                <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
-                              )}
-                            </ColumnSession>
-                          </ExportContext.Provider>
-                        </section>
-                      )
-                    })}
+                    {custom ? (
+                      <MobileCanvas layout={custom} render={(cell) => nodes.get(cell.ref)} />
+                    ) : (
+                      panelNodes
+                    )}
                   </ExploreContext.Provider>
                 </CrossContext.Provider>
               </TrendContext.Provider>

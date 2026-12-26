@@ -1,3 +1,4 @@
+import { identify, remap } from './layout.ts'
 import type { NamedRange, Box, Config, Definition, FilterDef, Selection } from '../types'
 
 type Board = Config['dashboard']
@@ -18,6 +19,7 @@ export type Item = {
     Partial<FilterDef & Board['texts'][number] & Board['panels'][number]>
 }
 export type Draft = {
+  mobileLayout?: Board['mobileLayout']
   dateRanges?: Board['dateRanges']
   presets?: Board['presets']
   items: Item[]
@@ -40,6 +42,7 @@ export function begin(s: Session): Draft {
   }
   return {
     items,
+    ...(d.mobileLayout ? { mobileLayout: remap(d.mobileLayout, items, true) } : {}),
     dateRanges: d.dateRanges,
     presets: d.presets,
     charts: { ...s.availableCharts, ...charts },
@@ -71,7 +74,10 @@ export function serialize(s: Session, draft: Draft) {
       return { ...r, box }
     })
   if (draft.presets) dashboard.presets = draft.presets
-  const list = (k: Kind) => draft.items.filter((i) => i.kind === k).map((i) => i.box)
+  const items = draft.mobileLayout ? draft.items.map(identify) : draft.items
+  if (draft.mobileLayout) dashboard.mobileLayout = remap(draft.mobileLayout, items)
+  else delete dashboard.mobileLayout
+  const list = (k: Kind) => items.filter((i) => i.kind === k).map((i) => i.box)
   const date = list('datePicker')[0]
   if (dashboard.datePicker || date !== s.resolved.datePicker) dashboard.datePicker = date
   for (const k of ['panels', 'filters', 'texts'] as const) {
@@ -225,6 +231,7 @@ export function pasteJSON(draft: Draft, s: Session, text: string, duplicate = fa
     )
       throw Error('배치 정보가 올바르지 않습니다.')
     const next = { ...box, x: box.x ?? 0, y: box.y ?? 0 }
+    delete next.mobileId
     if (box.group) {
       if (!groups.has(box.group)) groups.set(box.group, key())
       next.group = groups.get(box.group)

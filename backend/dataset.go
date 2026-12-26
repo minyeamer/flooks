@@ -141,6 +141,7 @@ type Filter struct {
 }
 
 type Text struct {
+	MobileId string `json:"mobileId,omitempty"`
 	Box
 	Text  string `json:"text"`
 	Size  int    `json:"size"`
@@ -162,6 +163,7 @@ type MobilePanel struct {
 }
 
 type Panel struct {
+	MobileId  string       `json:"mobileId,omitempty"`
 	Mobile    *MobilePanel `json:"mobile,omitempty"`
 	Id        string       `json:"id,omitempty"`
 	RangeId   string       `json:"rangeId,omitempty"`
@@ -182,6 +184,7 @@ type Picker struct {
 	Options   []BatchOption `json:"options,omitempty"`
 }
 type Dashboard struct {
+	MobileLayout     *MobileLayout    `json:"mobileLayout,omitempty"`
 	DateRanges       []DateRangeDef   `json:"dateRanges,omitempty"`
 	Presets          map[string]Style `json:"presets,omitempty"`
 	Id               string           `json:"id"`

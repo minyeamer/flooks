@@ -98,8 +98,15 @@ export type NamedRange = {
   relativeTo?: string
   preset?: 'previous_period' | 'week' | 'month' | 'year'
 }
+export type MobileCell = { ref: string; height?: number; title?: string }
+export type MobileLayout = {
+  version: 1
+  gap: number
+  sections: { title: string; collapsed?: boolean; rows: MobileCell[][] }[]
+}
 export type MobilePanel = { order?: number; height?: number; hidden?: boolean }
 export type Placement = Box & {
+  mobileId?: string
   mobile?: MobilePanel
   chart: string
   id?: string
@@ -124,6 +131,7 @@ export type Config = {
   datasets: Record<string, Dataset>
   charts: Record<string, Definition>
   dashboard: {
+    mobileLayout?: MobileLayout
     id: string
     title: string
     timezone: string
@@ -131,7 +139,7 @@ export type Config = {
     filters: FilterDef[]
     panels: Placement[]
     dateRanges?: NamedRange[]
-    texts: (Box & { text: string; color: string; size: number })[]
+    texts: (Box & { mobileId?: string; text: string; color: string; size: number })[]
     datePicker: Picker
     presets?: Presets
   }

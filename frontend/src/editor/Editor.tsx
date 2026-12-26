@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react'
+import { itemRef } from './layout'
+import { detach } from './layout'
 import MobileEditor from './MobileEditor'
 import { Profile } from '../Profile'
 import { impact } from '../utils/analysis'
@@ -73,6 +76,8 @@ const Preview = memo(function Preview({
 })
 
 type Props = {
+  controls: Map<string, ReactNode>
+  initialMobile: boolean
   overridesFromReport?: Overrides
   session: Session
   selection: Selection
@@ -80,6 +85,8 @@ type Props = {
   close: () => void
 }
 export default function Editor({
+  controls,
+  initialMobile,
   session: s,
   selection,
   data,
@@ -102,7 +109,9 @@ export default function Editor({
     .filter((i): i is Item => !!i)
   const item = selected.length === 1 ? selected[0] : undefined
   const locked = selected.some((i) => i.box.locked)
-  const [mobile, previewMobile] = useState(false)
+  const [mobile, previewMobile] = useState(
+    initialMobile || document.documentElement.clientWidth <= 768,
+  )
   const [layers, showLayers] = useState(true)
   const [zoom, setZoom] = useState(0),
     [width, resize] = useState(innerWidth)
@@ -274,7 +283,16 @@ export default function Editor({
   function remove() {
     if (locked || !selected.some((i) => i.kind !== 'datePicker')) return
     try {
-      commit(removeSelected(draft, selected))
+      const next = removeSelected(draft, selected)
+      const removed = new Set(selected.filter((i) => i.kind !== 'datePicker').map((i) => i.key))
+      if (
+        next.mobileLayout?.sections.some((s) => s.rows.flat().some((c) => removed.has(c.ref)))
+      ) {
+        if (!confirm('모바일 배치에서도 해당 요소가 제거됩니다. 원본을 삭제할까요?')) return
+        next.mobileLayout = structuredClone(next.mobileLayout)
+        detach(next.mobileLayout, removed)
+      }
+      commit(next)
       select([])
     } catch (e) {
       report((e as Error).message)
@@ -332,16 +350,16 @@ export default function Editor({
     )
     patch(item, { z: front ? Math.max(...levels, 2) + 1 : Math.min(...levels, 0) - 1 })
   }
-  async function request(preview = false) {
+  async function request(preview = false, target = item) {
     if (busy) return
-    const c = item?.box.chart ? charts[item.box.chart] : null
+    const c = target?.box.chart ? charts[target.box.chart] : null
     if (preview && !c) return
     wait(true)
     report('')
     try {
       const body = serialize(s, draft)
-      const periods = [item?.box.rangeId || root]
-      if (preview && item?.box.compareTo) periods.push(item.box.compareTo)
+      const periods = [target?.box.rangeId || root]
+      if (preview && target?.box.compareTo) periods.push(target.box.compareTo)
       for (const id of periods) {
         const response = await fetch('/api/v1/' + (preview ? 'validate' : 'batch'), {
           method: 'POST',
@@ -596,8 +614,11 @@ export default function Editor({
         <button disabled={!history.future.length} onClick={() => step(true)}>
           ↷ 다시 실행
         </button>
-        <button aria-pressed={mobile} onClick={() => previewMobile(!mobile)}>
-          {mobile ? '데스크톱 편집' : '모바일 미리보기'}
+        <button aria-pressed={!mobile} onClick={() => previewMobile(false)}>
+          데스크톱
+        </button>
+        <button aria-pressed={mobile} onClick={() => previewMobile(true)}>
+          모바일
         </button>
         {!mobile && (
           <>
@@ -639,18 +660,44 @@ export default function Editor({
   )
   if (mobile)
     return (
-      <div className="studio">
+      <div className="studio mobileStudio">
         {toolbar}
         <MobileEditor
           {...{ draft, commit, label, message, busy }}
           background={d.canvas.background}
           render={(i, height, width) => {
             const b = i.box
+            if (i.kind === 'texts')
+              return <div style={{ whiteSpace: 'pre-wrap' }}>{b.text}</div>
+            if (
+              !b.chart &&
+              base.items.some((original) => original.key === i.key && original.box === b) &&
+              controls.has(itemRef(i))
+            )
+              return controls.get(itemRef(i))
+            if (i.kind === 'filters')
+              return (
+                <div className="control">
+                  {label(i)} {sel.filters[b.id!]?.join(', ')} ▾
+                </div>
+              )
+            if (!b.chart)
+              return (
+                <div className="periodButton" data-label={label(i)}>
+                  <span>{periodText(dates[b.id || root])}</span> ▾
+                </div>
+              )
             const a = {
               ...resolvedChart(charts[b.chart!], draft.presets),
               inset: 0,
               title: label(i),
             }
+            if (!result(a, i) || (b.compareTo && !result(a, i, true)))
+              return (
+                <button disabled={busy} onClick={() => request(true, i)}>
+                  {label(i)} · 데이터 조회
+                </button>
+              )
             return b.compareTo && dates[b.compareTo] ? (
               <PeriodComparison
                 c={a}

@@ -70,5 +70,5 @@ func (c *Config) checkRanges(d *Dashboard) error {
 			return fmt.Errorf("invalid date filter %q rangeId", f.Id)
 		}
 	}
-	return nil
+	return checkMobile(d, refs)
 }
