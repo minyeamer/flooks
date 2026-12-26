@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "cd ../backend && FLOOKS_MOBILE_TEST=1 go test -count=1 -timeout=6m -v -run ^TestMobileAcceptance$ ."
+  },
+  "devDependencies": {
+    "playwright-core": "1.58.2"
+  }
+}

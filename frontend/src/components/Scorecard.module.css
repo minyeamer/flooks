@@ -53,3 +53,32 @@
     overflow-wrap: anywhere;
   }
 }
+
+:global(.mobileGrid) .card {
+  container-type: inline-size;
+}
+:global(.mobileGrid) :global(.csvMore) + .card > div:first-child {
+  padding-right: 30px;
+}
+:global(.mobileGrid) .card > div:nth-child(2) {
+  max-width: 100%;
+  font-size: clamp(16px, 14cqw, 26px) !important;
+}
+:global(.mobileGrid) .card[data-wide='true'] > div:nth-child(2) {
+  font-size: clamp(14px, 8.5cqw, 24px) !important;
+}
+:global(.mobileGrid) .card > div:nth-child(3) {
+  font-size: clamp(12px, 8cqw, 14px) !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (width < 560px) {
+  :global(.mobileGrid) > section[data-card='true']:has(.card[data-wide='true']) {
+    grid-column: 1 / -1;
+  }
+  :global(.mobileLine):has(.card[data-wide='true']) > :global(.mobileCell) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    display: block;
+  }
+}

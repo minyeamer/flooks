@@ -88,6 +88,49 @@ dialog.actionSheet {
   gap: 4px;
   justify-content: space-between;
 }
+.phoneHeader .quickActions button,
+.phoneHeader nav > :is(button, select),
+.phoneHeader ~ .crossBar :is(button, select, input),
+.phoneSheet button,
+.mobileGrid .picker :is(button, input, select),
+.mobileGrid .rangeButton,
+.mobileGrid summary,
+.mobileGrid .mobileFilter,
+.mobileGrid .phoneTableTools button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.mobileGrid .picker :is(input, select) {
+  max-width: 100%;
+}
+.mobileGrid .mobileSections summary {
+  padding-block: 13px;
+}
+.mobileGrid .plotHeading {
+  height: 44px;
+  align-items: center;
+}
+.mobileGrid .plotHeading + div {
+  height: calc(100% - 44px) !important;
+}
+.mobileGrid .csvMore + .plotHeading {
+  padding-right: 50px;
+}
+.mobileGrid button.csvMore {
+  min-width: 44px;
+  min-height: 44px;
+  top: 0;
+}
+.mobileGrid [data-card='true'] button.csvMore {
+  right: 0;
+  padding-bottom: 18px;
+  background: transparent;
+  box-shadow: none;
+}
+.mobileGrid .error,
+.mobileGrid .loading {
+  overflow-wrap: anywhere;
+}
 .phoneHeader .quickActions button {
   font-size: 13px;
   padding: 6px;
@@ -283,5 +326,21 @@ dialog.actionSheet {
   }
   .mobileGrid .picker button {
     min-height: 44px;
+  }
+}
+
+@media (max-width: 1024px), (any-pointer: coarse) {
+  .accounts .accountRow > :is(button, a),
+  .profile > div :is(button, a, select),
+  .inboxTools button,
+  .mobileStudio header button,
+  .mobileInspector button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .profile > div a,
+  .accounts .accountRow > a {
+    display: inline-flex;
+    align-items: center;
   }
 }

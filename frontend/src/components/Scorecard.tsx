@@ -23,6 +23,7 @@ export default function Scorecard({
   const field = c.columnStyles?.[c.metric]
   const paint = cellStyle(field, value)
   const display = (n: typeof value) => format(n, c.format || m.format, c.decimals, field)
+  const formatted = display(value)
   const basis = result.comparisonLabel || '직전 기간'
   const label = basis === '직전 기간' ? '직전' : basis === '직접 지정' ? '지정일' : basis
   return (
@@ -45,6 +46,7 @@ export default function Scorecard({
       />
       <div
         className={styles.card}
+        data-wide={formatted.length > 12 || delta.length > 13}
         role={inspect ? 'button' : undefined}
         tabIndex={inspect ? 0 : undefined}
         aria-label={inspect ? (c.title || m.label) + ' 일별 추이' : undefined}
@@ -63,8 +65,8 @@ export default function Scorecard({
         }}
       >
         <div style={{ fontSize: s.titleSize || 14 }}>{c.title || m.label}</div>
-        <div style={{ fontSize: s.valueSize || 28 }} title={display(value)}>
-          {display(value)}
+        <div style={{ fontSize: s.valueSize || 28 }} title={formatted}>
+          {formatted}
         </div>
         {c.comparison && (
           <div
