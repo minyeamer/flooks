@@ -3,9 +3,15 @@ import type { MobileLayout, MobileCell } from '../types'
 import './mobileLayout.css'
 
 export default function MobileCanvas({
+  folds,
+  onFold,
+  afterRow,
   layout,
   render,
 }: {
+  folds?: Record<number, boolean>
+  onFold?: (n: number, collapsed: boolean) => void
+  afterRow?: (refs: string[]) => ReactNode
   layout: MobileLayout
   render: (cell: MobileCell) => ReactNode
 }) {
@@ -14,36 +20,45 @@ export default function MobileCanvas({
     <div className="mobileSections" style={{ gap }}>
       {layout.sections.map((s, n) => {
         if (!s.rows.length) return null
-        const content = (
-          <div className="mobileStack" style={{ gap }}>
-            {s.rows.map((row) => (
-              <div
-                className="mobileLine"
-                key={row[0].ref}
-                style={{ columnGap: gap, rowGap: gap }}
-              >
-                {row.map((c) => (
-                  <div
-                    className="mobileCell"
-                    data-ref={c.ref}
-                    key={c.ref}
-                    style={
-                      {
-                        minHeight: c.height,
-                        '--cell-height': c.height ? c.height + 'px' : undefined,
-                      } as CSSProperties
-                    }
-                  >
-                    {c.title && <strong>{c.title}</strong>}
-                    {render(c)}
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        )
+        const collapsed = folds?.[n] ?? !!s.collapsed
+        const content =
+          onFold && collapsed ? null : (
+            <div className="mobileStack" style={{ gap }}>
+              {s.rows.map((row) => (
+                <div
+                  className="mobileLine"
+                  key={row[0].ref}
+                  style={{ columnGap: gap, rowGap: gap }}
+                >
+                  {row.map((c) => (
+                    <div
+                      className="mobileCell"
+                      data-ref={c.ref}
+                      key={c.ref}
+                      style={
+                        {
+                          minHeight: c.height,
+                          '--cell-height': c.height ? c.height + 'px' : undefined,
+                        } as CSSProperties
+                      }
+                    >
+                      {c.title && <strong>{c.title}</strong>}
+                      {render(c)}
+                    </div>
+                  ))}
+                  {afterRow?.(row.map((c) => c.ref))}
+                </div>
+              ))}
+            </div>
+          )
         return s.title || s.collapsed ? (
-          <details key={n + ':' + !!s.collapsed} open={!s.collapsed}>
+          <details
+            key={n + ':' + !!s.collapsed}
+            open={!collapsed}
+            onToggle={(e) => {
+              if (e.currentTarget.open === collapsed) onFold?.(n, !e.currentTarget.open)
+            }}
+          >
             <summary>{s.title || '섹션 ' + (n + 1)}</summary>
             {content}
           </details>

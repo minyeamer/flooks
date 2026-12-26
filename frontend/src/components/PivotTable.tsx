@@ -1,3 +1,4 @@
+import { ReportContext } from './MobileReport'
 import CsvExport, { metricCell } from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
@@ -11,7 +12,13 @@ import { format } from '../utils/format'
 
 export default function PivotTable({ c, d, rows }: Props) {
   const viewer = useContext(SortContext)
-  const [order, setOrder] = useState<PivotOrder>()
+  const report = useContext(ReportContext)
+  const [order, updateOrder] = useState<PivotOrder | undefined>(() => report?.orders.get(c.id))
+  function setOrder(next?: PivotOrder) {
+    if (next) report?.orders.set(c.id, next)
+    else report?.orders.delete(c.id)
+    updateOrder(next)
+  }
   const [fold, set] = useState<string[]>([])
   const dimension = (k: string, v: unknown) => format(v, 'text', null, c.columnStyles?.[k], '—')
   const tree = new Map<string, Group>(),

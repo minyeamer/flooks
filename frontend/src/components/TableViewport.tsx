@@ -1,4 +1,7 @@
-import { useLayoutEffect, useRef, type ReactElement } from 'react'
+import { ReportContext } from './MobileReport'
+import Modal from './Modal'
+import { HiddenColumns } from './ColumnWidths'
+import { useContext, useState, useLayoutEffect, useRef, type ReactElement } from 'react'
 import './table.css'
 
 export default function TableViewport({
@@ -8,6 +11,7 @@ export default function TableViewport({
   children: ReactElement
   variant: 'regular' | 'pivot' | 'comparison'
 }) {
+  const mobile = useContext(ReportContext)?.mobile
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const viewport = ref.current!
@@ -51,10 +55,81 @@ export default function TableViewport({
       viewport.removeEventListener('wheel', stopAtEdge)
       observer.disconnect()
     }
-  }, [])
-  return (
+  }, [mobile])
+  const [hidden, hide] = useState(new Set<number>())
+  const [options, choose] = useState<string[]>()
+  const [full, expand] = useState(false)
+  const frame = useRef<HTMLDivElement>(null)
+  const scroll = (
     <div className={'scroll tableViewport ' + variant} ref={ref}>
       {children}
+    </div>
+  )
+  if (!mobile) return scroll
+  function labels() {
+    const rows = ref.current!.querySelector('thead')!.rows
+    return Array.from(
+      rows[rows.length - 1].cells,
+      (cell) =>
+        cell
+          .querySelector('.resizeHandle')
+          ?.getAttribute('aria-label')
+          ?.replace(/ 열 너비$/, '') ||
+        cell.textContent ||
+        '',
+    )
+  }
+  return (
+    <div className={'phoneTable ' + variant + 'Frame'} ref={frame} data-full={full}>
+      <div className="phoneTableTools">
+        <button onClick={() => choose(labels())}>
+          열 선택{hidden.size ? ' · ' + hidden.size + '개 숨김' : ''}
+        </button>
+        <button
+          onClick={() => {
+            const node = frame.current!
+            if (full) {
+              if (node.matches(':popover-open')) node.hidePopover()
+              node.removeAttribute('popover')
+            } else if (node.showPopover) {
+              node.setAttribute('popover', 'manual')
+              node.showPopover()
+            }
+            expand(!full)
+          }}
+        >
+          {full ? '전체 화면 닫기' : '전체 화면'}
+        </button>
+      </div>
+      <HiddenColumns.Provider value={hidden}>{scroll}</HiddenColumns.Provider>
+      {options && (
+        <Modal className="phoneSheet" aria-label="열 선택" onClose={() => choose(undefined)}>
+          <h2>열 선택</h2>
+          <div className="sheetBody">
+            {options.map((name, i) => (
+              <label key={i}>
+                <input
+                  type="checkbox"
+                  checked={!hidden.has(i)}
+                  disabled={!i}
+                  onChange={() => {
+                    const next = new Set(hidden)
+                    if (!next.delete(i)) next.add(i)
+                    hide(next)
+                  }}
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+          <div className="sheetActions">
+            <button onClick={() => hide(new Set())}>모두 표시</button>
+            <button className="primary" onClick={() => choose(undefined)}>
+              완료
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

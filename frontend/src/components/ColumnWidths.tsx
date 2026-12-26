@@ -8,6 +8,7 @@ import {
   type ComponentPropsWithoutRef,
 } from 'react'
 
+export const HiddenColumns = createContext<Set<number>>(new Set())
 type Widths = Map<string, number>
 type Session = { widths: Widths; set: (widths: Widths) => void }
 const SessionContext = createContext<Session | null>(null)
@@ -42,6 +43,7 @@ export function ColumnTable({
 }) {
   const session = useContext(SessionContext)
   const table = useRef<HTMLTableElement>(null)
+  const hidden = useContext(HiddenColumns)
   const enabled = !!session
   useLayoutEffect(() => {
     if (!enabled) return
@@ -76,10 +78,13 @@ export function ColumnTable({
             : undefined
         }
       >
-        {(fixed || defaults) && (
+        {(fixed || defaults || hidden.size > 0) && (
           <colgroup>
             {columns.map((key, i) => (
-              <col key={key} style={{ width: sizes[i] }} />
+              <col
+                key={key}
+                style={{ width: sizes[i], visibility: hidden.has(i) ? 'collapse' : undefined }}
+              />
             ))}
           </colgroup>
         )}

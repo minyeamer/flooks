@@ -1,3 +1,7 @@
+import type { PivotOrder } from '../utils/pivot'
+import { MobileFilters } from './MobileFilters'
+import { ReportContext, panelRef, metricDifference } from './MobileReport'
+import { suggestedLayout } from '../utils/mobilePreset'
 import MobileCanvas from './MobileCanvas'
 import type { ReactNode } from 'react'
 import { Navigation } from '../home/Navigation'
@@ -171,27 +175,66 @@ export default function Dashboard({ config }: { config: Config }) {
       document.removeEventListener('keydown', escape)
     }
   }, [menu, compact, session])
-  const [filters, showFilters] = useState(false)
-  const custom = mobile ? d.mobileLayout : undefined
+  const [filters, showFilters] = useState<string>()
+  const closeFilters = () => showFilters(undefined)
+  const [orders] = useState(() => new Map<string, PivotOrder>())
+  const [folds, fold] = useState<Record<number, boolean>>({})
+  const custom = useMemo(
+    () =>
+      mobile
+        ? (d.mobileLayout ??
+          suggestedLayout(
+            [
+              ...periodBoxes(d).map(({ def }) => ({ period: def.id, ref: 'period:' + def.id })),
+              ...(d.texts ?? []).map((t, i) => ({
+                note: true,
+                ref: 'texts:' + (t.mobileId || '@' + i),
+              })),
+              ...d.filters.map((f) => ({ filter: f.id, ref: 'filters:' + f.id })),
+              ...d.panels.map((p, i) => ({
+                chart: p.chart,
+                ref: panelRef(p, i),
+                legacy: !!p.mobile,
+              })),
+            ],
+            d.id,
+          ))
+        : undefined,
+    [mobile, d],
+  )
+  const visible = useMemo(
+    () =>
+      new Set(
+        custom?.sections.flatMap((s, i) =>
+          (folds[i] ?? s.collapsed) ? [] : s.rows.flat().map((c) => c.ref),
+        ),
+      ),
+    [custom, folds],
+  )
+
   const cells = useMemo(
     () => new Map(custom?.sections.flatMap((s) => s.rows.flat()).map((c) => [c.ref, c])),
     [custom],
   )
-  function reveal(prefix: string) {
-    const cell = canvas.current?.querySelector<HTMLElement>('[data-ref^="' + prefix + ':"]')
-    const section = cell?.closest('details')
-    if (section) section.open = true
-    cell?.scrollIntoView({ block: 'center' })
-    return cell
+  function focusPeriod() {
+    const n =
+      custom?.sections.findIndex((s) =>
+        s.rows.flat().some((c) => c.ref.startsWith('period:')),
+      ) ?? -1
+    if (n >= 0) fold((old) => ({ ...old, [n]: false }))
+    requestAnimationFrame(() => {
+      const target = canvas.current
+      const input = target?.querySelector<HTMLInputElement>('.picker input')
+      if (input) input.focus()
+      else target?.querySelector<HTMLButtonElement>('.periodButton')?.click()
+    })
   }
   const rows = useMemo(() => {
     if (!mobile)
       return d.panels.map((box, index) => ({ box, index, card: false, height: box.height }))
     const list = mobileRows(d.panels, (p) => charts[p.chart].type)
     if (!custom) return list.filter((row) => !row.hidden)
-    const byRef = new Map(
-      list.map((row) => ['panels:' + (row.box.id || row.box.mobileId), row]),
-    )
+    const byRef = new Map(list.map((row) => [panelRef(row.box, row.index), row]))
     return Array.from(cells.values()).flatMap((c) => {
       const row = byRef.get(c.ref)
       return row ? [{ ...row, height: c.height ?? row.height }] : []
@@ -414,7 +457,9 @@ export default function Dashboard({ config }: { config: Config }) {
       p.set('range.' + id, typeof value === 'string' ? value : value.start + ',' + value.end)
     history.replaceState(null, '', '?' + p)
   }, [sel, choice, overrides, dates, viewId])
-  const pending = useComparisonPanels(config, keys, !!session, mobile)
+  const deferred = useComparisonPanels(config, keys, !!session, mobile, visible)
+  const pending = (key: string) =>
+    deferred(key) || (!!custom && !visible.has(panelRef(layout[key], keys.indexOf(key))))
   const jobs: Job[] = rows.flatMap(({ index }) => {
     const key = keys[index]
     const chart = chartId(key)
@@ -575,13 +620,21 @@ export default function Dashboard({ config }: { config: Config }) {
       label={datasets[f.dataset].dimensions[f.field].label}
     />
   ))
+  const filterButtons = d.filters.map((f) => (
+    <button className="mobileFilter" key={f.id} onClick={() => showFilters(f.id)}>
+      {datasets[f.dataset].dimensions[f.field].label} ·{' '}
+      {sel.filters[f.id]?.join(', ') || '전체'} ▾
+    </button>
+  ))
   const nodes = new Map<string, ReactNode>()
   if (custom || session) {
     const periods = periodBoxes(d)
     ;(Array.isArray(dateControls) ? dateControls : [dateControls]).forEach((node, i) =>
       nodes.set('period:' + periods[i].def.id, node),
     )
-    filterControls.forEach((node, i) => nodes.set('filters:' + d.filters[i].id, node))
+    ;(session ? filterControls : filterButtons).forEach((node, i) =>
+      nodes.set('filters:' + d.filters[i].id, node),
+    )
   }
   if (session)
     return (
@@ -645,16 +698,33 @@ export default function Dashboard({ config }: { config: Config }) {
     )
   })
   if (custom) {
-    d.texts?.forEach((t) =>
-      nodes.set('texts:' + t.mobileId, <div style={{ whiteSpace: 'pre-wrap' }}>{t.text}</div>),
+    d.texts?.forEach((t, i) =>
+      nodes.set(
+        'texts:' + (t.mobileId || '@' + i),
+        <div style={{ whiteSpace: 'pre-wrap' }}>{t.text}</div>,
+      ),
     )
     panelNodes.forEach((node, i) => {
       const p = rows[i].box
-      nodes.set('panels:' + (p.id || p.mobileId), node)
+      nodes.set(panelRef(p, rows[i].index), node)
     })
   }
   return (
     <>
+      {mobile && filters !== undefined && (
+        <MobileFilters
+          focus={filters}
+          config={config}
+          selection={sel}
+          dates={dates}
+          close={closeFilters}
+          apply={(next) => {
+            set(next)
+            reload({})
+            closeFilters()
+          }}
+        />
+      )}
       <header className={compact ? 'phoneHeader' : 'reportHeader'}>
         {compact ? (
           <Navigation />
@@ -671,31 +741,13 @@ export default function Dashboard({ config }: { config: Config }) {
           <div className="quickActions">
             {mobile &&
               (!custom || Array.from(cells.keys()).some((k) => k.startsWith('period:'))) && (
-                <button
-                  onClick={() => {
-                    const target = custom ? reveal('period') : canvas.current
-                    const input = target?.querySelector<HTMLInputElement>('.picker input')
-                    if (input) input.focus()
-                    else target?.querySelector<HTMLButtonElement>('.periodButton')?.click()
-                  }}
-                >
-                  기간
-                </button>
+                <button onClick={focusPeriod}>기간</button>
               )}
-            {mobile &&
-              !!d.filters.length &&
-              (!custom || d.filters.some((f) => cells.has('filters:' + f.id))) && (
-                <button
-                  aria-expanded={custom ? undefined : filters}
-                  onClick={() =>
-                    custom
-                      ? reveal('filters')?.querySelector<HTMLElement>('button,input')?.focus()
-                      : showFilters(!filters)
-                  }
-                >
-                  필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}
-                </button>
-              )}
+            {mobile && !!d.filters.length && (
+              <button aria-expanded={filters !== undefined} onClick={() => showFilters('')}>
+                필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}
+              </button>
+            )}
             {refreshButton}
             <button
               aria-expanded={menu}
@@ -853,6 +905,19 @@ export default function Dashboard({ config }: { config: Config }) {
       {config.warning && (
         <div className="notice">마지막 정상 설정을 표시합니다 · {config.warning}</div>
       )}
+      {mobile && d.filters.some((f) => sel.filters[f.id]?.length) && (
+        <div className="activeConditions">
+          {d.filters.map(
+            (f) =>
+              !!sel.filters[f.id]?.length && (
+                <button key={f.id} onClick={() => change(f.id, [])}>
+                  {datasets[f.dataset].dimensions[f.field].label} ·{' '}
+                  {sel.filters[f.id].join(', ')} ×
+                </button>
+              ),
+          )}
+        </div>
+      )}
       <main
         className={mobile ? 'phoneMain' : undefined}
         style={
@@ -864,7 +929,7 @@ export default function Dashboard({ config }: { config: Config }) {
         <article
           ref={canvas}
           className={mobile ? 'mobileGrid' : undefined}
-          data-filters={filters}
+          data-filters={filters !== undefined}
           style={
             mobile
               ? { background: d.canvas.background }
@@ -898,31 +963,41 @@ export default function Dashboard({ config }: { config: Config }) {
           {!custom && (
             <>
               {dateControls}
-              {filterControls}
+              {!mobile && filterControls}
             </>
           )}
-          <SortContext.Provider
-            value={{ sorts, set: (id, value) => sort((prev) => ({ ...prev, [id]: value })) }}
-          >
-            <BrushContext.Provider
-              value={{ interval, dates: !d.datePicker.single, apply: applyBrush }}
+          <ReportContext.Provider value={{ mobile, orders }}>
+            <SortContext.Provider
+              value={{ sorts, set: (id, value) => sort((prev) => ({ ...prev, [id]: value })) }}
             >
-              <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
-                <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
-                  <ExploreContext.Provider value={onPick}>
-                    {mobile && !custom && !rows.length && !!d.panels.length && (
-                      <div className="notice">모바일에 표시할 차트가 없습니다.</div>
-                    )}
-                    {custom ? (
-                      <MobileCanvas layout={custom} render={(cell) => nodes.get(cell.ref)} />
-                    ) : (
-                      panelNodes
-                    )}
-                  </ExploreContext.Provider>
-                </CrossContext.Provider>
-              </TrendContext.Provider>
-            </BrushContext.Provider>
-          </SortContext.Provider>
+              <BrushContext.Provider
+                value={{ interval, dates: !d.datePicker.single, apply: applyBrush }}
+              >
+                <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
+                  <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
+                    <ExploreContext.Provider value={onPick}>
+                      {mobile && !custom && !rows.length && !!d.panels.length && (
+                        <div className="notice">모바일에 표시할 차트가 없습니다.</div>
+                      )}
+                      {custom ? (
+                        <MobileCanvas
+                          folds={folds}
+                          onFold={(n, v) =>
+                            fold((old) => (old[n] === v ? old : { ...old, [n]: v }))
+                          }
+                          afterRow={(row) => metricDifference(config, keys, data, row)}
+                          layout={custom}
+                          render={(cell) => nodes.get(cell.ref)}
+                        />
+                      ) : (
+                        panelNodes
+                      )}
+                    </ExploreContext.Provider>
+                  </CrossContext.Provider>
+                </TrendContext.Provider>
+              </BrushContext.Provider>
+            </SortContext.Provider>
+          </ReportContext.Provider>
         </article>
       </main>
     </>

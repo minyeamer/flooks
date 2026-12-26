@@ -36,7 +36,10 @@ export default function Plot({
     const surface = ref.current!
     const mobile = surface.closest('.mobileGrid')
     const observer = new ResizeObserver(() => {
-      if (surface.clientWidth !== chart.getWidth() || surface.clientHeight !== chart.getHeight())
+      if (
+        surface.clientWidth !== chart.getWidth() ||
+        surface.clientHeight !== chart.getHeight()
+      )
         chart.resize()
     })
     observer.observe(surface)
@@ -47,6 +50,7 @@ export default function Plot({
       grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
       ...options,
     })
+    if (mobile) chart.setOption({ tooltip: { triggerOn: 'mousemove|click', confine: true } })
     if (mobile && options.legend) chart.setOption({ legend: { type: 'scroll', width: '94%' } })
     if (dark) {
       chart.setOption({
@@ -77,12 +81,18 @@ export default function Plot({
       })
     }
     const brush = axis && shade.current ? bindBrush(chart, axis, shade.current) : undefined
+    let touch = false
+    surface.addEventListener('pointerdown', mark, { capture: true })
+    function mark(e: PointerEvent) {
+      touch = e.pointerType === 'touch'
+    }
     if (select)
       chart.on('click', (event) => {
-        if (!brush?.blocked() && event.componentType === 'series')
+        if (!touch && !brush?.blocked() && event.componentType === 'series')
           select(event.dataIndex, event.seriesName || '')
       })
     return () => {
+      surface.removeEventListener('pointerdown', mark, true)
       observer.disconnect()
       brush?.dispose()
       chart.dispose()

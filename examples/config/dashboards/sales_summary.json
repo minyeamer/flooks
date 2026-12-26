@@ -1,14 +1,165 @@
 {
   "id": "sales_summary",
   "title": "가상 매출",
-  "canvas": {"width": 900, "height": 240, "background": "#FFFFFF"},
+  "canvas": {
+    "width": 900,
+    "height": 930,
+    "background": "#FFFFFF"
+  },
   "timezone": "Asia/Seoul",
   "defaultDateRange": "yesterday",
-  "filters": [],
+  "filters": [
+    {
+      "id": "shop",
+      "field": "shop",
+      "type": "multiSelect",
+      "dataset": "sales",
+      "x": 250,
+      "y": 10,
+      "width": 250,
+      "height": 44
+    }
+  ],
   "texts": [
-    {"text": "가상 매출", "size": 24, "color": "#28326A", "x": 24, "y": 12, "width": 210, "height": 40}
+    {
+      "text": "가상 매출",
+      "size": 24,
+      "color": "#28326A",
+      "x": 24,
+      "y": 12,
+      "width": 210,
+      "height": 40,
+      "mobileId": "note0"
+    }
   ],
   "panels": [
-    {"chart": "payment_amount", "x": 24, "y": 100, "width": 260, "height": 90}
-  ]
+    {
+      "chart": "payment_amount",
+      "x": 24,
+      "y": 100,
+      "width": 260,
+      "height": 90,
+      "mobileId": "payment_amount"
+    },
+    {
+      "chart": "profit",
+      "x": 310,
+      "y": 100,
+      "width": 260,
+      "height": 90,
+      "mobileId": "profit"
+    },
+    {
+      "chart": "orders",
+      "x": 596,
+      "y": 100,
+      "width": 260,
+      "height": 90,
+      "mobileId": "orders"
+    },
+    {
+      "chart": "roi",
+      "x": 24,
+      "y": 200,
+      "width": 260,
+      "height": 90,
+      "mobileId": "roi"
+    },
+    {
+      "chart": "ad_cost",
+      "x": 310,
+      "y": 200,
+      "width": 260,
+      "height": 90,
+      "mobileId": "ad_cost"
+    },
+    {
+      "chart": "compare_daily",
+      "x": 24,
+      "y": 310,
+      "width": 850,
+      "height": 280,
+      "mobileId": "compare_daily"
+    },
+    {
+      "chart": "payment_by_shop",
+      "x": 24,
+      "y": 610,
+      "width": 850,
+      "height": 280,
+      "mobileId": "payment_by_shop"
+    }
+  ],
+  "mobileLayout": {
+    "version": 1,
+    "gap": 12,
+    "sections": [
+      {
+        "title": "",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "period:primary"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "panels:payment_amount"
+            },
+            {
+              "ref": "panels:profit"
+            }
+          ],
+          [
+            {
+              "ref": "panels:orders"
+            },
+            {
+              "ref": "panels:roi"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "최근 추이",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "panels:compare_daily"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "광고비",
+        "collapsed": true,
+        "rows": [
+          [
+            {
+              "ref": "panels:ad_cost"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "쇼핑몰 상세",
+        "collapsed": true,
+        "rows": [
+          [
+            {
+              "ref": "panels:payment_by_shop"
+            }
+          ]
+        ]
+      }
+    ]
+  }
 }

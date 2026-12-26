@@ -4,10 +4,45 @@
   "sql": "sales.sql",
   "dateField": "order_date",
   "dimensions": {
-    "order_date": {"label": "주문일자", "type": "date"}
+    "order_date": {
+      "label": "주문일자",
+      "type": "date"
+    },
+    "shop": {
+      "label": "쇼핑몰",
+      "type": "string"
+    }
   },
   "metrics": {
-    "payment_amount": {"label": "결제금액", "expression": "SUM(payment_amount)", "format": "number"},
-    "sku_quantity": {"label": "확정수량", "expression": "SUM(sku_quantity)", "format": "number"}
+    "payment_amount": {
+      "label": "결제금액",
+      "expression": "SUM(payment_amount)",
+      "format": "number"
+    },
+    "sku_quantity": {
+      "label": "확정수량",
+      "expression": "SUM(sku_quantity)",
+      "format": "number"
+    },
+    "profit": {
+      "label": "이익",
+      "expression": "SUM(payment_amount - ad_cost - supply_cost)",
+      "format": "number"
+    },
+    "orders": {
+      "label": "주문건수",
+      "expression": "SUM(order_count)",
+      "format": "number"
+    },
+    "roi": {
+      "label": "ROI",
+      "expression": "SAFE_DIVIDE(SUM(payment_amount - ad_cost - supply_cost), SUM(ad_cost))",
+      "format": "percent"
+    },
+    "ad_cost": {
+      "label": "광고비",
+      "expression": "SUM(ad_cost)",
+      "format": "number"
+    }
   }
 }

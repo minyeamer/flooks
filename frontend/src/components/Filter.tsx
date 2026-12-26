@@ -3,6 +3,7 @@ import type { OptionCache, OptionSource } from '../utils/options'
 import type { Selection, FilterDef } from '../types'
 import { place } from '../utils/place'
 export default function Filter({
+  staged = false,
   f,
   sel,
   change,
@@ -10,6 +11,7 @@ export default function Filter({
   source,
   label,
 }: {
+  staged?: boolean
   f: FilterDef
   sel: Selection
   change: (k: string, v: string[]) => void
@@ -48,6 +50,10 @@ export default function Filter({
       document.removeEventListener('mousedown', close)
     }
   }, [open, cache, source, attempt])
+  function stage(next: string[]) {
+    update(next)
+    if (staged) change(f.id, next)
+  }
   function warm() {
     cache.warm(source)
   }
@@ -59,10 +65,14 @@ export default function Filter({
         <input
           type="search"
           placeholder="값 입력"
-          defaultValue={v[0]}
+          defaultValue={staged ? undefined : v[0]}
+          value={staged ? (v[0] ?? '') : undefined}
           onKeyDown={(e) => {
             if (e.key === 'Enter') e.currentTarget.blur()
           }}
+          onChange={
+            staged ? (e) => change(f.id, e.target.value ? [e.target.value] : []) : undefined
+          }
           onBlur={(e) => {
             const s = e.target.value.trim()
             if (s !== (v[0] || '')) change(f.id, s ? [s] : [])
@@ -142,22 +152,22 @@ export default function Filter({
                     type="checkbox"
                     checked={draft.includes(x)}
                     onChange={() =>
-                      update(draft.includes(x) ? draft.filter((t) => t !== x) : [...draft, x])
+                      stage(draft.includes(x) ? draft.filter((t) => t !== x) : [...draft, x])
                     }
                   />
                   {x}
                 </label>
               ))}
           </div>
-          <button onClick={() => update([])}>전체</button>
+          <button onClick={() => stage([])}>전체</button>
           <button
             className="primary"
             onClick={() => {
               toggle(false)
-              change(f.id, draft)
+              if (!staged) change(f.id, draft)
             }}
           >
-            적용
+            {staged ? '닫기' : '적용'}
           </button>
         </aside>
       )}

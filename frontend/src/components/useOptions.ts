@@ -8,6 +8,7 @@ export function useOptions(
   sel: Selection,
   editing: boolean,
   selections: Record<string, Selection> = {},
+  selector = 'article [data-options]',
 ) {
   const { dashboard: d } = config
   const [generation, reset] = useState(0)
@@ -70,14 +71,14 @@ export function useOptions(
       }
     })
     let count = 0
-    for (const el of document.querySelectorAll<HTMLElement>('article [data-options]')) {
+    for (const el of document.querySelectorAll<HTMLElement>(selector)) {
       const r = el.getBoundingClientRect()
       if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth)
         observer.observe(el)
       else if (count++ < 2) cache.warm(sources[el.dataset.options!])
     }
     return () => observer.disconnect()
-  }, [cache, sources, editing, revision])
+  }, [cache, sources, editing, revision, selector])
 
   return {
     cache,

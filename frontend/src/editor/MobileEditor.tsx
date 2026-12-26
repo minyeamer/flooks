@@ -7,6 +7,8 @@ import './mobileEditor.css'
 
 export default function MobileEditor({
   draft,
+  boardId,
+  afterRow,
   commit,
   label,
   render,
@@ -14,6 +16,8 @@ export default function MobileEditor({
   busy,
   background,
 }: {
+  boardId: string
+  afterRow: (refs: string[]) => ReactNode
   draft: Draft
   commit: (draft: Draft) => void
   label: (item: Item) => string
@@ -27,7 +31,7 @@ export default function MobileEditor({
   const [preview, show] = useState(false)
   const [destination, choose] = useState(0)
   const w = landscape ? Math.min(1024, Math.round(width * 2.16)) : width
-  const layout = draft.mobileLayout ?? autoLayout(draft)
+  const layout = draft.mobileLayout ?? autoLayout(draft, boardId)
   const sections = layout.sections
   const items = new Map(draft.items.map((i) => [i.key, i]))
   const placed = new Set(sections.flatMap((s) => s.rows.flat().map((c) => c.ref)))
@@ -97,6 +101,7 @@ export default function MobileEditor({
         <article className="mobileGrid" style={{ background, width: w, margin: '16px auto' }}>
           <MobileCanvas
             layout={layout}
+            afterRow={afterRow}
             render={(c) => {
               const i = items.get(c.ref)!
               if (!i.box.chart) return render(i, c.height ?? 44, w)

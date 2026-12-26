@@ -1,26 +1,175 @@
 {
   "id": "inventory",
   "title": "가상 재고 · 소비기한",
-  "canvas": {"width": 1080, "height": 630, "background": "#FFFFFF"},
+  "canvas": {
+    "width": 1080,
+    "height": 630,
+    "background": "#FFFFFF"
+  },
   "timezone": "Asia/Seoul",
   "defaultDateRange": "yesterday",
   "datePicker": {
-    "single": true, "parameter": "slot",
-    "options": [{"label": "첫 수집", "value": 1}, {"label": "두 번째 수집", "value": 2}],
-    "x": 676, "y": 20, "width": 380, "height": 44
+    "single": true,
+    "parameter": "slot",
+    "options": [
+      {
+        "label": "첫 수집",
+        "value": 1
+      },
+      {
+        "label": "두 번째 수집",
+        "value": 2
+      }
+    ],
+    "x": 676,
+    "y": 20,
+    "width": 380,
+    "height": 44
   },
   "filters": [
-    {"id": "item", "field": "item_name", "type": "multiSelect", "dataset": "inventory", "x": 310, "y": 20, "width": 340, "height": 44}
+    {
+      "id": "item",
+      "field": "item_name",
+      "type": "multiSelect",
+      "dataset": "inventory",
+      "x": 310,
+      "y": 20,
+      "width": 340,
+      "height": 44
+    }
   ],
   "texts": [
-    {"text": "가상 재고 · 소비기한", "size": 25, "color": "#28326A", "x": 24, "y": 20, "width": 270, "height": 44},
-    {"text": "품목별 재고", "size": 18, "color": "#3F51B5", "x": 24, "y": 192, "width": 300, "height": 36},
-    {"text": "로트별 재고", "size": 18, "color": "#3F51B5", "x": 552, "y": 192, "width": 300, "height": 36}
+    {
+      "text": "가상 재고 · 소비기한",
+      "size": 25,
+      "color": "#28326A",
+      "x": 24,
+      "y": 20,
+      "width": 270,
+      "height": 44,
+      "mobileId": "note0"
+    },
+    {
+      "text": "품목별 재고",
+      "size": 18,
+      "color": "#3F51B5",
+      "x": 24,
+      "y": 192,
+      "width": 300,
+      "height": 36,
+      "mobileId": "note1"
+    },
+    {
+      "text": "로트별 재고",
+      "size": 18,
+      "color": "#3F51B5",
+      "x": 552,
+      "y": 192,
+      "width": 300,
+      "height": 36,
+      "mobileId": "note2"
+    }
   ],
   "panels": [
-    {"chart": "units", "x": 24, "y": 88, "width": 504, "height": 86},
-    {"chart": "expired_units", "x": 552, "y": 88, "width": 504, "height": 86},
-    {"chart": "by_item", "x": 24, "y": 238, "width": 504, "height": 370},
-    {"chart": "by_lot", "x": 552, "y": 238, "width": 504, "height": 370}
-  ]
+    {
+      "chart": "units",
+      "x": 24,
+      "y": 88,
+      "width": 504,
+      "height": 86,
+      "mobileId": "units"
+    },
+    {
+      "chart": "expired_units",
+      "x": 552,
+      "y": 88,
+      "width": 504,
+      "height": 86,
+      "mobileId": "expired_units"
+    },
+    {
+      "chart": "by_item",
+      "x": 24,
+      "y": 238,
+      "width": 504,
+      "height": 370,
+      "mobileId": "by_item"
+    },
+    {
+      "chart": "by_lot",
+      "x": 552,
+      "y": 238,
+      "width": 504,
+      "height": 370,
+      "mobileId": "by_lot"
+    }
+  ],
+  "mobileLayout": {
+    "version": 1,
+    "gap": 12,
+    "sections": [
+      {
+        "title": "",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "period:primary"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "위험 재고",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "panels:expired_units"
+            },
+            {
+              "ref": "panels:units"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "품목 검색",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "filters:item"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "재고 내역",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "texts:note1"
+            }
+          ],
+          [
+            {
+              "ref": "panels:by_item"
+            }
+          ],
+          [
+            {
+              "ref": "texts:note2"
+            }
+          ],
+          [
+            {
+              "ref": "panels:by_lot"
+            }
+          ]
+        ]
+      }
+    ]
+  }
 }

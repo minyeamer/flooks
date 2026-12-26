@@ -1,3 +1,4 @@
+import { suggestedLayout } from '../utils/mobilePreset.ts'
 import type { MobileLayout, MobileCell } from '../types'
 import type { Item, Draft } from './model'
 import { mobileRows } from '../utils/mobile.ts'
@@ -36,7 +37,19 @@ export function detach(layout: MobileLayout, refs: Set<string>) {
       .filter((row) => row.length)
 }
 
-export function autoLayout(d: Draft): MobileLayout {
+export function autoLayout(d: Draft, id = ''): MobileLayout {
+  const preset = suggestedLayout(
+    d.items.map((i) => ({
+      ref: i.key,
+      note: i.kind === 'texts',
+      chart: i.box.chart,
+      legacy: !!i.box.mobile,
+      filter: i.kind === 'filters' ? i.box.id : undefined,
+      period: i.kind === 'period' || i.kind === 'datePicker' ? i.key : undefined,
+    })),
+    id,
+  )
+  if (preset) return preset
   const sections: MobileLayout['sections'] = []
   for (const kind of ['datePicker', 'filters', 'texts'] as const) {
     const rows = d.items

@@ -1,0 +1,22 @@
+[
+  {
+    "id": "payment_by_shop",
+    "dataset": "sales",
+    "type": "table",
+    "title": "쇼핑몰별 결제금액",
+    "rows": [
+      "shop"
+    ],
+    "metrics": [
+      "payment_amount",
+      "profit",
+      "orders"
+    ],
+    "showTotals": true,
+    "pageSize": 20,
+    "sort": {
+      "field": "payment_amount",
+      "direction": "desc"
+    }
+  }
+]

@@ -108,7 +108,8 @@
       "x": 28,
       "y": 23,
       "width": 210,
-      "height": 34
+      "height": 34,
+      "mobileId": "note0"
     },
     {
       "text": "A   기준 기간",
@@ -117,7 +118,8 @@
       "x": 28,
       "y": 81,
       "width": 240,
-      "height": 34
+      "height": 34,
+      "mobileId": "note1"
     },
     {
       "text": "A   매출 내역",
@@ -126,7 +128,8 @@
       "x": 28,
       "y": 540,
       "width": 550,
-      "height": 34
+      "height": 34,
+      "mobileId": "note2"
     },
     {
       "text": "B   비교 기간",
@@ -135,7 +138,8 @@
       "x": 696,
       "y": 81,
       "width": 240,
-      "height": 34
+      "height": 34,
+      "mobileId": "note3"
     },
     {
       "text": "B   매출 내역",
@@ -144,7 +148,79 @@
       "x": 696,
       "y": 540,
       "width": 550,
-      "height": 34
+      "height": 34,
+      "mobileId": "note4"
     }
-  ]
+  ],
+  "mobileLayout": {
+    "version": 1,
+    "gap": 12,
+    "sections": [
+      {
+        "title": "",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "period:primary"
+            }
+          ],
+          [
+            {
+              "ref": "period:baseline"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "기준 · 비교",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "panels:primary_payment_amount"
+            },
+            {
+              "ref": "panels:baseline_payment_amount"
+            }
+          ],
+          [
+            {
+              "ref": "panels:primary_sku_quantity"
+            },
+            {
+              "ref": "panels:baseline_sku_quantity"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "일별 추이",
+        "collapsed": false,
+        "rows": [
+          [
+            {
+              "ref": "panels:overlay"
+            }
+          ]
+        ]
+      },
+      {
+        "title": "매출 내역",
+        "collapsed": true,
+        "rows": [
+          [
+            {
+              "ref": "panels:primary_detail"
+            }
+          ],
+          [
+            {
+              "ref": "panels:baseline_detail"
+            }
+          ]
+        ]
+      }
+    ]
+  }
 }

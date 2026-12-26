@@ -7,6 +7,7 @@ export function useComparisonPanels(
   keys: string[],
   editing: boolean,
   mobile = false,
+  visible?: Set<string>,
 ) {
   const deferred = useMemo(
     () =>
@@ -37,7 +38,7 @@ export function useComparisonPanels(
       if (deferred.includes(el.dataset.panel!)) observer.observe(el)
     }
     return () => observer.disconnect()
-  }, [deferred, editing, mobile])
+  }, [deferred, editing, mobile, visible])
   return (key: string) =>
     typeof IntersectionObserver !== 'undefined' && deferred.includes(key) && !seen.has(key)
 }

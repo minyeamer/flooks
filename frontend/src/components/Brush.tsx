@@ -123,6 +123,7 @@ export function bindBrush(chart: ECharts, axis: Axis, shade: HTMLDivElement) {
   function down(e: PointerEvent) {
     if (!e.isPrimary || e.button !== 0) return
     block = false
+    if (e.pointerType === 'touch') return
     const r = el.getBoundingClientRect()
     if (
       !chart.containPixel({ gridIndex: 0 }, [

@@ -16,7 +16,12 @@ type Refresh = { retry?: string[]; force?: boolean }
 // 다른 기간이 변경되어도 진행 중인 조회와 완료된 결과를 유지한다.
 export function usePanelData(config: Config, jobs: Job[], refresh: Refresh) {
   const [data, show] = useState<Record<string, Result>>({})
-  const current = useRef(new Map<string, { signature: string; controller: AbortController }>())
+  const current = useRef(
+    new Map<
+      string,
+      { signature: string; chart: string; controller: AbortController; result?: Result }
+    >(),
+  )
   const last = useRef<Refresh>(undefined)
   useEffect(
     () => () => {
@@ -28,6 +33,11 @@ export function usePanelData(config: Config, jobs: Job[], refresh: Refresh) {
   useEffect(() => {
     const explicit = last.current !== refresh
     last.current = refresh
+    const reused: Record<string, Result> = {}
+    if (explicit && refresh.force) {
+      for (const op of current.current.values()) op.controller.abort()
+      current.current.clear()
+    }
     const requests = new Map<string, Job[]>()
     const controller = new AbortController()
     const changed = new Set<string>()
@@ -40,7 +50,15 @@ export function usePanelData(config: Config, jobs: Job[], refresh: Refresh) {
       )
         continue
       changed.add(job.key)
-      current.current.set(job.key, { controller, signature })
+      const matching = Array.from(current.current.values()).find(
+        (op) => op.chart === job.chart && op.signature === signature,
+      )
+      if (matching && !(explicit && refresh.retry?.includes(job.key))) {
+        current.current.set(job.key, matching)
+        if (matching.result) reused[job.key] = matching.result
+        continue
+      }
+      current.current.set(job.key, { controller, signature, chart: job.chart })
       const group = requests.get(signature) ?? []
       group.push(job)
       requests.set(signature, group)
@@ -48,7 +66,10 @@ export function usePanelData(config: Config, jobs: Job[], refresh: Refresh) {
     if (!changed.size) return
     for (const op of current.current.values()) old.delete(op.controller)
     for (const op of old) op.abort()
-    show((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !changed.has(k))))
+    show((prev) => ({
+      ...Object.fromEntries(Object.entries(prev).filter(([k]) => !changed.has(k))),
+      ...reused,
+    }))
     const visible = new Set<string>()
     for (const node of document.querySelectorAll<HTMLElement>('article section[data-chart]')) {
       const rect = node.getBoundingClientRect()
@@ -66,8 +87,14 @@ export function usePanelData(config: Config, jobs: Job[], refresh: Refresh) {
     void loadBatches(work, controller.signal, async ({ list, group }) => {
       const { selection, choice } = group[0]
       const period = choice && compareRange(selection.dateRange, choice)
+      const signature = JSON.stringify([selection, choice])
       const live = () =>
-        group.filter((j) => current.current.get(j.key)?.controller === controller)
+        Array.from(current.current).filter(
+          ([, op]) =>
+            op.controller === controller &&
+            op.signature === signature &&
+            list.includes(op.chart),
+        )
       if (!live().length) return
       let results: Record<string, Result>
       try {
@@ -87,14 +114,15 @@ export function usePanelData(config: Config, jobs: Job[], refresh: Refresh) {
       }
       if (controller.signal.aborted) return
       const updates: Record<string, Result> = {}
-      for (const j of live()) {
+      for (const [key, j] of live()) {
         const result = results[j.chart] ?? { error: 'Missing chart result' }
         if (period && choice) {
           result.comparisonLabel = comparisons[choice.mode]
           result.comparisonDates =
             period.start === period.end ? period.start : period.start + ' – ' + period.end
         }
-        updates[j.key] = result
+        j.result = result
+        updates[key] = result
       }
       show((prev) => ({ ...prev, ...updates }))
     })

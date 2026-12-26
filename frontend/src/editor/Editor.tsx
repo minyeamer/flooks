@@ -1,3 +1,4 @@
+import { metricDifference } from '../components/MobileReport'
 import type { ReactNode } from 'react'
 import { itemRef } from './layout'
 import { detach } from './layout'
@@ -664,6 +665,23 @@ export default function Editor({
         {toolbar}
         <MobileEditor
           {...{ draft, commit, label, message, busy }}
+          boardId={d.id}
+          afterRow={(refs) => {
+            if (refs.length !== 2) return null
+            const placed = items.filter((i) => i.kind === 'panels')
+            const data = Object.fromEntries(
+              placed
+                .filter((i) => refs.includes(i.key))
+                .map((i) => [i.key, result(charts[i.box.chart!], i)]),
+            )
+            return metricDifference(
+              { dashboard: { ...doc, datePicker: picker }, charts, datasets: s.datasets },
+              placed.map((i) => i.key),
+              data,
+              refs,
+              true,
+            )
+          }}
           background={d.canvas.background}
           render={(i, height, width) => {
             const b = i.box

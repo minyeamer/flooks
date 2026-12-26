@@ -5,6 +5,37 @@
     "dataset": "sales",
     "metric": "payment_amount",
     "comparison": "previous_period",
-    "style": {"padding": 10, "valueSize": 28}
+    "style": {
+      "padding": 10,
+      "valueSize": 28
+    }
+  },
+  {
+    "id": "profit",
+    "type": "scorecard",
+    "dataset": "sales",
+    "metric": "profit",
+    "comparison": "previous_period"
+  },
+  {
+    "id": "orders",
+    "type": "scorecard",
+    "dataset": "sales",
+    "metric": "orders",
+    "comparison": "previous_period"
+  },
+  {
+    "id": "roi",
+    "type": "scorecard",
+    "dataset": "sales",
+    "metric": "roi",
+    "comparison": "previous_period"
+  },
+  {
+    "id": "ad_cost",
+    "type": "scorecard",
+    "dataset": "sales",
+    "metric": "ad_cost",
+    "comparison": "previous_period"
   }
 ]
