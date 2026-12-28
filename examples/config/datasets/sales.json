@@ -6,43 +6,67 @@
   "dimensions": {
     "order_date": {
       "label": "주문일자",
-      "type": "date"
+      "type": "date",
+      "description": "조회 시작일부터 종료일까지의 날짜입니다."
     },
     "shop": {
       "label": "쇼핑몰",
-      "type": "string"
+      "type": "string",
+      "description": "짝수일은 온라인몰, 홀수일은 직영몰로 표시합니다."
     }
   },
   "metrics": {
     "payment_amount": {
       "label": "결제금액",
       "expression": "SUM(payment_amount)",
-      "format": "number"
+      "format": "number",
+      "description": "일별 결제금액의 합계입니다.",
+      "aggregation": "합계",
+      "unit": "원"
     },
     "sku_quantity": {
       "label": "확정수량",
       "expression": "SUM(sku_quantity)",
-      "format": "number"
+      "format": "number",
+      "description": "선택한 기간의 확정수량 합계입니다.",
+      "aggregation": "합계"
     },
     "profit": {
       "label": "이익",
       "expression": "SUM(payment_amount - ad_cost - supply_cost)",
-      "format": "number"
+      "format": "number",
+      "description": "결제금액에서 광고비와 원가를 차감한 금액입니다.",
+      "aggregation": "합계",
+      "unit": "원"
     },
     "orders": {
       "label": "주문건수",
       "expression": "SUM(order_count)",
-      "format": "number"
+      "format": "number",
+      "description": "일별 주문건수의 합계입니다.",
+      "aggregation": "합계",
+      "unit": "건"
     },
     "roi": {
       "label": "ROI",
       "expression": "SAFE_DIVIDE(SUM(payment_amount - ad_cost - supply_cost), SUM(ad_cost))",
-      "format": "percent"
+      "format": "percent",
+      "description": "이익 합계를 광고비 합계로 나눈 비율입니다.",
+      "unit": "%",
+      "aggregation": "기간 합계 간 비율",
+      "numerator": "이익 합계",
+      "denominator": "광고비 합계",
+      "aggregationNote": "일별 비율을 평균하지 않습니다. 분모가 0이면 값이 없습니다."
     },
     "ad_cost": {
       "label": "광고비",
       "expression": "SUM(ad_cost)",
-      "format": "number"
+      "format": "number",
+      "description": "일별 광고비의 합계입니다.",
+      "aggregation": "합계",
+      "unit": "원"
     }
-  }
+  },
+  "origin": "BigQuery · 날짜 배열로 생성한 가상 데이터",
+  "description": "선택한 기간에 하루 한 행씩 생성합니다. 쇼핑몰은 날짜에 따라 온라인몰과 직영몰로 나뉩니다."
 }

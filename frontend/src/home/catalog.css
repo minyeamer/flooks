@@ -1,0 +1,121 @@
+.manage.catalogDialog {
+  width: min(820px, 96vw);
+  max-height: 92dvh;
+  overflow: auto;
+}
+.manage .datasetDocs {
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+.catalogDialog:has(.datasetDocs textarea) > .commands {
+  display: none;
+}
+.datasetDocs .docIntro {
+  border-radius: 12px;
+  background: var(--raised, #f3f6fc);
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.datasetDocs .docActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.docActions button {
+  flex: none;
+}
+.datasetDocs .docToolbar {
+  position: sticky;
+  top: -24px;
+  z-index: 2;
+  padding: 10px 0;
+  background: var(--surface, white);
+}
+.datasetDocs .docSearch {
+  margin-top: 12px;
+  padding: 10px 0;
+  position: sticky;
+  top: 30px;
+  z-index: 1;
+  background: var(--surface, white);
+}
+.datasetDocs .docSearch select {
+  max-width: 110px;
+}
+.datasetDocs small,
+.datasetDocs code {
+  display: block;
+  color: var(--hint, #536182);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+.datasetDocs p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.dbtSummary summary,
+.catalogDialog summary {
+  cursor: pointer;
+  color: var(--action, #3951bd);
+  padding: 8px 0;
+}
+.dbtSummary > b {
+  color: var(--action, #3951bd);
+}
+.dbtSummary > code {
+  display: inline;
+}
+.datasetDocs .docFields {
+  max-height: 45dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.docField {
+  display: grid;
+  grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 6px;
+  border-bottom: 1px solid var(--line, #dfe5ef);
+}
+.docField:hover {
+  background: var(--raised, #f6f8fc);
+}
+.docField label + label {
+  margin-top: 8px;
+}
+.docField strong {
+  font-size: 15px;
+}
+.manage .datasetDocs textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--surface, white);
+  resize: vertical;
+}
+@media (max-width: 600px) {
+  .manage.catalogDialog {
+    padding: 16px;
+  }
+  .docField {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .datasetDocs .docFields {
+    max-height: none;
+    overflow: visible;
+  }
+  .datasetDocs .docToolbar {
+    top: -16px;
+  }
+  .datasetDocs .docSearch {
+    position: static;
+  }
+  .datasetDocs :is(select, input, textarea) {
+    font-size: 16px;
+  }
+}

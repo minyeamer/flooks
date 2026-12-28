@@ -6,6 +6,11 @@
   "properties": {
     "id": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z_0-9]*$" },
     "name": { "type": "string" },
+    "description": { "type": "string" },
+    "origin": { "type": "string" },
+    "dbtModel": { "type": "string" },
+    "dbtDescription": { "type": "string" },
+    "dbtParents": { "type": "array", "items": { "type": "string" } },
     "sql": { "type": "string", "pattern": "^[^/\\\\]+\\.sql$" },
     "parameters": { "type": "object", "additionalProperties": { "type": "integer" } },
     "dateField": { "type": "string", "description": "기준 날짜 차원의 ID" },
@@ -16,6 +21,10 @@
         "required": ["label", "type"],
         "additionalProperties": false,
         "properties": {
+          "description": { "type": "string" },
+          "origin": { "type": "string" },
+          "dbtColumn": { "type": "string" },
+          "dbtDescription": { "type": "string" },
           "label": { "type": "string", "minLength": 1 },
           "type": { "enum": ["date", "string", "number", "boolean", "time", "datetime", "timestamp"] }
         }
@@ -28,7 +37,16 @@
         "required": ["label", "expression"],
         "additionalProperties": false,
         "properties": {
+          "description": { "type": "string" },
+          "origin": { "type": "string" },
+          "dbtColumn": { "type": "string" },
+          "dbtDescription": { "type": "string" },
           "label": { "type": "string", "minLength": 1 },
+          "unit": { "type": "string" },
+          "aggregation": { "type": "string" },
+          "numerator": { "type": "string" },
+          "denominator": { "type": "string" },
+          "aggregationNote": { "type": "string" },
           "expression": { "type": "string", "minLength": 1 },
           "format": { "enum": ["number", "compact_ko", "percent", "currency_krw", "date", ""] }
         }

@@ -7,8 +7,8 @@ export type Box = {
   width: number
   height: number
 }
-export type Field = { label: string; format: string }
-export type Dataset = {
+export type Field = import('./home/datasetModel').FieldNotes & { label: string; format: string }
+export type Dataset = Pick<import('./home/catalog').Catalog, 'origin' | 'description' | 'dbtModel' | 'dbtDescription' | 'dbtParents'> & {
   name: string
   dateField: string
   dimensions: Record<string, Field>

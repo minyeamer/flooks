@@ -1,21 +1,36 @@
 package main
 
 type Field struct {
-	Label      string `json:"label"`
-	Type       string `json:"type"`
-	Expression string `json:"expression"`
-	Format     string `json:"format"`
+	Unit            string `json:"unit,omitempty"`
+	Aggregation     string `json:"aggregation,omitempty"`
+	Numerator       string `json:"numerator,omitempty"`
+	Denominator     string `json:"denominator,omitempty"`
+	AggregationNote string `json:"aggregationNote,omitempty"`
+
+	Description    string `json:"description,omitempty"`
+	Origin         string `json:"origin,omitempty"`
+	DbtColumn      string `json:"dbtColumn,omitempty"`
+	DbtDescription string `json:"dbtDescription,omitempty"`
+	Label          string `json:"label"`
+	Type           string `json:"type"`
+	Expression     string `json:"expression"`
+	Format         string `json:"format"`
 }
 
 type Dataset struct {
-	source     string
-	Parameters map[string]int64 `json:"parameters,omitempty"`
-	Id         string           `json:"id"`
-	Name       string           `json:"name"`
-	Sql        string           `json:"sql"`
-	DateField  string           `json:"dateField"`
-	Dimensions map[string]Field `json:"dimensions"`
-	Metrics    map[string]Field `json:"metrics"`
+	Description    string   `json:"description,omitempty"`
+	Origin         string   `json:"origin,omitempty"`
+	DbtModel       string   `json:"dbtModel,omitempty"`
+	DbtDescription string   `json:"dbtDescription,omitempty"`
+	DbtParents     []string `json:"dbtParents,omitempty"`
+	source         string
+	Parameters     map[string]int64 `json:"parameters,omitempty"`
+	Id             string           `json:"id"`
+	Name           string           `json:"name"`
+	Sql            string           `json:"sql"`
+	DateField      string           `json:"dateField"`
+	Dimensions     map[string]Field `json:"dimensions"`
+	Metrics        map[string]Field `json:"metrics"`
 }
 
 type Condition struct {

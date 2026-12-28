@@ -479,6 +479,7 @@ export default function Dashboard({ config }: { config: Config }) {
       ? [main, { key: key + ':compare', chart, selection: active(key, compare) }]
       : [main]
   })
+  const jobsByKey = new Map(jobs.map((job) => [job.key, job]))
   const ready = jobs.filter((j) => !pending(j.key.replace(/:compare$/, '')))
   const data = usePanelData(config, ready, refresh)
   function change(id: string, v: string[]) {
@@ -675,7 +676,19 @@ export default function Dashboard({ config }: { config: Config }) {
         data-card={card}
         style={mobile ? { height } : place(p)}
       >
-        <ExportContext.Provider value={{ dashboard: d.id, chart: p.chart, title: c.title }}>
+        <ExportContext.Provider
+          value={{
+            dashboard: d.id,
+            chart: p.chart,
+            title: c.title,
+            details: {
+              config,
+              job: jobsByKey.get(key)!,
+              paired: jobsByKey.get(key + ':compare'),
+              result: data[key],
+            },
+          }}
+        >
           <ColumnSession>
             {pending(key) ? (
               <div className="loading">화면에 표시되면 조회합니다</div>

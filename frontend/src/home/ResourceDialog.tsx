@@ -1,3 +1,4 @@
+import DatasetDocs from './DatasetDocs'
 import Modal from '../components/Modal'
 import { OwnerSelect } from '../Access'
 import DatasetEditor from './DatasetEditor'
@@ -67,7 +68,8 @@ export default function ResourceDialog({
   const level = entry && lib.access ? lib.access[entry.key]?.level || 0 : 4
   const locked = kind === 'dataset' && !lib.admin
   const creating = mode === 'create' || mode === 'copy'
-  const title = labels[kind] + ' ' + verbs[mode]
+  const documenting = kind === 'dataset' && mode === 'detail'
+  const title = documenting ? '데이터셋 문서' : labels[kind] + ' ' + verbs[mode]
   const used = Object.fromEntries(
     lib.entries.filter((v) => v.kind === kind).map((v) => [v.id, true]),
   )
@@ -173,10 +175,16 @@ export default function ResourceDialog({
   const editingDataset = !locked && kind === 'dataset' && (mode === 'create' || mode === 'edit')
   return (
     <Modal
-      className={editingDataset ? 'manage studio' : 'manage'}
+      className={
+        documenting ? 'manage catalogDialog' : editingDataset ? 'manage studio' : 'manage'
+      }
       aria-label={title}
       onChangeCapture={(e) => {
-        if (mode !== 'unlock' && !(e.target instanceof HTMLInputElement && e.target.type === 'date'))
+        if (
+          !documenting &&
+          mode !== 'unlock' &&
+          !(e.target instanceof HTMLInputElement && e.target.type === 'date')
+        )
           markChanged()
       }}
       onCancel={(e) => {
@@ -210,6 +218,24 @@ export default function ResourceDialog({
           <h3>{entry.name}</h3>
           <code>{entry.id}</code>
           <p>{entry.info}</p>
+          {kind === 'chart' && 'dataset' in entry.data && (
+            <p>
+              <a href={link('dataset', entry.data.dataset)}>
+                데이터셋 문서 · {lib.datasets[entry.data.dataset]?.name || entry.data.dataset} ↗
+              </a>
+            </p>
+          )}
+          {documenting && (
+            <DatasetDocs
+              entry={entry}
+              editable={lib.editor && level >= 2 && (!locked || !!lib.access)}
+              revision={lib.revision}
+              token={token}
+              markChanged={markChanged}
+              busy={busy}
+              wait={wait}
+            />
+          )}
           {references.length > 0 && (
             <p>
               사용 중 ·{' '}
@@ -262,7 +288,14 @@ export default function ResourceDialog({
             )}
           </div>
           {locked && <p>데이터셋 원본을 내보내려면 편집 권한이 필요합니다.</p>}
-          <pre>{JSON.stringify(entry.data, null, 2)}</pre>
+          {documenting ? (
+            <details>
+              <summary>JSON 보기</summary>
+              <pre>{JSON.stringify(entry.data, null, 2)}</pre>
+            </details>
+          ) : (
+            <pre>{JSON.stringify(entry.data, null, 2)}</pre>
+          )}
         </>
       ) : (
         <form onSubmit={submit}>

@@ -222,7 +222,7 @@ func (s *Server) persist(r *http.Request, ops []operation, save func() error) er
 	return tx.Commit()
 }
 
-// 일반 편집자는 SQL, 계산식과 원본 컬럼을 건드리지 않고 표시 이름만 수정할 수 있다.
+// 일반 편집자는 SQL, 계산식과 원본 컬럼을 건드리지 않고 표시 이름과 문서만 수정할 수 있다.
 func datasetLabels(c *Config, op operation) bool {
 	if op.Resource != "dataset" || op.Action != "patch" {
 		return false
@@ -239,6 +239,20 @@ func datasetLabels(c *Config, op operation) bool {
 		if k == "name" && valid(raw) {
 			continue
 		}
+		switch k {
+		case "description", "origin", "dbtDescription", "dbtModel":
+			var text string
+			if json.Unmarshal(raw, &text) != nil {
+				return false
+			}
+			continue
+		case "dbtParents":
+			var parents []string
+			if json.Unmarshal(raw, &parents) != nil {
+				return false
+			}
+			continue
+		}
 		if k != "metrics" && k != "dimensions" {
 			return false
 		}
@@ -251,8 +265,27 @@ func datasetLabels(c *Config, op operation) bool {
 			return false
 		}
 		for id, props := range edits {
-			if _, ok := fields[id]; !ok || len(props) != 1 || !valid(props["label"]) {
+			if _, ok := fields[id]; !ok || len(props) == 0 {
 				return false
+			}
+			for key, value := range props {
+				if key == "label" && valid(value) {
+					continue
+				}
+				switch key {
+				case "unit", "aggregation", "numerator", "denominator", "aggregationNote":
+					var text string
+					if k != "metrics" || json.Unmarshal(value, &text) != nil {
+						return false
+					}
+				case "description", "origin", "dbtColumn", "dbtDescription":
+					var text string
+					if json.Unmarshal(value, &text) != nil {
+						return false
+					}
+				default:
+					return false
+				}
 			}
 		}
 	}

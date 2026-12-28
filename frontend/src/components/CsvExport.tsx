@@ -1,3 +1,4 @@
+import MetricDetails, { type MetricContext } from './MetricDetails'
 import type { ColumnStyle } from '../types'
 import { createContext, useContext, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -7,7 +8,7 @@ import { format, change } from '../utils/format'
 import Modal from './Modal'
 import './csv.css'
 
-type Target = { dashboard: string; chart: string; title: string }
+type Target = { details?: MetricContext; dashboard: string; chart: string; title: string }
 export const ExportContext = createContext<Target | null>(null)
 export function metricCell(
   value: Cell,
@@ -36,20 +37,32 @@ export default function CsvExport({
   const context = useContext(ExportContext)
   const source = target ?? context
   const [open, set] = useState(false)
+  const [details, inspect] = useState(false)
   if (!source || !sheet.count) return null
+  const label = source.details ? '지표 설명 및 CSV 다운로드' : 'CSV 다운로드'
   return (
     <>
       <button
         type="button"
         className={inline ? 'csvInline' : 'csvMore'}
         style={inset ? { right: inset + 3 } : undefined}
-        title="CSV 다운로드"
-        aria-label={(source.title || source.chart) + ' CSV 다운로드'}
+        title={label}
+        aria-label={(source.title || source.chart) + ' ' + label}
         aria-haspopup="dialog"
-        onClick={() => set(true)}
+        onClick={() => (source.details ? inspect(true) : set(true))}
       >
-        {inline ? 'CSV ↓' : '•••'}
+        {inline ? (source.details ? '지표 · CSV' : 'CSV ↓') : '•••'}
       </button>
+      {details && source.details && (
+        <MetricDetails
+          context={source.details}
+          close={() => inspect(false)}
+          download={() => {
+            inspect(false)
+            set(true)
+          }}
+        />
+      )}
       {open &&
         createPortal(
           <Options sheet={sheet} source={source} close={() => set(false)} />,
