@@ -127,13 +127,14 @@ type Legend struct {
 }
 
 type Box struct {
-	Group  string `json:"group,omitempty"`
-	Locked bool   `json:"locked,omitempty"`
-	Z      int    `json:"z,omitempty"`
-	X      int    `json:"x"`
-	Y      int    `json:"y"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
+	MobileOnly bool   `json:"mobileOnly,omitempty"`
+	Group      string `json:"group,omitempty"`
+	Locked     bool   `json:"locked,omitempty"`
+	Z          int    `json:"z,omitempty"`
+	X          int    `json:"x"`
+	Y          int    `json:"y"`
+	Width      int    `json:"width"`
+	Height     int    `json:"height"`
 }
 
 type Canvas struct {

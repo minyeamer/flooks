@@ -1,4 +1,5 @@
 export type Box = {
+  mobileOnly?: boolean
   group?: string
   locked?: boolean
   z?: number
@@ -98,8 +99,22 @@ export type NamedRange = {
   relativeTo?: string
   preset?: 'previous_period' | 'week' | 'month' | 'year'
 }
-export type MobileCell = { ref: string; height?: number; title?: string }
+export type MobileFormat = Partial<Pick<Definition,
+  'seriesColors' | 'columnStyles' | 'heatmap' | 'rowHeight' | 'format' | 'decimals' |
+  'xFormat' | 'yFormat' | 'tooltipFormat' | 'legend' | 'preset'>>
+export type MobileCell = {
+  frame?: Box
+  text?: { text: string; size: number; color: string }
+  format?: MobileFormat
+  ref: string
+  height?: number
+  widthPercent?: number
+  title?: string
+  chartTitle?: string
+  style?: Partial<Definition['style']>
+}
 export type MobileLayout = {
+  canvas?: { width: number; height: number; background: string }
   version: 1
   gap: number
   sections: { title: string; collapsed?: boolean; rows: MobileCell[][] }[]

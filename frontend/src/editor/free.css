@@ -1,0 +1,95 @@
+@media (max-width: 820px) {
+  .studio.canvasStudio[data-layers] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 55fr) minmax(0, 45fr);
+  }
+  .canvasStudio header {
+    height: auto;
+    flex-wrap: wrap;
+    padding: 4px;
+  }
+  .canvasStudio header b,
+  .canvasStudio header .profile {
+    display: none;
+  }
+  .canvasStudio header nav {
+    flex-wrap: wrap;
+    margin: 0;
+    white-space: normal;
+  }
+  .canvasStudio .layers {
+    grid-column: 1;
+    grid-row: 2;
+    width: min(190px, 47vw);
+    z-index: 4;
+  }
+  .canvasStudio .workspace {
+    grid-column: 1;
+    grid-row: 2;
+    isolation: isolate;
+  }
+  .canvasStudio .inspector {
+    grid-row: 3;
+  }
+  .canvasStudio .inspector .propertyTabs {
+    order: -1;
+  }
+  .canvasStudio button {
+    min-height: 40px;
+  }
+  .canvasStudio .object i {
+    width: 18px;
+    height: 18px;
+  }
+}
+article.mobileGrid.freeReport {
+  display: block;
+  padding: 0;
+}
+.freeSheet {
+  position: relative;
+  transform-origin: top left;
+}
+.freeSheet .mobileCell > :is(.picker, .mobileFilter, .periodButton, section) {
+  height: 100% !important;
+  width: 100%;
+  min-height: 0;
+}
+.freeSheet .mobileCell:has(> :is(.mobileFilter, .picker, .periodButton)) {
+  z-index: 2;
+}
+.freeSheet .mobileCell:focus-within {
+  z-index: 100;
+}
+.workspace main.editSheet {
+  display: block;
+  padding: 0;
+  container-type: normal;
+  background: transparent;
+}
+.editSheet .mobileCell > section {
+  overflow: hidden;
+}
+.editSheet .mobileCell > section > .control {
+  position: static;
+}
+
+.editorHome {
+  text-decoration: none;
+  border-radius: 8px;
+}
+.editorHome:hover b {
+  color: var(--accent, #4055c5);
+}
+.studio header .editorHome b {
+  display: flex;
+}
+@media (max-width: 820px) {
+  .studio header .editorHome b {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .studio header .editorHome {
+    padding: 4px;
+  }
+}

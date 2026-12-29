@@ -1,3 +1,7 @@
+import { mobileAttributes, mobileVars, CellContext } from '../components/mobileAppearance'
+import { cells, freeLayout, project, projectCharts, storeFree } from './freeLayout'
+import { FreeTools } from './FreeTools'
+import './free.css'
 import { metricDifference } from '../components/MobileReport'
 import type { ReactNode } from 'react'
 import { itemRef } from './layout'
@@ -5,7 +9,7 @@ import { detach } from './layout'
 import MobileEditor from './MobileEditor'
 import { Profile } from '../Profile'
 import { impact } from '../utils/analysis'
-import { memo, useEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useMemo, useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Box, Definition, Result, Selection } from '../types'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import './properties.css'
@@ -88,39 +92,59 @@ type Props = {
 export default function Editor({
   controls,
   initialMobile,
-  session: s,
+  session: original,
   selection,
   data,
   close,
   overridesFromReport,
 }: Props) {
-  const d = s.resolved
-  const [base] = useState(() => begin(s))
+  const [base] = useState(() => begin(original))
   const [history, setHistory] = useState({
     past: [] as Draft[],
     now: base,
     future: [] as Draft[],
   })
-  const draft = history.now
-  const { items, charts } = draft
+  const source = history.now
+  const [mobile, previewMobile] = useState(
+    initialMobile || document.documentElement.clientWidth <= 768,
+  )
+  const [rowsMode, setRowsMode] = useState(false)
+  const free = mobile && (!rowsMode || !!source.mobileLayout?.canvas)
   const [tab, setTab] = useState('데이터')
   const [keys, select] = useState<string[]>([])
+  const layout = useMemo(
+    () =>
+      free
+        ? freeLayout(source, original.resolved.id, original.resolved.canvas.background)
+        : undefined,
+    [free, source, original],
+  )
+  const d = layout?.canvas ? { ...original.resolved, canvas: layout.canvas } : original.resolved
+  const s = free ? { ...original, resolved: d } : original
+  const projected = useMemo(() => (layout ? project(source, layout) : source), [source, layout])
+  const draft = layout ? { ...projected, charts: projectCharts(source, layout, keys) } : source
+  const placed = new Map(cells(layout).map((c) => [c.ref, c]))
+  const visible = (i: Item) => (free ? placed.has(i.key) : !i.box.mobileOnly)
+  const { charts } = draft
+  const items = draft.items.filter((i) => visible(i) || (mobile && !free))
   const selected = expand(items, keys)
     .map((k) => items.find((i) => i.key === k))
     .filter((i): i is Item => !!i)
   const item = selected.length === 1 ? selected[0] : undefined
   const locked = selected.some((i) => i.box.locked)
-  const [mobile, previewMobile] = useState(
-    initialMobile || document.documentElement.clientWidth <= 768,
-  )
-  const [layers, showLayers] = useState(true)
+  const [layers, showLayers] = useState(innerWidth > 820)
   const [zoom, setZoom] = useState(0),
     [width, resize] = useState(innerWidth)
   const [snap, setSnap] = useState(true)
+  const [multi, setMulti] = useState(false)
   const [pan, setPan] = useState(false)
   const space = useRef(false)
   const scale =
-    zoom || Math.max(0.25, Math.min(1, (width - (layers ? 592 : 368)) / d.canvas.width))
+    zoom ||
+    Math.max(
+      0.15,
+      Math.min(1, (width - (width <= 820 ? 24 : layers ? 592 : 368)) / d.canvas.width),
+    )
   const [outline, mark] = useState<Box>()
   const [guides, guide] = useState<Guides>({})
   const [transient, draw] = useState<Draft>()
@@ -129,7 +153,7 @@ export default function Editor({
   const [message, report] = useState(''),
     [busy, wait] = useState(false)
   const [previews, setPreviews] = useState<Record<string, Result>>({})
-  const dirty = base !== draft
+  const dirty = base !== source
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<{
     mode: 'pan' | 'select' | 'move'
@@ -156,7 +180,7 @@ export default function Editor({
   function all() {
     select(items.map((i) => i.key))
   }
-  const picker = items.find((i) => i.kind === 'datePicker')!.box
+  const picker = draft.items.find((i) => i.kind === 'datePicker')!.box
   const sel = {
     ...selectionFor(s, draft, selection),
     ...pickerSelection(picker, selection.dateRange, selection.batch),
@@ -165,10 +189,10 @@ export default function Editor({
     picker.parameter !== d.datePicker.parameter ||
     sel.batch !== selection.batch ||
     sel.dateRange.end !== selection.dateRange.end
-  const conditions = items
+  const conditions = draft.items
     .filter((i) => i.kind === 'filters')
     .map(({ box: { field, operator, scope, id } }) => ({ field, operator, scope, id }))
-  const doc = serialize(s, draft).dashboard
+  const doc = serialize(original, source).dashboard
   const root = picker.rangeId || 'primary'
   const defs = draft.dateRanges ?? []
   const overrides =
@@ -240,41 +264,58 @@ export default function Editor({
       const c = charts[b.chart]
       return (
         (defs.length ? names[b.rangeId || root] + ' · ' : '') +
-        (c.title || s.datasets[c.dataset].metrics[c.metric]?.label || c.id)
+        (placed.get(i.key)?.chartTitle ||
+          c.title ||
+          s.datasets[c.dataset].metrics[c.metric]?.label ||
+          c.id)
       )
     }
     if (i.kind === 'texts') return b.text || '텍스트'
     if (i.kind === 'filters')
       return (
-        s.datasets[b.dataset || charts[items.find((a) => a.box.chart)!.box.chart!].dataset]
-          ?.dimensions[b.field!]?.label || b.field!
+        s.datasets[
+          b.dataset || charts[draft.items.find((a) => a.box.chart)?.box.chart ?? '']?.dataset
+        ]?.dimensions[b.field!]?.label || b.field!
       )
     if (i.kind === 'period' || defs.length) return '기간 필터 · ' + names[b.id || root]
     return '조회 기간'
   }
+  function toSource(next: Draft) {
+    return free
+      ? storeFree(
+          source,
+          draft,
+          next,
+          selected.map((i) => i.key),
+          original.resolved.canvas,
+        )
+      : next
+  }
   function commit(next: Draft) {
     if (busy || next === draft) return
     report('')
-    setHistory({ past: [...history.past.slice(-79), draft], now: next, future: [] })
+    setHistory({ past: [...history.past.slice(-79), source], now: toSource(next), future: [] })
   }
   function step(redo = false) {
     if (busy) return
     const { past, future } = history
     if (redo && future.length)
-      setHistory({ past: [...past, draft], now: future[0], future: future.slice(1) })
+      setHistory({ past: [...past, source], now: future[0], future: future.slice(1) })
     if (!redo && past.length)
-      setHistory({ past: past.slice(0, -1), now: past.at(-1)!, future: [draft, ...future] })
+      setHistory({ past: past.slice(0, -1), now: past.at(-1)!, future: [source, ...future] })
     report('')
   }
   function patch(i: Item, values: Partial<Item['box']>) {
     commit({
       ...draft,
-      items: items.map((a) => (a.key === i.key ? { ...a, box: { ...a.box, ...values } } : a)),
+      items: draft.items.map((a) =>
+        a.key === i.key ? { ...a, box: { ...a.box, ...values } } : a,
+      ),
     })
   }
   function add(next: Draft) {
     commit(next)
-    select(next.items.slice(items.length).map((i) => i.key))
+    select(next.items.slice(draft.items.length).map((i) => i.key))
     requestAnimationFrame(() =>
       stage.current
         ?.querySelector('[data-active="true"]')
@@ -282,8 +323,16 @@ export default function Editor({
     )
   }
   function remove() {
-    if (locked || !selected.some((i) => i.kind !== 'datePicker')) return
+    if (locked || !selected.length || (!free && !selected.some((i) => i.kind !== 'datePicker')))
+      return
     try {
+      if (free) {
+        const mobileLayout = structuredClone(layout!)
+        detach(mobileLayout, new Set(selected.map((i) => i.key)))
+        commit({ ...draft, mobileLayout })
+        select([])
+        return
+      }
       const next = removeSelected(draft, selected)
       const removed = new Set(selected.filter((i) => i.kind !== 'datePicker').map((i) => i.key))
       if (
@@ -320,7 +369,7 @@ export default function Editor({
     wait(true)
     try {
       const next = pasteJSON(draft, s, text)
-      const doc = serialize(s, next)
+      const doc = serialize(original, toSource(next))
       const response = await fetch('/api/v1/validate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -358,7 +407,7 @@ export default function Editor({
     wait(true)
     report('')
     try {
-      const body = serialize(s, draft)
+      const body = serialize(original, source)
       const periods = [target?.box.rangeId || root]
       if (preview && target?.box.compareTo) periods.push(target.box.compareTo)
       for (const id of periods) {
@@ -440,7 +489,7 @@ export default function Editor({
       else if (mod && k === 'y') step(true)
       else if (mod && k === 's') {
         if (dirty) void request()
-      } else if (mobile) return
+      } else if (mobile && !free) return
       else if (mod && k === 'a') all()
       else if (k === 'escape') {
         select([])
@@ -470,7 +519,7 @@ export default function Editor({
       e.preventDefault()
     }
     function onCopy(e: ClipboardEvent) {
-      if (mobile || ignore(e) || !selected.length || !e.clipboardData) return
+      if ((mobile && !free) || ignore(e) || !selected.length || !e.clipboardData) return
       try {
         e.clipboardData.setData('text/plain', clipboardJSON(draft, selected))
         e.preventDefault()
@@ -479,7 +528,7 @@ export default function Editor({
       }
     }
     function onPaste(e: ClipboardEvent) {
-      if (mobile || ignore(e) || !e.clipboardData) return
+      if ((mobile && !free) || ignore(e) || !e.clipboardData) return
       e.preventDefault()
       void paste(e.clipboardData.getData('text/plain'))
     }
@@ -512,7 +561,7 @@ export default function Editor({
     const mode = pan || space.current || e.button === 1 ? 'pan' : i ? 'move' : 'select'
     let list = selected
     if (mode === 'move' && i) {
-      if (e.shiftKey) {
+      if (e.shiftKey || multi) {
         choose(i, true)
         return
       }
@@ -603,9 +652,18 @@ export default function Editor({
   }
   const toolbar = (
     <header>
-      <b>
-        <i>F</i> flooks
-      </b>
+      <a
+        href="/"
+        className="editorHome"
+        aria-label="Flooks 홈"
+        onClick={(e) => {
+          if (busy) e.preventDefault()
+        }}
+      >
+        <b>
+          <i>F</i> flooks
+        </b>
+      </a>
       <span>{d.title}</span>
       <small>{dirty ? '저장 전' : '편집 모드'}</small>
       <nav>
@@ -615,16 +673,53 @@ export default function Editor({
         <button disabled={!history.future.length} onClick={() => step(true)}>
           ↷ 다시 실행
         </button>
-        <button aria-pressed={!mobile} onClick={() => previewMobile(false)}>
+        <button
+          aria-pressed={!mobile}
+          onClick={() => {
+            previewMobile(false)
+            select([])
+            setZoom(0)
+          }}
+        >
           데스크톱
         </button>
-        <button aria-pressed={mobile} onClick={() => previewMobile(true)}>
+        <button
+          aria-pressed={mobile}
+          onClick={() => {
+            previewMobile(true)
+            select([])
+            setZoom(0)
+          }}
+        >
           모바일
         </button>
-        {!mobile && (
+        {mobile && (
+          <button
+            onClick={() => {
+              if (free && source.mobileLayout?.canvas) {
+                if (
+                  !confirm('행 배치로 바꾸면 자유 배치 좌표를 사용하지 않습니다. 계속할까요?')
+                )
+                  return
+                const mobileLayout = structuredClone(source.mobileLayout)
+                delete mobileLayout.canvas
+                commit({ ...draft, mobileLayout })
+              }
+              setRowsMode(free)
+              select([])
+              setZoom(0)
+            }}
+          >
+            {free ? '행 배치' : '자유 배치'}
+          </button>
+        )}
+        {(!mobile || free) && (
           <>
             <button aria-pressed={layers} onClick={() => showLayers(!layers)}>
               레이어
+            </button>
+            <button aria-pressed={multi} onClick={() => setMulti(!multi)}>
+              다중 선택
             </button>
             <button aria-pressed={snap} onClick={() => setSnap(!snap)}>
               스냅
@@ -659,7 +754,7 @@ export default function Editor({
       </nav>
     </header>
   )
-  if (mobile)
+  if (mobile && !free)
     return (
       <div className="studio mobileStudio">
         {toolbar}
@@ -739,7 +834,7 @@ export default function Editor({
       </div>
     )
   return (
-    <div className="studio" data-layers={!mobile && layers}>
+    <div className="studio canvasStudio" data-free={free} data-layers={layers}>
       {tools && item && (
         <DeveloperTools
           {...{ item, draft, session: s, selection: scoped(item.box.rangeId) }}
@@ -773,7 +868,7 @@ export default function Editor({
                     aria-pressed={selected.includes(i)}
                     title={label(i)}
                     onClick={(e) => {
-                      choose(i, e.shiftKey)
+                      choose(i, e.shiftKey || multi)
                       stage.current?.focus({ preventScroll: true })
                       stage.current
                         ?.querySelector('[data-key="' + i.key + '"]')
@@ -810,17 +905,22 @@ export default function Editor({
         onPointerUp={() => finish()}
         onPointerCancel={() => finish(true)}
       >
-        <main style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}>
+        <main
+          className={free ? 'mobileGrid editSheet' : undefined}
+          style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}
+        >
           <article style={{ ...d.canvas, transform: 'scale(' + scale + ')' }}>
             {(['texts', 'datePicker', 'period', 'filters', 'panels'] as const).flatMap((kind) =>
               (transient || draft).items
-                .filter((i) => i.kind === kind)
+                .filter((i) => i.kind === kind && visible(i))
                 .map((i) => {
                   const b = i.box,
-                    a = b.chart ? charts[b.chart] : null
+                    a = b.chart ? source.charts[b.chart] : null,
+                    cell = placed.get(i.key)
                   return (
                     <div
-                      className={'object ' + kind}
+                      className={'object ' + kind + (free ? ' mobileCell' : '')}
+                      {...mobileAttributes(cell)}
                       key={i.key}
                       data-key={i.key}
                       data-impact={effects.get(i.key)?.applies}
@@ -828,46 +928,50 @@ export default function Editor({
                       data-locked={!!b.locked}
                       data-active={selected.some((a) => a.key === i.key)}
                       aria-label={label(i)}
-                      style={place(b)}
+                      style={{ ...place(b), ...mobileVars(cell) }}
                       onPointerDown={(e) => start(e, i)}
                     >
-                      <section inert>
-                        {a && b.compareTo && dates[b.compareTo] ? (
-                          <PeriodComparison
-                            c={a}
-                            d={s.datasets[a.dataset]}
-                            a={result(a, i)}
-                            b={result(a, i, true)}
-                            labels={[names[b.rangeId || root], names[b.compareTo]]}
-                            dates={[dates[b.rangeId || root], dates[b.compareTo]]}
-                          />
-                        ) : a ? (
-                          <Preview
-                            chart={resolvedChart(a, draft.presets)}
-                            session={s}
-                            width={b.width}
-                            height={b.height}
-                            result={result(a, i)}
-                          />
-                        ) : kind === 'texts' ? (
-                          <strong style={{ color: b.color, fontSize: b.size }}>{b.text}</strong>
-                        ) : kind === 'filters' ? (
-                          <div className="control">
-                            {label(i)}　{sel.filters[b.id!]?.join(', ')} ▾
-                          </div>
-                        ) : !picker.single && !picker.parameter ? (
-                          <div className="periodButton" style={{ height: '100%' }}>
-                            <span>{periodText(dates[b.id || root])}</span>
-                            <span>▾</span>
-                          </div>
-                        ) : (
-                          <div className="picker">
-                            {sel.dateRange.start}
-                            {!picker.single && ' – ' + sel.dateRange.end}{' '}
-                            {picker.options?.find((o) => o.value === sel.batch)?.label} 적용
-                          </div>
-                        )}
-                      </section>
+                      <CellContext.Provider value={cell}>
+                        <section inert data-card={free && a?.type === 'scorecard'}>
+                          {a && b.compareTo && dates[b.compareTo] ? (
+                            <PeriodComparison
+                              c={a}
+                              d={s.datasets[a.dataset]}
+                              a={result(a, i)}
+                              b={result(a, i, true)}
+                              labels={[names[b.rangeId || root], names[b.compareTo]]}
+                              dates={[dates[b.rangeId || root], dates[b.compareTo]]}
+                            />
+                          ) : a ? (
+                            <Preview
+                              chart={resolvedChart(a, draft.presets)}
+                              session={s}
+                              width={b.width}
+                              height={b.height}
+                              result={result(a, i)}
+                            />
+                          ) : kind === 'texts' ? (
+                            <strong style={{ color: b.color, fontSize: b.size }}>
+                              {b.text}
+                            </strong>
+                          ) : kind === 'filters' ? (
+                            <div className="control">
+                              {label(i)}　{sel.filters[b.id!]?.join(', ')} ▾
+                            </div>
+                          ) : !picker.single && !picker.parameter ? (
+                            <div className="periodButton" style={{ height: '100%' }}>
+                              <span>{periodText(dates[b.id || root])}</span>
+                              <span>▾</span>
+                            </div>
+                          ) : (
+                            <div className="picker">
+                              {sel.dateRange.start}
+                              {!picker.single && ' – ' + sel.dateRange.end}{' '}
+                              {picker.options?.find((o) => o.value === sel.batch)?.label} 적용
+                            </div>
+                          )}
+                        </section>
+                      </CellContext.Provider>
                       {!locked &&
                         item?.key === i.key &&
                         ['nw', 'ne', 'sw', 'se'].map((k) => (
@@ -894,6 +998,9 @@ export default function Editor({
           </div>
         )}
         <fieldset disabled={busy}>
+          {layout && !selected.length && (
+            <FreeTools {...{ layout, draft, commit, label, select }} />
+          )}
           <div className="tools">
             <select
               aria-label="요소 추가"
@@ -991,7 +1098,7 @@ export default function Editor({
           )}
           {selected.length > 0 && (
             <div className="tools">
-              <b>{selected.length}개 선택</b>
+              <button onClick={() => select([])}>{selected.length}개 선택 해제</button>
               <button
                 onClick={() =>
                   commit(revise(draft, selected, () => ({ locked: locked ? undefined : true })))
@@ -1059,8 +1166,8 @@ export default function Editor({
                 </button>
                 <button onClick={() => layer(true)}>맨 앞</button>
                 <button onClick={() => layer(false)}>맨 뒤</button>
-                <button disabled={item.kind === 'datePicker'} onClick={remove}>
-                  삭제
+                <button disabled={!free && item.kind === 'datePicker'} onClick={remove}>
+                  {free ? '배치 빼기' : '삭제'}
                 </button>
               </div>
               {c && (

@@ -1,3 +1,4 @@
+import { CellContext, firstWidth, mobileAttributes, mobileVars } from './mobileAppearance'
 import type { ReactNode, CSSProperties } from 'react'
 import type { MobileLayout, MobileCell } from '../types'
 import './mobileLayout.css'
@@ -28,22 +29,34 @@ export default function MobileCanvas({
                 <div
                   className="mobileLine"
                   key={row[0].ref}
-                  style={{ columnGap: gap, rowGap: gap }}
+                  style={
+                    {
+                      gap,
+                      '--left': firstWidth(row) + 'fr',
+                      '--right': 100 - firstWidth(row) + 'fr',
+                    } as CSSProperties
+                  }
                 >
                   {row.map((c) => (
                     <div
                       className="mobileCell"
                       data-ref={c.ref}
+                      {...mobileAttributes(c)}
                       key={c.ref}
                       style={
                         {
                           minHeight: c.height,
+                          width:
+                            row.length === 1 && c.widthPercent
+                              ? c.widthPercent + '%'
+                              : undefined,
+                          ...mobileVars(c),
                           '--cell-height': c.height ? c.height + 'px' : undefined,
                         } as CSSProperties
                       }
                     >
                       {c.title && <strong>{c.title}</strong>}
-                      {render(c)}
+                      <CellContext.Provider value={c}>{render(c)}</CellContext.Provider>
                     </div>
                   ))}
                   {afterRow?.(row.map((c) => c.ref))}

@@ -111,6 +111,38 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 		}
 	}
 
+	if l := d.MobileLayout; l != nil {
+		charts := map[string]Chart{}
+		for _, p := range d.Panels {
+			id := p.Id
+			if id == "" {
+				id = p.MobileId
+			}
+			charts["panels:"+id] = c.Charts[p.Chart]
+		}
+		for _, section := range l.Sections {
+			for _, row := range section.Rows {
+				for _, cell := range row {
+					f := cell.Format
+					if f == nil {
+						continue
+					}
+					a := charts[cell.Ref]
+					a.ColumnStyles = f.ColumnStyles
+					a.SeriesColors = f.SeriesColors
+					if f.RowHeight != nil {
+						a.RowHeight = *f.RowHeight
+					}
+					if f.Format != nil && !formatOK(*f.Format) || f.Decimals != nil && (*f.Decimals < 0 || *f.Decimals > 12) {
+						return fmt.Errorf("invalid mobile format")
+					}
+					if err := checkDisplay(a, c.Datasets[a.Dataset]); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
 	return c.checkRanges(d)
 }
 
@@ -187,46 +219,8 @@ func (c *Config) check(a Chart) error {
 			return fmt.Errorf("unknown metric %q", k)
 		}
 	}
-	if a.RowHeight < 0 {
-		return fmt.Errorf("invalid rowHeight")
-	}
-	for key, color := range a.SeriesColors {
-		if strings.TrimSpace(key) == "" || !cellColor.MatchString(color) {
-			return fmt.Errorf("invalid series color")
-		}
-	}
-	for k, v := range a.ColumnStyles {
-		if !formatOK(v.Format) && !slices.Contains([]string{"man", "eok", "points", "ym", "ymd", "weekday", "md"}, v.Format) ||
-			v.Decimals != nil && (*v.Decimals < 0 || *v.Decimals > 12) ||
-			v.TextColor != "" && !cellColor.MatchString(v.TextColor) || v.Background != "" && !cellColor.MatchString(v.Background) {
-			return fmt.Errorf("invalid display style for %s", k)
-		}
-		if v.HeatMin != nil && v.HeatMax != nil && *v.HeatMin >= *v.HeatMax {
-			return fmt.Errorf("invalid heatmap range for %s", k)
-		}
-		if v.Width < 0 {
-			return fmt.Errorf("invalid columnStyles.%s.width", k)
-		}
-		if d.Dimensions[k].Label == "" && d.Metrics[k].Label == "" || !slices.Contains([]string{"", "left", "center", "right"}, v.Align) {
-			return fmt.Errorf("invalid columnStyles.%s", k)
-		}
-		for _, r := range v.Rules {
-			if !slices.Contains([]string{"eq", "contains", "lt", "lte", "gt", "gte", "between", "empty", "starts", "ends"}, r.Operator) || !cellColor.MatchString(r.Color) || r.TextColor != "" && !cellColor.MatchString(r.TextColor) {
-				return fmt.Errorf("invalid rule for %s", k)
-			}
-			if slices.Contains([]string{"lt", "lte", "gt", "gte", "between"}, r.Operator) {
-				n, e := strconv.ParseFloat(r.Value, 64)
-				if r.Operator == "between" {
-					high, err := strconv.ParseFloat(r.Upper, 64)
-					if err != nil || math.IsInf(high, 0) || math.IsNaN(high) || high < n {
-						return fmt.Errorf("invalid range for %s", k)
-					}
-				}
-				if e != nil || math.IsInf(n, 0) || math.IsNaN(n) {
-					return fmt.Errorf("invalid threshold for %s", k)
-				}
-			}
-		}
+	if err := checkDisplay(a, d); err != nil {
+		return err
 	}
 	for i, f := range a.Filters {
 		if d.Dimensions[f.Field].Label == "" {
@@ -269,4 +263,49 @@ func (a Chart) fields() ([]string, []string) {
 		}
 	}
 	return dims, ms
+}
+
+func checkDisplay(a Chart, d Dataset) error {
+	if a.RowHeight < 0 {
+		return fmt.Errorf("invalid rowHeight")
+	}
+	for key, color := range a.SeriesColors {
+		if strings.TrimSpace(key) == "" || !cellColor.MatchString(color) {
+			return fmt.Errorf("invalid series color")
+		}
+	}
+	for k, v := range a.ColumnStyles {
+		if !formatOK(v.Format) && !slices.Contains([]string{"man", "eok", "points", "ym", "ymd", "weekday", "md"}, v.Format) ||
+			v.Decimals != nil && (*v.Decimals < 0 || *v.Decimals > 12) ||
+			v.TextColor != "" && !cellColor.MatchString(v.TextColor) || v.Background != "" && !cellColor.MatchString(v.Background) {
+			return fmt.Errorf("invalid display style for %s", k)
+		}
+		if v.HeatMin != nil && v.HeatMax != nil && *v.HeatMin >= *v.HeatMax {
+			return fmt.Errorf("invalid heatmap range for %s", k)
+		}
+		if v.Width < 0 {
+			return fmt.Errorf("invalid columnStyles.%s.width", k)
+		}
+		if d.Dimensions[k].Label == "" && d.Metrics[k].Label == "" || !slices.Contains([]string{"", "left", "center", "right"}, v.Align) {
+			return fmt.Errorf("invalid columnStyles.%s", k)
+		}
+		for _, r := range v.Rules {
+			if !slices.Contains([]string{"eq", "contains", "lt", "lte", "gt", "gte", "between", "empty", "starts", "ends"}, r.Operator) || !cellColor.MatchString(r.Color) || r.TextColor != "" && !cellColor.MatchString(r.TextColor) {
+				return fmt.Errorf("invalid rule for %s", k)
+			}
+			if slices.Contains([]string{"lt", "lte", "gt", "gte", "between"}, r.Operator) {
+				n, e := strconv.ParseFloat(r.Value, 64)
+				if r.Operator == "between" {
+					high, err := strconv.ParseFloat(r.Upper, 64)
+					if err != nil || math.IsInf(high, 0) || math.IsNaN(high) || high < n {
+						return fmt.Errorf("invalid range for %s", k)
+					}
+				}
+				if e != nil || math.IsInf(n, 0) || math.IsNaN(n) {
+					return fmt.Errorf("invalid threshold for %s", k)
+				}
+			}
+		}
+	}
+	return nil
 }

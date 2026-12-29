@@ -1,3 +1,4 @@
+import { FreeReport } from './FreeReport'
 import type { PivotOrder } from '../utils/pivot'
 import { MobileFilters } from './MobileFilters'
 import { ReportContext, panelRef, metricDifference } from './MobileReport'
@@ -206,7 +207,7 @@ export default function Dashboard({ config }: { config: Config }) {
     () =>
       new Set(
         custom?.sections.flatMap((s, i) =>
-          (folds[i] ?? s.collapsed) ? [] : s.rows.flat().map((c) => c.ref),
+          !custom.canvas && (folds[i] ?? s.collapsed) ? [] : s.rows.flat().map((c) => c.ref),
         ),
       ),
     [custom, folds],
@@ -231,13 +232,22 @@ export default function Dashboard({ config }: { config: Config }) {
   }
   const rows = useMemo(() => {
     if (!mobile)
-      return d.panels.map((box, index) => ({ box, index, card: false, height: box.height }))
+      return d.panels
+        .map((box, index) => ({ box, index, card: false, height: box.height }))
+        .filter(({ box }) => !box.mobileOnly)
     const list = mobileRows(d.panels, (p) => charts[p.chart].type)
     if (!custom) return list.filter((row) => !row.hidden)
     const byRef = new Map(list.map((row) => [panelRef(row.box, row.index), row]))
     return Array.from(cells.values()).flatMap((c) => {
       const row = byRef.get(c.ref)
-      return row ? [{ ...row, height: c.height ?? row.height }] : []
+      return row
+        ? [
+            {
+              ...row,
+              height: c.frame && custom.canvas ? c.frame.height : (c.height ?? row.height),
+            },
+          ]
+        : []
     })
   }, [d, charts, mobile, custom, cells])
   const [trend, inspect] = useState<Definition>()
@@ -512,12 +522,30 @@ export default function Dashboard({ config }: { config: Config }) {
   const refreshButton = (
     <button
       className="primary"
+      aria-label="새로고침"
+      title="새로고침"
       onClick={() => {
         refreshOptions()
         reload({ force: true })
       }}
     >
-      ↻ 새로고침
+      {compact ? (
+        <svg
+          width="19"
+          height="19"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7" />
+        </svg>
+      ) : (
+        '↻ 새로고침'
+      )}
     </button>
   )
   const dateControls =
@@ -714,7 +742,9 @@ export default function Dashboard({ config }: { config: Config }) {
     d.texts?.forEach((t, i) =>
       nodes.set(
         'texts:' + (t.mobileId || '@' + i),
-        <div style={{ whiteSpace: 'pre-wrap' }}>{t.text}</div>,
+        <div style={{ whiteSpace: 'pre-wrap', fontSize: t.size, color: t.color }}>
+          {t.text}
+        </div>,
       ),
     )
     panelNodes.forEach((node, i) => {
@@ -754,21 +784,54 @@ export default function Dashboard({ config }: { config: Config }) {
           <div className="quickActions">
             {mobile &&
               (!custom || Array.from(cells.keys()).some((k) => k.startsWith('period:'))) && (
-                <button onClick={focusPeriod}>기간</button>
+                <button onClick={focusPeriod}>
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    aria-hidden
+                  >
+                    <rect x="3" y="5" width="18" height="16" rx="3" />
+                    <path d="M3 10h18M8 3v4m8-4v4" />
+                  </svg>
+                  기간
+                </button>
               )}
             {mobile && !!d.filters.length && (
               <button aria-expanded={filters !== undefined} onClick={() => showFilters('')}>
-                필터 · {d.filters.filter((f) => sel.filters[f.id]?.length).length}
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  aria-hidden
+                >
+                  <path d="M3 6h18M6 12h12m-9 6h6" />
+                </svg>
+                필터 <span>{d.filters.filter((f) => sel.filters[f.id]?.length).length}</span>
               </button>
             )}
             {refreshButton}
             <button
               aria-expanded={menu}
+              aria-label="더보기"
+              title="더보기"
               ref={toolsButton}
               aria-controls="reportTools"
               onClick={() => showMenu(!menu)}
             >
-              더보기 {menu ? '▴' : '▾'}
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+                {[5, 12, 19].map((x) => (
+                  <circle key={x} cx={x} cy="12" r="2" />
+                ))}
+              </svg>
             </button>
           </div>
         )}
@@ -941,7 +1004,9 @@ export default function Dashboard({ config }: { config: Config }) {
       >
         <article
           ref={canvas}
-          className={mobile ? 'mobileGrid' : undefined}
+          className={
+            mobile ? (custom?.canvas ? 'mobileGrid freeReport' : 'mobileGrid') : undefined
+          }
           data-filters={filters !== undefined}
           style={
             mobile
@@ -968,15 +1033,20 @@ export default function Dashboard({ config }: { config: Config }) {
             </details>
           )}
           {!mobile &&
-            d.texts?.map((t, i) => (
-              <strong key={i} style={{ ...place(t), fontSize: t.size, color: t.color }}>
-                {t.text}
-              </strong>
-            ))}
+            d.texts?.map(
+              (t, i) =>
+                !t.mobileOnly && (
+                  <strong key={i} style={{ ...place(t), fontSize: t.size, color: t.color }}>
+                    {t.text}
+                  </strong>
+                ),
+            )}
           {!custom && (
             <>
-              {dateControls}
-              {!mobile && filterControls}
+              {Array.isArray(dateControls)
+                ? dateControls.filter((_, i) => !periodBoxes(d)[i].box.mobileOnly)
+                : dateControls}
+              {!mobile && filterControls.filter((_, i) => !d.filters[i].mobileOnly)}
             </>
           )}
           <ReportContext.Provider value={{ mobile, orders }}>
@@ -992,7 +1062,9 @@ export default function Dashboard({ config }: { config: Config }) {
                       {mobile && !custom && !rows.length && !!d.panels.length && (
                         <div className="notice">모바일에 표시할 차트가 없습니다.</div>
                       )}
-                      {custom ? (
+                      {custom?.canvas ? (
+                        <FreeReport layout={custom} nodes={nodes} width={width} />
+                      ) : custom ? (
                         <MobileCanvas
                           folds={folds}
                           onFold={(n, v) =>

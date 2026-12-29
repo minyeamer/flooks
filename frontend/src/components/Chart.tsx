@@ -1,6 +1,7 @@
+import { CellContext, mobileAppearance } from './mobileAppearance'
 import type { Definition, Dataset, Result } from '../types'
 import Scorecard from './Scorecard'
-import { lazy, Suspense } from 'react'
+import { useContext, lazy, Suspense } from 'react'
 import Table from './Table'
 import PivotTable from './PivotTable'
 
@@ -16,6 +17,8 @@ export default function Chart({
   d: Dataset
   result?: Result
 }) {
+  const cell = useContext(CellContext)
+  c = mobileAppearance(c, cell)
   if (!result || result.error)
     return (
       <div className={result ? 'error' : 'loading'}>
@@ -44,6 +47,7 @@ export default function Chart({
         } as React.CSSProperties
       }
     >
+      {cell?.chartTitle && ['table', 'pivot'].includes(c.type) && <h3>{cell.chartTitle}</h3>}
       <Suspense fallback={<div className="loading">차트 준비 중…</div>}>
         <Component end={result.end} {...{ c, d, rows }} />
       </Suspense>

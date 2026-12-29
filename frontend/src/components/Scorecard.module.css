@@ -60,12 +60,18 @@
 :global(.mobileGrid) :global(.csvMore) + .card > div:first-child {
   padding-right: 30px;
 }
+:global(.mobileGrid) :global(.mobileCell[data-font='true']) .card > div:nth-child(2) {
+  font-size: var(--bodySize) !important;
+}
 :global(.mobileGrid) .card > div:nth-child(2) {
   max-width: 100%;
   font-size: clamp(16px, 14cqw, 26px) !important;
 }
 :global(.mobileGrid) .card[data-wide='true'] > div:nth-child(2) {
   font-size: clamp(14px, 8.5cqw, 24px) !important;
+}
+:global(.mobileGrid) :global(.mobileCell[data-delta='true']) .card > div:nth-child(3) {
+  font-size: var(--mobile-delta) !important;
 }
 :global(.mobileGrid) .card > div:nth-child(3) {
   font-size: clamp(12px, 8cqw, 14px) !important;

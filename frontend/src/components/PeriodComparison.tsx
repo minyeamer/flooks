@@ -1,8 +1,9 @@
+import { CellContext, mobileAppearance } from './mobileAppearance'
 import { seriesColor, cellStyle, rowRule } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
-import { useState } from 'react'
+import { useState, useContext } from 'react'
 import { Contribution } from './Contribution'
 import { lazy, Suspense } from 'react'
 import type { Dataset, Definition, Result, Row } from '../types'
@@ -21,6 +22,8 @@ type Props = {
   dates: Dates[]
 }
 export default function PeriodComparison({ c, d, a, b, labels, dates, additive }: Props) {
+  const cell = useContext(CellContext)
+  c = mobileAppearance(c, cell)
   const [detail, show] = useState(false)
   if (a?.error || b?.error) return <div className="error">{a?.error || b?.error}</div>
   if (!a || !b) return <div className="loading">조회 중…</div>
@@ -227,6 +230,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
   }
   return (
     <div className="periodComparison">
+      {cell?.chartTitle && <h3>{cell.chartTitle}</h3>}
       {!additive?.length && <ResetWidths />}
       {!!additive?.length && (
         <div className="contributionTools">

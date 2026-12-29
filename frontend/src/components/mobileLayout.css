@@ -42,7 +42,7 @@
 }
 @container (min-width:346px) {
   .mobileLine:has(> :nth-child(2)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, var(--left)) minmax(0, var(--right));
   }
 }
 
@@ -58,4 +58,37 @@
     grid-row: 2;
     align-self: start;
   }
+}
+
+.mobileGrid .mobileCell[data-ink='true'] :is(.chartSurface, h3, table, td, th, .periodComparison),
+.mobileGrid .mobileCell[data-ink='true'] [data-card='true'] > div {
+  color: var(--mobile-color) !important;
+}
+.mobileGrid .mobileCell[data-fill='true'] :is(.chartSurface, .periodComparison, table, tr, td, th),
+.mobileGrid .mobileCell[data-fill='true'] [data-card='true'] > div {
+  background: var(--mobile-bg) !important;
+}
+.mobileCell .periodComparison th {
+  font-size: var(--headingSize, inherit);
+}
+.mobileCell .periodComparison {
+  padding: var(--mobile-padding, 0);
+}
+.mobileCell .periodComparison table {
+  font-size: var(--bodySize, 13.5px);
+}
+.mobileCell .chartSurface:has(> h3) {
+  display: flex;
+  flex-direction: column;
+}
+.mobileCell :is(.chartSurface, .periodComparison) > h3 {
+  margin: 0;
+  font-size: var(--headingSize, 14px);
+  flex: none;
+}
+.mobileCell .chartSurface:has(> h3) > :not(h3, button) {
+  min-height: 0;
+}
+.mobileCell .plotHeading h3 {
+  font-size: var(--headingSize, 17px);
 }

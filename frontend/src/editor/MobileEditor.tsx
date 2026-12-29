@@ -1,5 +1,7 @@
-import { useState, type ReactNode, type DragEvent } from 'react'
-import type { MobileLayout } from '../types'
+import { MobileChartSettings, ResizeCorner, resizeRow } from './MobileChartSettings'
+import { resolvedChart } from '../utils/chart'
+import { useRef, useState, type ReactNode, type DragEvent } from 'react'
+import type { MobileCell, MobileLayout } from '../types'
 import MobileCanvas from '../components/MobileCanvas'
 import { autoLayout, moveCell, detach } from './layout'
 import type { Draft, Item } from './model'
@@ -32,8 +34,27 @@ export default function MobileEditor({
   const [destination, choose] = useState(0)
   const w = landscape ? Math.min(1024, Math.round(width * 2.16)) : width
   const layout = draft.mobileLayout ?? autoLayout(draft, boardId)
+  const inspector = useRef<HTMLDivElement>(null)
+  const [selected, select] = useState<string>()
+  const [dragSize, resize] = useState<{ widthPercent: number; height: number }>()
   const sections = layout.sections
+  function findRow(l: MobileLayout) {
+    return l.sections.flatMap((s) => s.rows).find((row) => row.some((c) => c.ref === selected))
+  }
+  const row = findRow(layout)
+  const cell = row?.find((c) => c.ref === selected)
+  const canvas = dragSize && cell ? structuredClone(layout) : layout
+  if (dragSize && cell) resizeRow(findRow(canvas)!, cell.ref, dragSize)
+  function update(patch: Partial<MobileCell>) {
+    if (cell) change((l) => resizeRow(findRow(l)!, cell.ref, patch))
+  }
+  function focusChart(key?: string) {
+    select(key)
+    resize(undefined)
+    inspector.current?.scrollTo(0, 0)
+  }
   const items = new Map(draft.items.map((i) => [i.key, i]))
+  const active = cell && items.get(cell.ref)
   const placed = new Set(sections.flatMap((s) => s.rows.flat().map((c) => c.ref)))
   const available = draft.items.filter((i) => !placed.has(i.key))
   const dest = Math.min(destination, sections.length - 1)
@@ -100,7 +121,7 @@ export default function MobileEditor({
       <div className="workspace mobileWorkspace" data-preview={preview}>
         <article className="mobileGrid" style={{ background, width: w, margin: '16px auto' }}>
           <MobileCanvas
-            layout={layout}
+            layout={canvas}
             afterRow={afterRow}
             render={(c) => {
               const i = items.get(c.ref)!
@@ -108,21 +129,59 @@ export default function MobileEditor({
               const type = draft.charts[i.box.chart].type
               const height = c.height ?? defaultHeight(i)
               return (
-                <section data-card={type === 'scorecard'} style={{ height }}>
+                <section
+                  data-card={type === 'scorecard'}
+                  style={{ height }}
+                  data-selected={!preview && selected === c.ref}
+                >
                   {render(i, height, w)}
+                  {!preview && (
+                    <button
+                      className="selectChart"
+                      disabled={busy}
+                      onClick={() => focusChart(c.ref)}
+                      aria-label={label(i) + ' 모바일 속성'}
+                      aria-pressed={selected === c.ref}
+                    />
+                  )}
+                  {!preview && selected === c.ref && !busy && (
+                    <ResizeCorner
+                      row={findRow(canvas)!}
+                      cell={c}
+                      height={height}
+                      update={(size, save) => {
+                        resize(save ? undefined : size)
+                        if (save && size) update(size)
+                      }}
+                    />
+                  )}
                 </section>
               )
             }}
           />
         </article>
       </div>
-      <div className="inspector mobileInspector">
+      <div ref={inspector} className="inspector mobileInspector">
         {message && (
           <div role="alert" className="notice">
             {message}
           </div>
         )}
-        <fieldset disabled={busy}>
+        {!preview && row && cell && active?.box.chart && (
+          <fieldset disabled={busy}>
+            <MobileChartSettings
+              key={cell.ref}
+              cell={cell}
+              row={row}
+              chart={resolvedChart(draft.charts[active.box.chart], draft.presets)}
+              height={defaultHeight(active)}
+              label={label(active)}
+              update={update}
+              close={() => focusChart()}
+            />
+          </fieldset>
+        )}
+        <fieldset disabled={busy} hidden={!preview && !!active?.box.chart}>
           <h2>모바일 배치 · {draft.mobileLayout ? '직접 구성' : '자동'}</h2>
           <div className="layoutTools">
             {[360, 390, 768].map((n) => (
@@ -310,6 +369,9 @@ export default function MobileEditor({
                               <div key={c.ref} className="layoutItem">
                                 <div className="layoutTools">
                                   <b {...drag(c.ref)}>⠿ {label(i)}</b>
+                                  {i.box.chart && (
+                                    <button onClick={() => focusChart(c.ref)}>속성</button>
+                                  )}
                                   <button
                                     onClick={() => change((l) => detach(l, new Set([c.ref])))}
                                   >
