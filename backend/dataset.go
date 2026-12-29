@@ -9,6 +9,7 @@ type Field struct {
 
 	Description    string `json:"description,omitempty"`
 	Origin         string `json:"origin,omitempty"`
+	DbtType        string `json:"dbtType,omitempty"`
 	DbtColumn      string `json:"dbtColumn,omitempty"`
 	DbtDescription string `json:"dbtDescription,omitempty"`
 	Label          string `json:"label"`
@@ -20,6 +21,7 @@ type Field struct {
 type Dataset struct {
 	Description    string   `json:"description,omitempty"`
 	Origin         string   `json:"origin,omitempty"`
+	DbtGeneratedAt string   `json:"dbtGeneratedAt,omitempty"`
 	DbtModel       string   `json:"dbtModel,omitempty"`
 	DbtDescription string   `json:"dbtDescription,omitempty"`
 	DbtParents     []string `json:"dbtParents,omitempty"`

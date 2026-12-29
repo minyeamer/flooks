@@ -587,7 +587,7 @@ async function run(engine, name, profile, theme) {
       const node = {
         unique_id: id,
         description: '쇼핑몰 매출',
-        columns: { shop: { description: '판매 채널' } },
+        columns: { shop: { description: '판매 채널', data_type: 'STRING' } },
         raw_code: 'private',
       }
       await p.getByLabel('dbt 문서 가져오기').setInputFiles({
@@ -596,6 +596,12 @@ async function run(engine, name, profile, theme) {
         buffer: Buffer.from(JSON.stringify({ nodes: { [id]: node } })),
       })
       await p.getByLabel('dbt 모델').selectOption(id)
+      await button('누락 필드 사용처 보기').click()
+      const field = p.locator('.docField').filter({ hasText: 'payment_amount' }).first()
+      await field.locator('.dbtUsage summary').click()
+      await field.locator('a[href*="dashboard="]').first().waitFor()
+      await capture('dbt-impact')
+      await button('전체 필드 보기').click()
       await p.getByLabel('필드 검색').fill('shop')
       await p.locator('.docField').getByText('판매 채널').waitFor()
       await p.getByLabel('shop 출처', { exact: true }).fill('판매 시스템')
@@ -604,6 +610,7 @@ async function run(engine, name, profile, theme) {
       const notes = savedNotes.operations[0].data
       assert.equal(notes.dbtModel, id)
       assert.equal(notes.dimensions.shop.dbtDescription, '판매 채널')
+      assert.equal(notes.dimensions.shop.dbtType, 'STRING')
       assert.equal(notes.dimensions.shop.origin, '판매 시스템')
       assert.match(notes.dimensions.shop.description, /짝수일/)
       assert.doesNotMatch(JSON.stringify(savedNotes), /private|expression|sales.sql/)

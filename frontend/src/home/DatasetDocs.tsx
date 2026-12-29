@@ -1,10 +1,19 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { noteKeys, metricNotes } from './datasetModel'
-import type { Entry } from './library'
+import { link, type Entry } from './library'
+import { fieldUsage, planSync } from './dbt'
 import { connect, groups, notesPatch, readModels, type Model, type Catalog } from './catalog'
 import './catalog.css'
 
+const properties: Record<string, string> = {
+  dbtType: '자료형',
+  dbtDescription: '설명',
+  dbtParents: '직접 참조',
+  dbtColumn: '칼럼',
+}
+
 type Props = {
+  entries: Entry[]
   entry: Entry
   editable: boolean
   revision: string
@@ -14,6 +23,7 @@ type Props = {
   wait: (v: boolean) => void
 }
 export default function DatasetDocs({
+  entries,
   entry,
   editable,
   revision,
@@ -38,11 +48,28 @@ export default function DatasetDocs({
   const [query, search] = useState('')
   const [filter, show] = useState('all')
   const model = models.find((m) => m.id === doc.dbtModel)
+  const names = useMemo(() => new Map(entries.map((e) => [e.key, e.name])), [entries])
+  const usage = useMemo(
+    () =>
+      fieldUsage(
+        entry.id,
+        entries.flatMap(({ data }) => ('dataset' in data ? [data] : [])),
+        entries.flatMap(({ data }) => ('panels' in data ? [data] : [])),
+      ),
+    [entry.id, entries],
+  )
+  const report = useMemo(
+    () => (models.length && doc.dbtModel ? planSync(doc, model) : null),
+    [models, model, doc],
+  )
+  const missing = report?.fields.filter((f) => f.status === 'missing') ?? []
+  const [onlyMissing, limit] = useState(false)
   const fields = groups.flatMap((kind) =>
     Object.entries(doc[kind] ?? {}).map(([id, f]) => ({ kind, id, f })),
   )
   const visible = fields.filter(
     ({ id, f, kind }) =>
+      (!onlyMissing || !missing.length || missing.some((f) => f.id === id)) &&
       (!focused || (kind === 'metrics' && id === focused)) &&
       (filter === 'all' || filter === kind) &&
       [id, f.label, f.description, f.origin, f.dbtDescription, f.dbtColumn].some((v) =>
@@ -124,6 +151,7 @@ export default function DatasetDocs({
                 fail('')
                 wait(true)
                 try {
+                  limit(false)
                   load(readModels(await file.text()))
                 } catch (e) {
                   load([])
@@ -161,8 +189,13 @@ export default function DatasetDocs({
                     </option>
                   ))}
                 </select>
-                {model && (
-                  <button onClick={() => update(connect(doc, model))}>설명 갱신</button>
+                {model && report && (
+                  <button
+                    disabled={!!report.blocked.length || !report.changes.length}
+                    onClick={() => update(connect(doc, model))}
+                  >
+                    설명 갱신
+                  </button>
                 )}
               </div>
             )}
@@ -191,11 +224,47 @@ export default function DatasetDocs({
                 ))}
               </details>
             )}
-            {editing && model && (
+            {doc.dbtGeneratedAt && (
               <small>
-                모델 칼럼 {model.columns.size}개 · 연결된 필드{' '}
-                {fields.filter(({ f }) => f.dbtColumn).length}개
+                연결한 manifest · {new Date(doc.dbtGeneratedAt).toLocaleString('ko-KR')}
               </small>
+            )}
+            {editing && report && (
+              <div className="dbtReport">
+                <b>동기화 미리보기</b>
+                {report.blocked.map((reason) => (
+                  <small key={reason}>자동 갱신 중단 · {reason}</small>
+                ))}
+                <small>
+                  칼럼 일치 {report.fields.filter((f) => f.status === 'matched').length}개 ·
+                  누락 {missing.length}개 · 미확인{' '}
+                  {report.fields.filter((f) => f.status === 'unverified').length}개
+                </small>
+                {report.changes.length > 0 && (
+                  <details>
+                    <summary>문서 변경 {report.changes.length}건</summary>
+                    {report.changes.map((c) => (
+                      <small key={c.field + '/' + c.property}>
+                        {c.field || '모델'} · {properties[c.property]} ·{' '}
+                        {String(c.before ?? '미등록')} → {String(c.after)}
+                      </small>
+                    ))}
+                  </details>
+                )}
+                {missing.length > 0 && (
+                  <button
+                    aria-pressed={onlyMissing}
+                    onClick={() => {
+                      limit(!onlyMissing)
+                      focus('')
+                      search('')
+                      show('all')
+                    }}
+                  >
+                    {onlyMissing ? '전체 필드 보기' : '누락 필드 사용처 보기'}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -229,6 +298,8 @@ export default function DatasetDocs({
       <div className="docFields">
         {!visible.length && <p>일치하는 필드가 없습니다.</p>}
         {visible.map(({ kind, id, f }) => {
+          const refs = usage(id)
+          const check = report?.fields.find((v) => v.id === id)
           function change(values: Partial<typeof f>) {
             update({ [kind]: { ...doc[kind], [id]: { ...f, ...values } } })
           }
@@ -284,10 +355,14 @@ export default function DatasetDocs({
                             change({
                               dbtColumn: e.target.value,
                               dbtDescription: model.columns.get(e.target.value),
+                              dbtType: model.types.get(e.target.value),
                             })
                           }
                         >
                           <option value="">연결 안 함</option>
+                          {f.dbtColumn && !model.columns.has(f.dbtColumn) && (
+                            <option value={f.dbtColumn}>{f.dbtColumn} (누락)</option>
+                          )}
                           {[...model.columns.keys()].map((k) => (
                             <option key={k}>{k}</option>
                           ))}
@@ -315,7 +390,53 @@ export default function DatasetDocs({
                       !f.dbtColumn && <small>설명 미등록</small>}
                   </>
                 )}
-                {f.dbtColumn && <small>dbt · {f.dbtColumn}</small>}
+                {doc.dbtModel && (
+                  <small>
+                    {check?.status === 'matched'
+                      ? '칼럼 확인'
+                      : check?.status === 'missing'
+                        ? '칼럼 누락'
+                        : f.dbtColumn
+                          ? '저장된 칼럼'
+                          : '모델 참조만 있음'}
+                    {((check?.column && check.status !== 'unverified') || f.dbtColumn) &&
+                      ' · ' + (check?.column || f.dbtColumn)}
+                    {f.dbtType && ' · ' + f.dbtType}
+                  </small>
+                )}
+                {!!check?.candidates.length && (
+                  <small>이름 변경 후보 · {check.candidates.join(', ')}</small>
+                )}
+                {refs.length ? (
+                  <details className="dbtUsage">
+                    <summary>
+                      사용처 · 차트 {refs.filter((r) => r.chart).length}개 · 대시보드{' '}
+                      {new Set(refs.flatMap((r) => r.dashboards)).size}개
+                    </summary>
+                    {refs.map(({ chart, dashboards }) => (
+                      <div key={chart ?? 'filter'}>
+                        {chart ? (
+                          <a target="_blank" rel="noopener" href={link('chart', chart)}>
+                            {names.get('chart/' + chart) || chart}
+                          </a>
+                        ) : (
+                          '필터 원본'
+                        )}
+                        {dashboards.map((board, i) => (
+                          <span key={board}>
+                            {' '}
+                            {i ? '·' : '→'}{' '}
+                            <a target="_blank" rel="noopener" href={link('dashboard', board)}>
+                              {names.get('dashboard/' + board) || board}
+                            </a>
+                          </span>
+                        ))}
+                      </div>
+                    ))}
+                  </details>
+                ) : (
+                  <small>조회 가능한 차트·필터에서 직접 사용하지 않음</small>
+                )}
                 {f.dbtDescription && <p>{f.dbtDescription}</p>}
               </div>
             </div>

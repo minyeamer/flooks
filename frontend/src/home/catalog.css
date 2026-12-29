@@ -119,3 +119,32 @@
     font-size: 16px;
   }
 }
+.datasetDocs .dbtReport {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border, #dce2ee);
+  border-radius: 10px;
+  background: var(--surface, white);
+}
+.dbtReport small,
+.dbtReport button {
+  margin-top: 6px;
+}
+.dbtUsage {
+  font-size: 13px;
+  line-height: 1.6;
+}
+.dbtUsage a {
+  color: var(--accent, #3951bd);
+  text-decoration: underline;
+}
+.dbtUsage div {
+  padding: 4px 0;
+}
+.datasetDocs .docIntro .docActions {
+  flex-wrap: wrap;
+}
+.datasetDocs .docIntro select {
+  min-width: 0;
+  max-width: 100%;
+}

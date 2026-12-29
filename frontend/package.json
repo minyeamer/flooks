@@ -2,6 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dbt:sync": "node --experimental-strip-types dbt-sync.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node swagger.mjs",
     "test": "node --experimental-strip-types --test tests/*.ts"

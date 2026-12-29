@@ -240,7 +240,7 @@ func datasetLabels(c *Config, op operation) bool {
 			continue
 		}
 		switch k {
-		case "description", "origin", "dbtDescription", "dbtModel":
+		case "description", "origin", "dbtDescription", "dbtModel", "dbtGeneratedAt":
 			var text string
 			if json.Unmarshal(raw, &text) != nil {
 				return false
@@ -278,7 +278,7 @@ func datasetLabels(c *Config, op operation) bool {
 					if k != "metrics" || json.Unmarshal(value, &text) != nil {
 						return false
 					}
-				case "description", "origin", "dbtColumn", "dbtDescription":
+				case "description", "origin", "dbtColumn", "dbtDescription", "dbtType":
 					var text string
 					if json.Unmarshal(value, &text) != nil {
 						return false

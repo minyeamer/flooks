@@ -4,6 +4,7 @@ export type Catalog = {
   description?: string
   origin?: string
   dbtModel?: string
+  dbtGeneratedAt?: string
   dbtDescription?: string
   dbtParents?: string[]
   dateField: string
@@ -16,6 +17,8 @@ export type Model = {
   alias: string
   description: string
   parents: string[]
+  generatedAt: string
+  types: Map<string, string>
   columns: Map<string, string>
 }
 export const groups = ['dimensions', 'metrics'] as const
@@ -28,11 +31,16 @@ export function readModels(raw: string): Model[] {
   for (const [id, node] of Object.entries<any>({ ...manifest?.nodes, ...manifest?.sources })) {
     if (!/^(model|source|seed|snapshot)\./.test(id) || node?.unique_id !== id) continue
     const columns = new Map<string, string>()
+    const types = new Map<string, string>()
     for (const [name, col] of Object.entries<any>(node.columns ?? {})) {
-      columns.set(name, text(col?.description))
+      if (!name.trim() || !col || typeof col !== 'object' || Array.isArray(col)) continue
+      columns.set(name, text(col.description))
+      if (text(col?.data_type)) types.set(name, text(col.data_type).toUpperCase())
     }
     result.push({
       id,
+      generatedAt: text(manifest.metadata?.generated_at),
+      types,
       alias: text(node.alias) || text(node.identifier) || text(node.name),
       description: text(node.description),
       columns,
@@ -51,19 +59,29 @@ export function connect(doc: Catalog, model?: Model) {
   const next = {
     ...doc,
     dbtModel: model?.id,
+    dbtGeneratedAt:
+      model && Number.isFinite(Date.parse(model.generatedAt)) ? model.generatedAt : undefined,
     dbtParents: model?.parents,
-    dbtDescription: model?.description,
+    dbtDescription:
+      model?.description ||
+      (model && doc.dbtModel === model.id ? doc.dbtDescription : undefined),
   }
   for (const kind of groups) {
     next[kind] = Object.fromEntries(
       Object.entries(doc[kind] ?? {}).map(([id, field]) => {
         const name = (doc.dbtModel === model?.id && field.dbtColumn) || id
+        if (model && doc.dbtModel === model.id && !model.columns.has(name)) return [id, field]
         return [
           id,
           {
             ...field,
             dbtColumn: model?.columns.has(name) ? name : undefined,
-            dbtDescription: model?.columns.get(name),
+            dbtType:
+              model?.types.get(name) ||
+              (model && doc.dbtModel === model.id ? field.dbtType : undefined),
+            dbtDescription:
+              model?.columns.get(name) ||
+              (model && doc.dbtModel === model.id ? field.dbtDescription : undefined),
           },
         ]
       }),
@@ -77,6 +95,7 @@ export function notesPatch(doc: Catalog) {
     description: doc.description?.trim() || null,
     origin: doc.origin?.trim() || null,
     dbtModel: doc.dbtModel || null,
+    dbtGeneratedAt: doc.dbtGeneratedAt || null,
     dbtParents: doc.dbtParents?.length ? doc.dbtParents : null,
     dbtDescription: doc.dbtDescription || null,
   }
@@ -92,6 +111,7 @@ export function notesPatch(doc: Catalog) {
             description: f.description?.trim() || null,
             origin: f.origin?.trim() || null,
             dbtColumn: f.dbtColumn || null,
+            dbtType: f.dbtType || null,
             dbtDescription: f.dbtDescription || null,
           },
         ]),

@@ -8,6 +8,7 @@
     "name": { "type": "string" },
     "description": { "type": "string" },
     "origin": { "type": "string" },
+    "dbtGeneratedAt": { "type": "string", "format": "date-time" },
     "dbtModel": { "type": "string" },
     "dbtDescription": { "type": "string" },
     "dbtParents": { "type": "array", "items": { "type": "string" } },
@@ -23,6 +24,7 @@
         "properties": {
           "description": { "type": "string" },
           "origin": { "type": "string" },
+          "dbtType": { "type": "string" },
           "dbtColumn": { "type": "string" },
           "dbtDescription": { "type": "string" },
           "label": { "type": "string", "minLength": 1 },
@@ -39,6 +41,7 @@
         "properties": {
           "description": { "type": "string" },
           "origin": { "type": "string" },
+          "dbtType": { "type": "string" },
           "dbtColumn": { "type": "string" },
           "dbtDescription": { "type": "string" },
           "label": { "type": "string", "minLength": 1 },

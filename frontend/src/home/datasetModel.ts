@@ -11,6 +11,7 @@ export type FieldNotes = Partial<Record<keyof typeof metricNotes, string>> & {
   description?: string
   origin?: string
   dbtColumn?: string
+  dbtType?: string
   dbtDescription?: string
 }
 export type FieldRow = FieldNotes & {

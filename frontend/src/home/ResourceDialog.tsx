@@ -252,6 +252,7 @@ export default function ResourceDialog({
           )}
           {documenting && (
             <DatasetDocs
+              entries={lib.entries}
               entry={entry}
               editable={lib.editor && level >= 2 && (!locked || !!lib.access)}
               revision={lib.revision}
