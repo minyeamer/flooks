@@ -247,7 +247,8 @@ export default function PivotTable({ c, d, rows }: Props) {
         <ColumnTable columns={columns} aria-label={c.title}>
           <thead>
             <tr>
-              <th colSpan={c.rows.length} />
+              <th className="pivotCorner" />
+              {c.rows.length > 1 && <th colSpan={c.rows.length - 1} />}
               {cols.map((col) => (
                 <th
                   className="num"
@@ -331,9 +332,15 @@ export default function PivotTable({ c, d, rows }: Props) {
           {c.showTotals && (
             <tfoot>
               <tr>
-                <td style={cellStyle(undefined, 0, true, totalRule)} colSpan={c.rows.length}>
+                <td className="pivotCorner" style={cellStyle(undefined, 0, true, totalRule)}>
                   총 합계
                 </td>
+                {c.rows.length > 1 && (
+                  <td
+                    colSpan={c.rows.length - 1}
+                    style={cellStyle(undefined, 0, true, totalRule)}
+                  />
+                )}
                 {cells(root, totalRule)}
               </tr>
             </tfoot>

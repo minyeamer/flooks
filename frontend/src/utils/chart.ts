@@ -88,23 +88,40 @@ export function heatWeight(value: unknown, maximum: number, style?: ColumnStyle)
   return Math.max(0, Math.min(1, (n - low) / (high - low)))
 }
 
+const palette = [
+  '#2679ff',
+  '#ff9844',
+  '#af74ef',
+  '#93bd42',
+  '#f868a3',
+  '#5859bb',
+  '#e4b46c',
+  '#319996',
+  '#ef5350',
+  '#4caf50',
+  '#ffa726',
+  '#26c6da',
+]
+
+// 자동 색상이 충돌할 때만 대체한다. 사용자가 지정한 색상은 항상 우선한다.
+export function seriesPalette(c: Definition, keys: string[]) {
+  const colors = new Map<string, string>()
+  const used = new Set(keys.map((k) => seriesColor(c, k).toLowerCase()))
+  const spare = palette.filter((v) => !used.has(v))
+  const assigned = new Set(Object.values(c.seriesColors || {}).map((v) => v.toLowerCase()))
+  for (const k of [...keys].sort()) {
+    let color = seriesColor(c, k)
+    if (!c.seriesColors?.[k] && assigned.has(color.toLowerCase()))
+      color = spare.shift() ?? color
+    colors.set(k, color)
+    assigned.add(color.toLowerCase())
+  }
+  return keys.map((k) => colors.get(k)!)
+}
+
 export function seriesColor(c: Definition, key: string) {
   const color = c.seriesColors?.[key]
   if (typeof color === 'string') return color
-  const palette = [
-    '#2679ff',
-    '#ff9844',
-    '#af74ef',
-    '#93bd42',
-    '#f868a3',
-    '#5859bb',
-    '#e4b46c',
-    '#319996',
-    '#ef5350',
-    '#4caf50',
-    '#ffa726',
-    '#26c6da',
-  ]
   let hash = 0
   for (const ch of key) hash = (Math.imul(hash, 31) + ch.codePointAt(0)!) >>> 0
   return palette[hash % palette.length]

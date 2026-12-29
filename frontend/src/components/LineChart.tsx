@@ -1,4 +1,4 @@
-import { seriesColor } from '../utils/chart'
+import { seriesPalette } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
@@ -91,7 +91,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
         }
         inset={c.inset}
         options={{
-          color: [...series.keys()].map((name) => seriesColor(c, name)),
+          color: seriesPalette(c, [...series.keys()]),
           grid: {
             top: bottom ? 6 : c.inset ? 54 : 46,
             bottom: bottom ? 54 : 6,

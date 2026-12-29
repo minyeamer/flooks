@@ -43,15 +43,40 @@ export default function Plot({
         chart.resize()
     })
     observer.observe(surface)
+    // 범례 종류와 위치를 한 번에 지정해 스크롤 전환 시 축 위로 이동하지 않게 한다.
+    const legend = options.legend as { bottom?: number; textStyle?: object } | undefined
+    const xAxis = options.xAxis as { axisLabel?: object }
+    const bottom = legend?.bottom != null
     chart.setOption({
       animation: false,
       backgroundColor: 'transparent',
       textStyle: { fontFamily: 'Pretendard Variable, sans-serif' },
       grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
       ...options,
+      ...(mobile &&
+        legend && {
+          grid: {
+            ...(options.grid as object),
+            containLabel: true,
+            top: bottom ? 10 : 38,
+            bottom: bottom ? 38 : 10,
+          },
+          legend: {
+            ...legend,
+            type: 'scroll',
+            left: 6,
+            right: 6,
+            width: undefined,
+            [bottom ? 'bottom' : 'top']: 4,
+            pageIconSize: 11,
+            pageButtonItemGap: 5,
+            pageButtonGap: 8,
+            textStyle: { ...legend.textStyle, fontSize: 11, width: 64, overflow: 'truncate' },
+          },
+          xAxis: { ...xAxis, axisLabel: { ...xAxis?.axisLabel, hideOverlap: true } },
+        }),
     })
     if (mobile) chart.setOption({ tooltip: { triggerOn: 'mousemove|click', confine: true } })
-    if (mobile && options.legend) chart.setOption({ legend: { type: 'scroll', width: '94%' } })
     if (dark) {
       chart.setOption({
         tooltip: {

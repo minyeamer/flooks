@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { heatWeight, copyStyle, cellStyle, rowRule, seriesColor } from '../src/utils/chart.ts'
+import {
+  heatWeight,
+  copyStyle,
+  cellStyle,
+  rowRule,
+  seriesColor,
+  seriesPalette,
+} from '../src/utils/chart.ts'
 import { format } from '../src/utils/format.ts'
 import { csvBlob } from '../src/utils/csv.ts'
 import type { Definition, ColumnStyle } from '../src/types'
@@ -87,4 +94,14 @@ test('heatmap handles signed ranges and clamps outliers', () => {
   assert.equal(heatWeight(-100, 100, style), 0)
   assert.equal(heatWeight(100, 100, style), 1)
   assert.equal(heatWeight(-30, 100), 0.3)
+})
+
+test('automatic series colors avoid collisions independent of rank and preserve explicit colors', () => {
+  const chart = {} as Definition
+  const names = ['A', 'M', 'Y']
+  const colors = seriesPalette(chart, names)
+  assert.equal(new Set(colors).size, names.length)
+  assert.deepEqual(seriesPalette(chart, [...names].reverse()), [...colors].reverse())
+  const custom = { ...chart, seriesColors: { A: '#123456', M: '#123456' } }
+  assert.deepEqual(seriesPalette(custom, names).slice(0, 2), ['#123456', '#123456'])
 })

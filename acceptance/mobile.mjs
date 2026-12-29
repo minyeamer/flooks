@@ -7,7 +7,11 @@ const origin = 'http://127.0.0.1:5740'
 const api = process.env.FIXTURES
 assert.match(api || '', /^http:\/\/127\.0\.0\.1:\d+$/)
 const output =
-  '../docs/draft/phase30/' + (process.env.CAPTURE === 'before' ? 'before' : 'after')
+  process.env.CAPTURE === 'ui'
+    ? '../docs/draft/ui'
+    : process.env.CAPTURE === 'editor'
+      ? '../docs/draft/mobile-editor'
+      : '../docs/draft/phase30/' + (process.env.CAPTURE === 'before' ? 'before' : 'after')
 await mkdir(output, { recursive: true })
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
 const report = {
@@ -88,7 +92,9 @@ async function run(engine, name, profile, theme) {
       checks: 0,
     }
     report.runs.push(run)
-    let editing = false,
+    let catalogEditor = false,
+      savedNotes,
+      editing = false,
       edge = false
     p.on('pageerror', (e) => fail(name + ' ' + e.message))
     await p.route('**/api/**', async (route) => {
@@ -108,6 +114,27 @@ async function run(engine, name, profile, theme) {
         const q = request.postDataJSON()
         run.queries.push(q.charts)
         const data = results(q)
+        const shops = ['서울점', '부산점', '광주점', '인천점', '대전점', '제주점']
+        const dates = Array.from({ length: 12 }, (_, i) => '2026-12-' + (10 + i))
+        if (data.compare_daily)
+          data.compare_daily.rows = shops.flatMap((shop, j) =>
+            dates.map((order_date, i) => ({
+              shop,
+              order_date,
+              payment_amount: 120000 * (j + 1) + 45000 * Math.sin(i + j),
+            })),
+          )
+        if (data.payment_by_shop)
+          data.payment_by_shop.rows = shops.flatMap((shop, j) =>
+            [null, ...dates].map((order_date, i) => ({
+              shop,
+              order_date,
+              _depth: i ? 1 : 0,
+              payment_amount: 12000 * (i + j),
+              profit: i * 300,
+              orders: i + j,
+            })),
+          )
         if (edge) {
           if (data.profit) data.profit = { error: 'Query failed. ' + 'LongMessage'.repeat(8) }
           if (data.orders) data.orders = { value: null }
@@ -115,6 +142,10 @@ async function run(engine, name, profile, theme) {
         return send(data)
       }
       if (path === 'batch') {
+        if (catalogEditor) {
+          savedNotes = request.postDataJSON()
+          return send({})
+        }
         run.writes.push(path)
         if (editing) return route.fulfill(await fixture('batch', request.postDataJSON()))
       }
@@ -122,11 +153,24 @@ async function run(engine, name, profile, theme) {
         const response = await fixture(path + url.search)
         if (url.searchParams.get('view') === 'render') {
           response.json.editor = editing
+          const charts = response.json.charts
+          if (charts.compare_daily)
+            Object.assign(charts.compare_daily, { series: 'shop', timeRange: { days: 0 } })
+          if (charts.payment_by_shop)
+            Object.assign(charts.payment_by_shop, {
+              type: 'pivot',
+              rows: ['order_date', 'shop'],
+              columns: ['shop'],
+            })
           if (edge) {
             response.json.dashboard.title = label
             const layout = response.json.dashboard.mobileLayout
             layout.sections = layout.sections.filter((s) => s.title !== '광고비')
           }
+        }
+        if (catalogEditor) {
+          response.headers['X-Flooks-Editor'] = 'enabled'
+          response.headers['X-Flooks-Dataset-Write'] = 'enabled'
         }
         if (path === 'dashboards') response.json.sales_summary.title = label
         return route.fulfill(response)
@@ -199,7 +243,7 @@ async function run(engine, name, profile, theme) {
       run.screens.push(file)
     }
     async function sweep(id) {
-      const nav = await p.evaluate(() => performance.timeOrigin)
+      const doc = await p.evaluateHandle(() => document)
       if (!profile.hasTouch) {
         for (const w of [...widths, ...widths.slice(0, -1).reverse()]) await size(w, 850, id)
         await size(390, 844, id)
@@ -212,13 +256,21 @@ async function run(engine, name, profile, theme) {
         await p.waitForTimeout(200)
         if (run.queries.length !== count) fail(name + ' duplicate rotation ' + id)
       }
-      assert.equal(await p.evaluate(() => performance.timeOrigin), nav)
+      assert.ok(await doc.evaluate((original) => original === document))
+      await doc.dispose()
     }
     await p.goto(origin)
     await ready('.cards .resource')
     run.asset = await p.locator('script[src]').first().getAttribute('src')
     await sweep()
     await capture('home')
+    await click('.profile summary')
+    await click('.profile select.appearance')
+    await ready('.choiceSearch input')
+    await p.locator('.choiceSearch input').fill('시스템')
+    await click('#choiceList [role=option]')
+    await ready('.profile[open]')
+    await click('.profile summary')
     await click('.bell')
     await ready('.inbox[open]')
     await p.keyboard.press('Escape')
@@ -230,6 +282,20 @@ async function run(engine, name, profile, theme) {
       }
       await ready(tab === 'account' ? '.accountBody' : '.resource')
       await size(320, 780)
+      if (name === 'chrome') await capture(tab)
+      if (tab === 'dataset') {
+        await click('a[href="?home=dataset&id=sales"]')
+        await ready('.datasetDocs')
+        await p.getByLabel('필드 검색').fill('roi')
+        assert.equal(await p.locator('.docField').count(), 1)
+        await p
+          .locator('.docField')
+          .getByText('이익 합계를 광고비 합계로 나눈 비율입니다.')
+          .waitFor()
+        assert.equal(await p.getByRole('button', { name: '문서 편집' }).count(), 0)
+        await capture('catalog')
+        await click('.catalogDialog [aria-label=닫기]')
+      }
     }
     for (const id of boards) {
       await click('.resource a[href="?dashboard=' + id + '"]')
@@ -272,6 +338,45 @@ async function run(engine, name, profile, theme) {
         await settle()
         assert.equal(run.queries.length, queryCount)
         assert.equal(p.url(), originalURL)
+        await ready('[data-chart=compare_daily] svg text')
+        await capture('trend')
+        const comparison = p.locator('.crossBar select').first()
+        if (await comparison.count()) {
+          assert.equal(
+            await comparison.evaluate((el) => getComputedStyle(el).backgroundRepeat),
+            'no-repeat',
+          )
+        }
+        await p.getByText('쇼핑몰 상세', { exact: true }).first().click()
+        const viewport = p.locator('.phoneTable .pivot').first()
+        await viewport.waitFor()
+        await viewport.scrollIntoViewIfNeeded()
+        await settle()
+        const corners = () =>
+          viewport.evaluate((v) =>
+            [
+              ...v.querySelectorAll(
+                'thead th:first-child,tbody tr:first-child td:first-child,tfoot td:first-child',
+              ),
+            ].map((c) => c.getBoundingClientRect().left),
+          )
+        const before = await corners()
+        assert.equal(before.length, 4)
+        await viewport.evaluate((v) => {
+          v.scrollLeft = 275
+          v.scrollTop = 90
+        })
+        await settle()
+        assert(await viewport.evaluate((v) => v.scrollLeft > 100))
+        assert.deepEqual(await corners(), before)
+        assert(
+          await viewport.evaluate((v) => {
+            const corner = v.querySelector('tfoot td')
+            const r = corner.getBoundingClientRect()
+            return document.elementFromPoint(r.left + 10, r.top + 10) === corner
+          }),
+        )
+        await viewport.screenshot({ path: output + '/' + name + '-' + theme + '-pivot.png' })
         await click('.quickActions button[aria-expanded]:not([aria-controls])')
         await ready('.phoneSheet[open]')
         await size(320, 760, id)
@@ -290,17 +395,56 @@ async function run(engine, name, profile, theme) {
     await capture('edge')
     assert.deepEqual(run.writes, [])
     assert(!run.queries.slice(boundary).flat().includes('ad_cost'))
-    if (name === 'chrome' && theme === 'light') {
+    if (run.queries.flat().includes('ad_cost') && profile.hasTouch)
+      fail('Collapsed chart queried')
+    if ((name === 'chrome' && theme === 'light') || (name === 'ios' && theme === 'dark')) {
       edge = false
       editing = true
       const path = 'dashboards/sales_summary?view=edit'
       const before = (await fixture(path)).json.document
       await p.goto(origin + '/?dashboard=sales_summary')
+      await p.setViewportSize({ width: 390, height: 844 })
+      await ready('[data-panel] div[title]')
       await click('[aria-controls=reportTools]')
       await p.getByRole('button', { name: '편집', exact: true }).click()
+      await ready('.canvasStudio[data-free=true]')
+      await p.getByRole('button', { name: '행 배치', exact: true }).click()
       await ready('.mobileInspector')
       const title = p.getByLabel('섹션 제목').first()
       await title.fill('모바일 핵심 지표')
+      const target = p.locator('section[data-card=true] .selectChart').nth(2)
+      if (profile.hasTouch) await target.tap()
+      else await target.click()
+      const settings = p.locator('.mobileSettings')
+      const input = (label) => settings.getByLabel(label, { exact: true })
+      const nameText = '모바일 주문 ' + name
+      await input('차트 제목').fill(nameText)
+      const corner = p.locator('.mobileCorner')
+      if (!profile.hasTouch) {
+        await corner.scrollIntoViewIfNeeded()
+        const box = await corner.boundingBox()
+        await p.mouse.move(box.x + 25, box.y + 25)
+        await p.mouse.down()
+        await p.mouse.move(box.x + 47, box.y + 52, { steps: 4 })
+        await p.mouse.up()
+        assert.equal(await input('높이 (px)').inputValue(), '131')
+        assert(+(await input('너비 (%)').inputValue()) > 50)
+      }
+      for (const [field, value] of [
+        ['너비 (%)', '55'],
+        ['높이 (px)', '134'],
+        ['숫자 크기', '18'],
+      ]) {
+        await input(field).fill(value)
+        await input(field).blur()
+      }
+      await input('배경색').fill('#245068')
+      await input('글자색').fill('#ffffff')
+      await settle()
+      assert.equal(await target.evaluate((el) => getComputedStyle(el).opacity), '0')
+      await settings.evaluate((el) => (el.closest('.inspector').scrollTop = 0))
+      await corner.scrollIntoViewIfNeeded()
+      await capture('editor')
       await Promise.all([
         p.waitForNavigation(),
         p.getByRole('button', { name: '저장', exact: true }).click(),
@@ -308,6 +452,26 @@ async function run(engine, name, profile, theme) {
       await p.getByText('모바일 핵심 지표', { exact: true }).waitFor()
       await p.reload()
       await p.getByText('모바일 핵심 지표', { exact: true }).waitFor()
+      const card = p.getByText(nameText, { exact: true })
+      await card.waitFor()
+      const appearance = await card.evaluate((el) => {
+        const section = el.closest('section')
+        const style = getComputedStyle(el.parentElement)
+        return [
+          section.offsetHeight,
+          style.backgroundColor,
+          style.color,
+          getComputedStyle(el.nextElementSibling).fontSize,
+          section.offsetWidth > section.parentElement.nextElementSibling.offsetWidth,
+        ]
+      })
+      assert.deepEqual(appearance, [
+        134,
+        'rgb(36, 80, 104)',
+        'rgb(255, 255, 255)',
+        '18px',
+        true,
+      ])
       const after = (await fixture(path)).json.document
       assert.deepEqual(run.writes, ['batch'])
       assert.notDeepEqual(before.dashboard.mobileLayout, after.dashboard.mobileLayout)
@@ -317,8 +481,133 @@ async function run(engine, name, profile, theme) {
       assert.deepEqual(before.charts, after.charts)
       run.persisted = true
     }
-    if (run.queries.flat().includes('ad_cost') && profile.hasTouch)
-      fail('Collapsed chart queried')
+    if (name === 'ios' && theme === 'dark') {
+      await p.setViewportSize({ width: 1500, height: 900 })
+      await ready('.reportHeader')
+      const before = (await fixture('dashboards/sales_summary?view=edit')).json.document
+      const button = (name) => p.getByRole('button', { name, exact: true })
+      await button('편집').click()
+      await click('.editorHome i')
+      await ready('.cards .resource')
+      await click('.resource a[href="?dashboard=sales_summary"]')
+      await ready('.reportHeader')
+      await button('편집').click()
+      await button('모바일').click()
+      await ready('.canvasStudio[data-free=true]')
+      const order = p.locator('.object.panels').nth(2)
+      await order.click()
+      await button('배치').click()
+      const x = p.locator('.geometry').getByLabel('X', { exact: true })
+      const left = Number(await x.inputValue())
+      await p.keyboard.press('ArrowRight')
+      assert.equal(Number(await x.inputValue()), left + 1)
+      await p.keyboard.press('Control+z')
+      assert.equal(Number(await x.inputValue()), left)
+      await p.keyboard.press('Control+Shift+z')
+      assert.equal(Number(await x.inputValue()), left + 1)
+      const pos = await order.boundingBox()
+      await p.mouse.move(pos.x + 20, pos.y + 20)
+      await p.mouse.down()
+      await p.mouse.move(pos.x + 20, pos.y + 40, { steps: 3 })
+      await p.mouse.up()
+      assert((await order.boundingBox()).y > pos.y + 10)
+      await button('데이터').click()
+      const dataset = p
+        .locator('.inspector')
+        .getByRole('combobox', { name: '데이터셋', exact: true })
+      await dataset.click()
+      const search = p.locator('.choiceSearch input')
+      await p.locator('.choiceMenu').screenshot({ path: output + '/datasets.png' })
+      await search.fill('ZZZZ')
+      await ready('.choiceMenu [role=status]')
+      await search.fill('sales')
+      await ready('#choiceList [role=option]')
+      await p.locator('.choiceMenu').screenshot({ path: output + '/search.png' })
+      await search.press('Escape')
+      await p.locator('.inspector').getByRole('combobox', { name: '지표', exact: true }).click()
+      await search.fill('payment_amount')
+      await search.press('Enter')
+      assert.equal(
+        await p
+          .locator('.inspector')
+          .getByRole('combobox', { name: '지표', exact: true })
+          .inputValue(),
+        'payment_amount',
+      )
+      await p.locator('.workspace').focus()
+      await p.keyboard.press('Control+z')
+      await p.locator('.inspector').getByLabel('제목', { exact: true }).fill('자유 배치 주문')
+      await button('스타일').click()
+      await p.locator('.inspector').getByLabel('숫자 크기', { exact: true }).fill('21')
+      await p.locator('.inspector').getByLabel('숫자 크기', { exact: true }).blur()
+      await capture('free')
+      await button('데스크톱').click()
+      assert.equal(await p.getByText('자유 배치 주문', { exact: true }).count(), 0)
+      await button('모바일').click()
+      await Promise.all([p.waitForNavigation(), button('저장').click()])
+      await p.setViewportSize({ width: 360, height: 780 })
+      await ready('.freeSheet')
+      const title = p.getByText('자유 배치 주문', { exact: true })
+      await title.waitFor()
+      assert.equal(
+        await title.evaluate((el) => getComputedStyle(el.nextElementSibling).fontSize),
+        '21px',
+      )
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360)
+      const after = (await fixture('dashboards/sales_summary?view=edit')).json.document
+      assert.equal(after.dashboard.mobileLayout.canvas.width, 390)
+      delete before.dashboard.mobileLayout
+      delete after.dashboard.mobileLayout
+      assert.deepEqual(after.dashboard, before.dashboard)
+      assert.deepEqual(after.charts, before.charts)
+      await capture('free-view')
+      await click('[aria-controls=reportTools]')
+      await button('편집').tap()
+      await ready('.canvasStudio[data-free=true]')
+      await order.tap()
+      await button('스타일').tap()
+      const font = p.locator('.inspector').getByLabel('숫자 크기', { exact: true })
+      assert.equal(await font.inputValue(), '21')
+      await font.fill('23')
+      await font.blur()
+      assert.equal(await font.inputValue(), '23')
+      await button('다중 선택').tap()
+      await p.locator('.object.panels').first().tap()
+      assert.equal(await p.locator('.object[data-active=true]').count(), 2)
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360)
+      await capture('free-touch')
+    }
+    if (name === 'chrome') {
+      const button = (name) => p.getByRole('button', { name, exact: true })
+      catalogEditor = true
+      editing = true
+      await p.goto(origin + '/?home=dataset&id=sales')
+      await button('문서 편집').click()
+      const id = 'model.example.sales'
+      const node = {
+        unique_id: id,
+        description: '쇼핑몰 매출',
+        columns: { shop: { description: '판매 채널' } },
+        raw_code: 'private',
+      }
+      await p.getByLabel('dbt 문서 가져오기').setInputFiles({
+        name: 'manifest.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({ nodes: { [id]: node } })),
+      })
+      await p.getByLabel('dbt 모델').selectOption(id)
+      await p.getByLabel('필드 검색').fill('shop')
+      await p.locator('.docField').getByText('판매 채널').waitFor()
+      await p.getByLabel('shop 출처', { exact: true }).fill('판매 시스템')
+      await capture('catalog-edit')
+      await Promise.all([p.waitForResponse('**/api/v1/batch'), button('문서 저장').click()])
+      const notes = savedNotes.operations[0].data
+      assert.equal(notes.dbtModel, id)
+      assert.equal(notes.dimensions.shop.dbtDescription, '판매 채널')
+      assert.equal(notes.dimensions.shop.origin, '판매 시스템')
+      assert.match(notes.dimensions.shop.description, /짝수일/)
+      assert.doesNotMatch(JSON.stringify(savedNotes), /private|expression|sales.sql/)
+    }
     console.log(name, theme, run.checks, report.failures.slice(0, 5))
   } finally {
     await browser.close()

@@ -1,4 +1,4 @@
-import { seriesColor } from '../utils/chart'
+import { seriesPalette } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
@@ -68,7 +68,7 @@ export default function BarChart({ c, d, rows }: Props) {
             : undefined
         }
         options={{
-          color: fields.map((k) => seriesColor(c, k)),
+          color: seriesPalette(c, fields),
           ...(bottom && {
             grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true },
           }),
