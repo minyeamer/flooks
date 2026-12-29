@@ -3,7 +3,8 @@
   max-height: 94dvh;
   font-size: 14px;
 }
-.studio fieldset {
+.manage.studio fieldset {
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 .studio .dsLine,
@@ -106,7 +107,7 @@
 .dsScroll table {
   table-layout: auto;
 }
-.dsScroll input {
+.manage .dsScroll input {
   min-width: 125px;
 }
 .dsScroll td {
@@ -121,6 +122,6 @@
 }
 @media (max-width: 800px) {
   .dsGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
