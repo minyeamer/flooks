@@ -40,17 +40,19 @@ export default function Explore({
   pick,
   close,
   apply,
+  breakdown,
 }: {
   config: Config
   sel: Selection
   pick: PickValue
   close: () => void
-  apply: () => void
+  apply?: () => void
+  breakdown?: { path: Step[]; period: string }
 }) {
   const { chart: c, step } = pick
   const ds = config.datasets[c.dataset]
   const metrics = c.type === 'line' ? [c.y] : c.metrics
-  const [path, setPath] = useState<Step[]>([step])
+  const [path, setPath] = useState<Step[]>(breakdown?.path ?? [step])
   const [group, choose] = useState('')
   const [result, show] = useState<{ rows: Row[]; more: boolean }>()
   const [error, fail] = useState('')
@@ -61,7 +63,14 @@ export default function Explore({
     const abort = new AbortController()
     api<{ rows: Row[]; more: boolean }>(
       'drill',
-      { ...sel, dashboard: config.dashboard.id, charts: [c.id], group, path },
+      {
+        ...sel,
+        dashboard: config.dashboard.id,
+        charts: [c.id],
+        group,
+        path,
+        breakdown: breakdown ? true : undefined,
+      },
       abort.signal,
     )
       .then((v) => {
@@ -87,6 +96,11 @@ export default function Explore({
           ✕
         </button>
       </div>
+      {breakdown && (
+        <p>
+          {breakdown.period} · {sel.dateRange.start} – {sel.dateRange.end}
+        </p>
+      )}
       <div className="explorePath">
         {path.map((s, i) => (
           <button
@@ -98,7 +112,7 @@ export default function Explore({
           </button>
         ))}
       </div>
-      {path.length === 1 && (
+      {apply && path.length === 1 && (
         <button className="primary" onClick={apply}>
           교차 선택 전환
         </button>

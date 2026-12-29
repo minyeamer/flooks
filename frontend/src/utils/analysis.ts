@@ -105,12 +105,23 @@ export function contribution(
   a: Row | undefined,
   b: Row | undefined,
   limit = 5,
+  focus?: Row,
 ) {
   const amount = (row?: Row) => (row ? (row[metric] == null ? NaN : Number(row[metric])) : 0)
-  const total = amount(a) - amount(b)
+  // GROUPING SETS can return a NULL grand total for an empty period.
+  function periodTotal(row: Row | undefined, side: 'left' | 'right') {
+    if (row?.[metric] != null) return amount(row)
+    return pairs.some((p) => p[side]) ? NaN : 0
+  }
+  const current = periodTotal(a, 'left')
+  const previous = periodTotal(b, 'right')
+  const total = current - previous
   if (!Number.isFinite(total)) return
   const rows = pairs.map(({ left, right }) => ({
     row: (left ?? right)!,
+    current: amount(left),
+    previous: amount(right),
+    state: !right ? '신규' : !left ? '이탈' : '',
     delta: amount(left) - amount(right),
   }))
   const valid = rows.filter((r) => Number.isFinite(r.delta))
@@ -122,13 +133,35 @@ export function contribution(
     .filter((r) => r.delta < 0)
     .sort((a, b) => a.delta - b.delta)
     .slice(0, limit)
-  const rest = total - [...up, ...down].reduce((s, r) => s + r.delta, 0)
-  const mismatch = total - valid.reduce((s, r) => s + r.delta, 0)
+  const zero = valid.filter((r) => r.state && r.delta === 0).slice(0, limit)
+  const entries = [...up, ...down, ...zero]
+  const selected = valid.find((r) => r.row === focus)
+  if (selected && !entries.includes(selected)) entries.unshift(selected)
+  const remaining = rows.length - entries.length
+  const restCurrent = current - entries.reduce((sum, item) => sum + item.current, 0)
+  const restPrevious = previous - entries.reduce((sum, item) => sum + item.previous, 0)
+  const rest = total - entries.reduce((sum, item) => sum + item.delta, 0)
+  const unmatched =
+    valid.length !== rows.length ||
+    (['current', 'previous'] as const).some((side) => {
+      const expected = side === 'current' ? current : previous
+      return Math.abs(expected - valid.reduce((sum, item) => sum + item[side], 0)) > 1e-6
+    })
   return {
     total,
+    current,
+    previous,
+    rows: valid,
     up,
     down,
     rest,
-    unmatched: valid.length !== rows.length || Math.abs(mismatch) > 1e-6,
+    entries,
+    selected,
+    remaining,
+    unmatched,
+    remainder: { current: restCurrent, previous: restPrevious, delta: rest },
+    expandable:
+      valid.length > entries.length &&
+      valid.some((r) => (r.delta !== 0 || r.state) && !entries.includes(r)),
   }
 }

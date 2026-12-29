@@ -24,7 +24,7 @@ type Props = {
 export default function PeriodComparison({ c, d, a, b, labels, dates, additive }: Props) {
   const cell = useContext(CellContext)
   c = mobileAppearance(c, cell)
-  const [detail, show] = useState(false)
+  const [detail, show] = useState<{ metric: string; row?: Row }>()
   if (a?.error || b?.error) return <div className="error">{a?.error || b?.error}</div>
   if (!a || !b) return <div className="loading">조회 중…</div>
   const sides = [a.rows || [], b.rows || []]
@@ -153,10 +153,16 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
       ),
     ),
   ]
+  const empty = sides.map((rows) => !rows.some((r) => r._depth !== 0))
   function comparisonValues(k: string, left?: Row, right?: Row) {
     const kind = d.metrics[k].format,
       points = kind === 'percent'
-    const { delta, rate } = differences(left?.[k], right?.[k], points)
+    const zero = additive?.includes(k) ? 0 : undefined
+    const { delta, rate } = differences(
+      !left || empty[0] ? zero : left[k],
+      !right || empty[1] ? zero : right[k],
+      points,
+    )
     return [left?.[k], right?.[k], delta, ...(points ? [] : [rate])].map((value, i) => ({
       value,
       display: format(
@@ -221,7 +227,17 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
                 ...cellStyle(c.columnStyles?.[k], v, total, highlight),
               }}
             >
-              {display}
+              {i === 2 && v != null && additive?.includes(k) ? (
+                <button
+                  className="deltaLink"
+                  title={d.metrics[k].label + ' 증감 기여도'}
+                  onClick={() => show({ metric: k, row: total ? undefined : (left ?? right) })}
+                >
+                  {display}
+                </button>
+              ) : (
+                display
+              )}
             </td>
           ))
         })}
@@ -234,10 +250,10 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
       {!additive?.length && <ResetWidths />}
       {!!additive?.length && (
         <div className="contributionTools">
-          <button aria-pressed={!detail} onClick={() => show(false)}>
+          <button aria-pressed={!detail} onClick={() => show(undefined)}>
             기간 비교
           </button>
-          <button aria-pressed={detail} onClick={() => show(true)}>
+          <button aria-pressed={!!detail} onClick={() => show({ metric: additive[0] })}>
             증감 기여도
           </button>
           {!detail && <ResetWidths />}
@@ -245,7 +261,14 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
         </div>
       )}
       {detail && additive?.length ? (
-        <Contribution c={c} d={d} sides={sides} metrics={additive} />
+        <Contribution
+          c={c}
+          d={d}
+          sides={sides}
+          metrics={additive}
+          labels={labels}
+          initial={detail}
+        />
       ) : (
         <>
           <CsvExport

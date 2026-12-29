@@ -37,3 +37,50 @@ func TestDrill(t *testing.T) {
 		t.Fatal("path must start on source chart")
 	}
 }
+
+func TestComparisonBreakdown(t *testing.T) {
+	c := &Config{
+		Datasets: map[string]Dataset{"sales": {source: "SELECT @start_date, @end_date", Metrics: map[string]Field{
+			"amount": {Expression: "SUM(net)"},
+			"orders": {Expression: "COUNT(DISTINCT order_id)"},
+			"roi":    {Expression: "SAFE_DIVIDE(SUM(profit), SUM(cost))"},
+		}}},
+		Charts: map[string]Chart{
+			"salesTable": {Id: "salesTable", Dataset: "sales", Type: "table", Rows: []string{"brand"}, Metrics: []string{"amount", "orders", "roi"}, Filters: []Condition{{"kind", "eq", []string{"paid"}}}},
+			"products":   {Id: "products", Dataset: "sales", Type: "table", Rows: []string{"product", "shop"}},
+			"other":      {Dataset: "stock", Type: "table", Rows: []string{"warehouse"}},
+		},
+		Dashboards: map[string]Dashboard{"demo": {Panels: []Panel{{Chart: "salesTable", CompareTo: "baseline"}, {Chart: "products"}, {Chart: "other"}}, Filters: []Filter{{Id: "team", Field: "team", Operator: "in", Scope: []string{"salesTable"}}}}},
+	}
+	var in drillInput
+	if err := decode([]byte(`{"dashboard":"demo","charts":["salesTable"],"dateRange":{"start":"2026-12-01","end":"2026-12-05"},"filters":{"team":["sales"]},"cross":[{"source":"products","fields":{"shop":["online"]}}],"breakdown":true,"group":"product","path":[]}`), &in); err != nil || in.validate(c) != nil {
+		t.Fatal(err, in.validate(c))
+	}
+	q, err := c.drill(in)
+	if err != nil || strings.Contains(q.SQL, "LIMIT") || len(q.Params) != 5 {
+		t.Fatal(q, err)
+	}
+	for _, sql := range []string{"GROUP BY GROUPING SETS ((`product`),())", "COUNT(DISTINCT order_id)", "SAFE_DIVIDE(SUM(profit), SUM(cost))", "CAST(`team` AS STRING)", "CAST(`shop` AS STRING)", "CAST(`kind` AS STRING)"} {
+		if !strings.Contains(q.SQL, sql) {
+			t.Fatal(q.SQL)
+		}
+	}
+	for _, group := range []string{"hidden", "warehouse", "amount"} {
+		in.Group = group
+		if _, err = c.drill(in); err == nil {
+			t.Fatal(group)
+		}
+	}
+	in.Group = "brand"
+	if err = decode([]byte(`{"path":[{"field":"product","value":"selected"}]}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	q, err = c.drill(in)
+	if err != nil || !strings.Contains(q.SQL, "LIMIT 101") || strings.Contains(q.SQL, "selected") {
+		t.Fatal(q, err)
+	}
+	in.Charts = []string{"products"}
+	if _, err = c.drill(in); err == nil {
+		t.Fatal("not a comparison panel")
+	}
+}

@@ -1,5 +1,16 @@
 [
   {
+    "id": "compare_shop",
+    "dataset": "sales",
+    "type": "table",
+    "title": "쇼핑몰별 결제금액 비교",
+    "rows": ["shop"],
+    "metrics": ["payment_amount"],
+    "showTotals": true,
+    "pageSize": 30,
+    "sort": {"field": "payment_amount", "direction": "desc"}
+  },
+  {
     "id": "compare_daily",
     "dataset": "sales",
     "type": "line",

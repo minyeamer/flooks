@@ -4,7 +4,7 @@
   "timezone": "Asia/Seoul",
   "canvas": {
     "width": 1352,
-    "height": 950,
+    "height": 1380,
     "background": "#ffffff"
   },
   "defaultDateRange": "yesterday",
@@ -35,6 +35,16 @@
   ],
   "filters": [],
   "panels": [
+    {
+      "id": "shop_difference",
+      "chart": "compare_shop",
+      "rangeId": "primary",
+      "compareTo": "baseline",
+      "x": 28,
+      "y": 950,
+      "width": 1296,
+      "height": 400
+    },
     {
       "id": "primary_payment_amount",
       "chart": "compare_payment_amount",
@@ -204,6 +214,11 @@
             }
           ]
         ]
+      },
+      {
+        "title": "쇼핑몰별 증감",
+        "collapsed": false,
+        "rows": [[{"ref": "panels:shop_difference"}]]
       },
       {
         "title": "매출 내역",

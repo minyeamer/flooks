@@ -110,6 +110,16 @@ async function run(engine, name, profile, theme) {
         })
       if (path === 'notifications') return send({ items: [], next: '', unread: 0 })
       if (path === 'auth/tokens' || path === 'values') return send([])
+      if (path === 'drill') {
+        const q = request.postDataJSON()
+        assert.equal(q.breakdown, true)
+        assert.deepEqual(q.charts, ['compare_shop'])
+        assert.equal(q.group, 'order_date')
+        if (q.path.length) assert.equal(q.path[0].field, 'shop')
+        const rows = [{ order_date: q.dateRange.start, payment_amount: 33000, _depth: 1 }]
+        if (!q.path.length) rows.push({ _depth: 0, payment_amount: 33000 })
+        return send({ rows, more: false })
+      }
       if (path === 'query') {
         const q = request.postDataJSON()
         run.queries.push(q.charts)
@@ -137,6 +147,12 @@ async function run(engine, name, profile, theme) {
               payment_amount: 120000 * (j + 1) + 45000 * Math.sin(i + j),
             })),
           )
+        if (data.compare_shop)
+          data.compare_shop.rows = [
+            { shop: '서울점', payment_amount: 35000, _depth: 1 },
+            { shop: q.dateRange.start + ' 행사', payment_amount: -2000, _depth: 1 },
+            { _depth: 0, payment_amount: 33000 },
+          ]
         if (data.payment_by_shop)
           data.payment_by_shop.rows = shops.flatMap((shop, j) =>
             [null, ...dates].map((order_date, i) => ({
@@ -316,6 +332,32 @@ async function run(engine, name, profile, theme) {
       await ready('[data-card=true] div[title]')
       await sweep(id)
       await capture(id)
+      if (id === 'sales_comparison') {
+        const panel = '[data-chart=compare_shop] '
+        if (name === 'chrome') {
+          await size(1440, 900, id)
+          await click(panel + 'tfoot .deltaLink')
+          await ready(panel + '.bridgeScroll')
+          await capture('contribution-desktop')
+          await click(panel + 'button:has-text("기간 비교")')
+          await size(390, 844, id)
+        }
+        await click(panel + 'tbody .deltaLink')
+        await ready(panel + '.bridgeScroll')
+        const table = p.locator(panel + '.bridgeScroll')
+        assert.match(await table.innerText(), /신규/)
+        assert.match(await table.innerText(), /이탈/)
+        await capture('contribution')
+        await click(panel + '.bridgeScroll tbody button')
+        await p.locator('dialog.explore select').selectOption('order_date')
+        await ready('dialog.explore tbody td')
+        assert.match(await p.locator('dialog.explore tbody').innerText(), /33,000/)
+        await p.keyboard.press('Escape')
+        await p.getByLabel('기여도 분석 기준').selectOption('order_date')
+        await ready(panel + '.bridgeScroll th:has-text("주문일자")')
+        assert.match(await table.innerText(), /33,000/)
+        await click(panel + 'button:has-text("기간 비교")')
+      }
       if (id === 'inventory' && name === 'chrome') {
         await size(1440, 900, id)
         await p.getByRole('button', { name: '조회 정보', exact: true }).click()

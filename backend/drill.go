@@ -7,8 +7,9 @@ import (
 
 type drillInput struct {
 	Request
-	Group string `json:"group"`
-	Path  []struct {
+	Breakdown bool   `json:"breakdown,omitempty"`
+	Group     string `json:"group"`
+	Path      []struct {
 		Field string `json:"field"`
 		Value string `json:"value"`
 	} `json:"path"`
@@ -17,12 +18,16 @@ type drillInput struct {
 // 보고서에 배치된 차원의 교집합 안에서만 원래 차트의 지표를 재집계한다.
 func (c *Config) drill(in drillInput) (Query, error) {
 	invalid := errors.New("invalid drill path or group")
-	if len(in.Charts) != 1 || len(in.Path) == 0 || len(in.Path) > 8 {
+	if len(in.Charts) != 1 || !in.Breakdown && len(in.Path) == 0 || len(in.Path) > 8 {
 		return Query{}, invalid
 	}
 	a := c.Charts[in.Charts[0]]
 	dims, _ := a.fields()
-	if !slices.Contains(dims, in.Path[0].Field) {
+	if in.Breakdown {
+		if a.Type != "table" || !slices.ContainsFunc(c.Dashboards[in.Dashboard].Panels, func(p Panel) bool { return p.Chart == in.Charts[0] && p.CompareTo != "" }) {
+			return Query{}, invalid
+		}
+	} else if !slices.Contains(dims, in.Path[0].Field) {
 		return Query{}, invalid
 	}
 	allowed := map[string]bool{}
@@ -46,6 +51,14 @@ func (c *Config) drill(in drillInput) (Query, error) {
 	}
 	if !allowed[in.Group] {
 		return Query{}, invalid
+	}
+	// 비교 분석은 상위 항목을 자르기 전에 두 기간을 결합한다.
+	// 비율과 고유 건수의 총계도 원본에서 다시 집계한다.
+	if in.Breakdown && len(in.Path) == 0 {
+		a.Rows = []string{in.Group}
+		a.Columns = nil
+		a.Sort = Sort{}
+		return c.aggregate(in.Request, []Chart{a}, nil, false, false), nil
 	}
 	if a.Type == "line" {
 		a.Metrics = []string{a.Y}

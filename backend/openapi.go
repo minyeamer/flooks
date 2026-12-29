@@ -103,8 +103,9 @@ func openAPI() Row {
 	add("/trend", "post", "Daily scorecard values with optional compareStart", trend, Row{"type": "object", "properties": Row{"rows": array(point)}})
 	step := Row{"type": "object", "required": []string{"field", "value"}, "properties": Row{"field": str, "value": str}}
 	models["drill"] = Row{"allOf": []Row{ref("request"), {"type": "object", "required": []string{"charts", "path", "group"}, "properties": Row{
-		"charts": Row{"type": "array", "minItems": 1, "maxItems": 1, "items": str},
-		"path":   Row{"type": "array", "minItems": 1, "maxItems": 8, "items": step}, "group": str}}}}
+		"charts":    Row{"type": "array", "minItems": 1, "maxItems": 1, "items": str},
+		"breakdown": Row{"type": "boolean", "description": "Comparison tables only. An empty path returns all groups and the raw aggregate total."},
+		"path":      Row{"type": "array", "maxItems": 8, "items": step}, "group": str}}}}
 	add("/drill", "post", "Group a selected chart by a dashboard dimension", ref("drill"), Row{"type": "object", "properties": Row{"rows": array(obj), "more": Row{"type": "boolean"}}})
 	add("/values", "post", "List filter choices", ref("request"), array(obj))
 	add("/health", "get", "Check configuration", nil, obj)

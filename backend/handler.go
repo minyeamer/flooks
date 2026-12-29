@@ -208,6 +208,10 @@ func (s *Server) handle(w http.ResponseWriter, h *http.Request) {
 		if rows == nil {
 			rows = []Row{}
 		}
+		if in.Breakdown && len(in.Path) == 0 {
+			reply(Row{"rows": rows, "more": false})
+			return
+		}
 		reply(Row{"rows": rows[:min(len(rows), 100)], "more": len(rows) > 100})
 		return
 	}

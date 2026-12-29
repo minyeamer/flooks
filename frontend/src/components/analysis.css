@@ -94,33 +94,100 @@
   background: #e9efff;
   font-weight: 600;
 }
-.contributionGroups {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
-  gap: 24px;
-  padding: 14px 0;
+
+.periodComparison button.deltaLink {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 2px 0;
+  border: none;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
 }
-.contributionRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 26% auto;
+.periodComparison button.deltaLink:hover {
+  text-decoration-style: solid;
+}
+.bridgeSummary {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin: 10px 0;
+  margin: 10px 0 4px;
 }
-.contributionRow span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.bridgeSummary span {
+  font-size: 12px;
+  color: var(--muted, #536483);
 }
-.contributionRow div {
-  height: 9px;
-  border-radius: 3px;
-  background: #eff2f8;
+.contribution {
+  display: flex;
+  flex-direction: column;
 }
-.contributionRow b {
-  min-width: 94px;
+.contribution > :not(.bridgeScroll) {
+  flex: none;
+}
+.bridgeScroll {
+  min-height: 126px;
+  overflow: auto;
+  margin-top: 10px;
+  overscroll-behavior: contain;
+}
+.bridgeScroll table {
+  width: 100%;
+  font-size: 13px;
+  border-spacing: 0;
+}
+.bridgeScroll :is(td, th) {
   text-align: right;
-  font-weight: 500;
+  border-bottom: 1px solid var(--line, #e2e7f1);
+}
+.bridgeScroll tr > :first-child {
+  text-align: left;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  max-width: clamp(112px, 22vw, 290px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--surface, #fff);
+}
+.bridgeScroll :is(thead, tfoot) tr > *,
+.bridgeScroll tr[data-selected='true'] > td {
+  background: var(--raised, #eef3ff);
+  font-weight: 650;
+}
+.bridgeScroll :is(thead, tfoot) tr > * {
+  position: sticky;
+  z-index: 2;
+}
+.bridgeScroll thead th {
+  top: 0;
+}
+.bridgeScroll tfoot td {
+  bottom: 0;
+}
+.bridgeScroll :is(thead, tfoot) tr > :first-child {
+  z-index: 3;
+}
+.bridgeScroll em {
+  margin-right: 6px;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--accent, #3552ae);
+  background: var(--raised, #e8eeff);
+}
+.bridgeDelta {
+  position: relative;
+}
+.bridgeDelta i {
+  position: absolute;
+  top: 12%;
+  bottom: 12%;
+  right: 0;
+  background: currentColor;
+  opacity: 0.12;
+  border-radius: 3px;
 }
 @media (max-width: 1100px) {
   header:has(.analysisDialog) {
