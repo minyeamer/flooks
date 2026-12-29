@@ -87,7 +87,7 @@ func TestPostgresAlertTransitions(t *testing.T) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TEMP TABLE alert_rules(recipient text,scope text,kind text,threshold double precision,triggered boolean);
+	_, err = db.Exec(`CREATE TEMP TABLE alert_rules(recipient text,scope text,kind text,threshold double precision,triggered boolean DEFAULT false, PRIMARY KEY(recipient,scope,kind));
  CREATE TEMP TABLE notifications(recipient text,scope text,kind text);
  INSERT INTO alert_rules VALUES('a','chart/x','below',100,false),('b','chart/x','below',200,false);`)
 	if err != nil {
@@ -102,6 +102,29 @@ func TestPostgresAlertTransitions(t *testing.T) {
 	}
 	var total, recovered int
 	if err = db.QueryRow("SELECT count(*),count(*) FILTER(WHERE kind='below_recovered' AND recipient='a') FROM notifications").Scan(&total, &recovered); err != nil || total != 2 || recovered != 1 {
+		t.Fatal(err, total, recovered)
+	}
+
+	c.Charts["x"] = Chart{Type: "scorecard", Dataset: "ds"}
+	c.Datasets = map[string]Dataset{"ds": {Freshness: &Freshness{}}}
+	input := notificationInput{Action: "subscribe", Scope: "dataset/ds", Kind: "freshness"}
+	if _, err = alertSettings(db, c, "a", nil, input); err != denied {
+		t.Fatal("unexpected access", err)
+	}
+	if _, err = alertSettings(db, c, "a", map[string]int{"dataset/ds": 1}, input); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []quality{
+		{Status: "delayed", notify: true}, {Status: "delayed", notify: true},
+		{Status: "empty"}, {Status: "failed"}, {Status: "unknown", notify: true},
+		{Status: "normal"}, {Status: "delayed", notify: true},
+		{Status: "normal", notify: true}, {Status: "normal", notify: true},
+	} {
+		if err = a.checkAlerts(t.Context(), "a", c, Dashboard{Timezone: "Asia/Seoul"}, Row{"x": Row{"quality": q}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = db.QueryRow("SELECT count(*),count(*) FILTER(WHERE kind='freshness_recovered') FROM notifications WHERE scope='dataset/ds' AND recipient='a'").Scan(&total, &recovered); err != nil || total != 2 || recovered != 1 {
 		t.Fatal(err, total, recovered)
 	}
 }

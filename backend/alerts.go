@@ -22,9 +22,21 @@ func alertType(c *Config, a Chart) string {
 }
 func alertSettings(db *sql.DB, c *Config, user string, levels map[string]int, x notificationInput) (Row, error) {
 	if x.Action != "" {
-		id, ok := strings.CutPrefix(x.Scope, "chart/")
-		a, exists := c.Charts[id]
-		if !ok || !exists || levels[x.Scope] == 0 || x.Kind == "" || x.Kind != "failure" && alertType(c, a) != x.Kind {
+		kind, id, _ := strings.Cut(x.Scope, "/")
+		if levels[x.Scope] == 0 || !c.includes(kind, id) {
+			return nil, denied
+		}
+		switch kind {
+		case "dataset":
+			if x.Kind != "freshness" || x.Action == "subscribe" && c.Datasets[id].Freshness == nil {
+				return nil, denied
+			}
+			x.Threshold = 0
+		case "chart":
+			if x.Kind == "" || x.Kind != "failure" && alertType(c, c.Charts[id]) != x.Kind {
+				return nil, denied
+			}
+		default:
 			return nil, denied
 		}
 		if x.Action == "unsubscribe" {
@@ -44,6 +56,12 @@ func alertSettings(db *sql.DB, c *Config, user string, levels map[string]int, x 
 		key := "chart/" + id
 		if title, ok := notificationTitle(c, levels, key); ok {
 			options[key] = Row{"title": title, "type": alertType(c, a)}
+		}
+	}
+	for id, d := range c.Datasets {
+		key := "dataset/" + id
+		if title, ok := notificationTitle(c, levels, key); ok && d.Freshness != nil {
+			options[key] = Row{"title": title, "type": "freshness"}
 		}
 	}
 	rows, e := db.Query("SELECT scope,kind,threshold FROM alert_rules WHERE recipient=$1 ORDER BY scope,kind", user)
@@ -113,12 +131,17 @@ func (a *accounts) checkAlerts(ctx context.Context, user string, c *Config, d Da
 		if err = rows.Scan(&v.key, &v.kind, &v.threshold, &previous); err != nil {
 			return err
 		}
-		id := strings.TrimPrefix(v.key, "chart/")
-		r, ok := result[id].(Row)
-		if !ok || v.kind != "failure" && alertType(c, c.Charts[id]) != v.kind {
-			continue
+		var ok bool
+		if v.kind == "freshness" {
+			v.active, ok = freshnessCondition(c, strings.TrimPrefix(v.key, "dataset/"), result)
+		} else {
+			id := strings.TrimPrefix(v.key, "chart/")
+			r, found := result[id].(Row)
+			if !found || v.kind != "failure" && alertType(c, c.Charts[id]) != v.kind {
+				continue
+			}
+			v.active, ok = alertCondition(v.kind, v.threshold, r, today)
 		}
-		v.active, ok = alertCondition(v.kind, v.threshold, r, today)
 		if ok && v.active != previous {
 			changes = append(changes, v)
 		}
@@ -139,4 +162,30 @@ func (a *accounts) checkAlerts(ctx context.Context, user string, c *Config, d Da
 		}
 	}
 	return nil
+}
+
+// A current batch in any visible panel proves arrival. Empty, failed and
+// historical queries cannot resolve an outstanding incident.
+func freshnessCondition(c *Config, dataset string, results Row) (bool, bool) {
+	if c.Datasets[dataset].Freshness == nil {
+		return false, false
+	}
+	delayed := false
+	for id, raw := range results {
+		if c.Charts[id].Dataset != dataset {
+			continue
+		}
+		result, _ := raw.(Row)
+		q, ok := result["quality"].(quality)
+		if !ok || !q.notify {
+			continue
+		}
+		if q.Status == "normal" {
+			return false, true
+		}
+		if q.Status == "delayed" {
+			delayed = true
+		}
+	}
+	return delayed, delayed
 }

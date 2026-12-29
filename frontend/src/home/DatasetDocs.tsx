@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { noteKeys, metricNotes } from './datasetModel'
 import { link, type Entry } from './library'
+import FreshnessSettings from './FreshnessSettings'
 import { fieldUsage, planSync } from './dbt'
 import { connect, groups, notesPatch, readModels, type Model, type Catalog } from './catalog'
 import './catalog.css'
@@ -212,6 +213,11 @@ export default function DatasetDocs({
             )}
           </>
         )}
+        <FreshnessSettings
+          doc={doc}
+          editing={editing}
+          change={(freshness) => update({ freshness })}
+        />
         {doc.dbtModel && (
           <div className="dbtSummary">
             <b>dbt</b> <code>{doc.dbtModel}</code>

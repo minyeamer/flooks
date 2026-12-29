@@ -87,6 +87,11 @@ func load(root string) (*Config, error) {
 						return fmt.Errorf("invalid metrics.%s", k)
 					}
 				}
+				if d.Freshness != nil {
+					if err := d.Freshness.validate(d); err != nil {
+						return err
+					}
+				}
 				c.Datasets[d.Id] = d
 			case "charts":
 				var charts []json.RawMessage

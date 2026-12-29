@@ -9,7 +9,7 @@ export type Box = {
   height: number
 }
 export type Field = import('./home/datasetModel').FieldNotes & { label: string; format: string }
-export type Dataset = Pick<import('./home/catalog').Catalog, 'origin' | 'description' | 'dbtModel' | 'dbtDescription' | 'dbtParents' | 'dbtGeneratedAt'> & {
+export type Dataset = Pick<import('./home/catalog').Catalog, 'freshness' | 'origin' | 'description' | 'dbtModel' | 'dbtDescription' | 'dbtParents' | 'dbtGeneratedAt'> & {
   name: string
   dateField: string
   dimensions: Record<string, Field>
@@ -166,6 +166,12 @@ export type Selection = {
 }
 export type Row = Record<string, string | number | null>
 export type Result = {
+  quality?: {
+    status: 'normal' | 'delayed' | 'unknown' | 'empty' | 'failed'
+    reportDate?: string
+    collectedAt?: string
+    deadline?: string
+  }
   source?: string
   receivedAt?: string
   end?: string

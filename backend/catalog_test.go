@@ -9,6 +9,9 @@ import (
 func TestDatasetDocs(t *testing.T) {
 	c := &Config{Datasets: map[string]Dataset{"sales": {Sql: "private.sql", Metrics: map[string]Field{"total": {Label: "Total", Expression: "SUM(private)", Origin: "amount", Description: "Total sales"}}, DbtModel: "model.example.sales"}}}
 	for input, want := range map[string]bool{
+		`{"freshness":{"field":"stamp","expectedAt":"08:00","timezone":"UTC"}}`: true,
+		`{"freshness":null}`:               true,
+		`{"freshness":{"sql":"SELECT 1"}}`: false,
 		`{"dbtGeneratedAt":"2026-12-29T01:00:00Z","metrics":{"total":{"dbtType":"NUMERIC"}}}`:                               true,
 		`{"metrics":{"total":{"dbtType":{"expression":"COUNT(*)"}}}}`:                                                       false,
 		`{"metrics":{"total":{"numerator":"이익","denominator":"광고비","unit":"%","aggregation":"비율","aggregationNote":null}}}`: true,

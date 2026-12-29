@@ -5,6 +5,7 @@ import type { Config, Result } from '../types'
 import { applied, metricsFor } from '../utils/metricInfo'
 import { metricNotes, noteKeys } from '../home/datasetModel'
 import type { Job } from './usePanelData'
+import QualityInfo from './QualityInfo'
 import Modal from './Modal'
 import './metricDetails.css'
 
@@ -96,6 +97,9 @@ export default function MetricDetails({
               {format(result.value, c.format || field.format, c.decimals, c.columnStyles?.[id])}
             </strong>
           </p>
+        )}
+        {result && (
+          <QualityInfo result={result} dataset={ds} zone={config.dashboard.timezone} />
         )}
         <p>{field.description || '직접 작성한 설명이 없습니다.'}</p>
         <dl>

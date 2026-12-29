@@ -246,6 +246,12 @@ func datasetLabels(c *Config, op operation) bool {
 				return false
 			}
 			continue
+		case "freshness":
+			var f *Freshness
+			if decode(raw, &f) != nil {
+				return false
+			}
+			continue
 		case "dbtParents":
 			var parents []string
 			if json.Unmarshal(raw, &parents) != nil {

@@ -55,7 +55,7 @@ func (c *Config) drill(in drillInput) (Query, error) {
 	a.X = in.Group
 	a.Sort = Sort{}
 	a.Denominator = ""
-	q := c.build(in.Request, []Chart{a}, nil)
+	q := c.aggregate(in.Request, []Chart{a}, nil, false, false)
 	q.SQL += " ORDER BY 2 DESC, 1 LIMIT 101"
 	return q, nil
 }

@@ -25,6 +25,8 @@ const kinds: Record<string, string> = {
   grant: '권한 변경',
   remove: '권한 회수',
   transfer: '소유권 이전',
+  freshness: '수집 지연',
+  freshness_recovered: '수집 정상화',
   failure: '조회 실패',
   below: '목표 미달',
   stale: '데이터 갱신 지연',
@@ -262,6 +264,7 @@ function Subscriptions() {
     )
   if (!data) return <p>조회 중…</p>
   const extra = data.options[scope]?.type
+  const numeric = kind === 'below' || kind === 'stale'
   return (
     <>
       <p>
@@ -275,25 +278,26 @@ function Subscriptions() {
             action: 'subscribe',
             scope,
             kind,
-            threshold: kind === 'failure' ? 0 : Number(threshold),
+            threshold: numeric ? Number(threshold) : 0,
           })
         }}
       >
         <label>
-          차트
+          알림 대상
           <select
             required
             value={scope}
             onChange={(e) => {
               choose(e.target.value)
-              select('failure')
+              select(e.target.value.startsWith('dataset/') ? 'freshness' : 'failure')
               value('')
             }}
           >
-            <option value="">차트 선택</option>
+            <option value="">차트 또는 데이터셋 선택</option>
             {Object.entries(data.options).map(([key, v]) => (
               <option key={key} value={key}>
-                {v.title} · {key.slice(6)}
+                {v.type === 'freshness' ? '데이터셋 · ' : ''}
+                {v.title} · {key.split('/')[1]}
               </option>
             ))}
           </select>
@@ -307,11 +311,11 @@ function Subscriptions() {
               value('')
             }}
           >
-            <option value="failure">조회 실패</option>
+            {extra !== 'freshness' && <option value="failure">조회 실패</option>}
             {extra && <option value={extra}>{kinds[extra]}</option>}
           </select>
         </label>
-        {kind !== 'failure' && (
+        {numeric && (
           <label>
             {kind === 'below' ? '목표값 미만 (원본 단위)' : '오늘 기준 경과 일수 초과'}
             <input
@@ -332,10 +336,12 @@ function Subscriptions() {
       {data.rules.map((r) => (
         <div className="inboxItem" key={r.scope + r.kind}>
           <div>
-            {data.options[r.scope].title} · {r.scope.slice(6)}
+            {data.options[r.scope].title} · {r.scope.split('/')[1]}
             <br />
             {kinds[r.kind]}{' '}
-            {r.kind === 'failure' ? '' : r.threshold + (r.kind === 'stale' ? '일' : '')}
+            {r.kind === 'failure' || r.kind === 'freshness'
+              ? ''
+              : r.threshold + (r.kind === 'stale' ? '일' : '')}
           </div>
           <button disabled={busy} onClick={() => load({ ...r, action: 'unsubscribe' })}>
             해제

@@ -3,9 +3,11 @@
   "name": "가상 재고",
   "sql": "inventory.sql",
   "dateField": "snapshot_day",
+  "freshness": {"field": "collected_at", "timezone": "Asia/Seoul", "expectedAt": "09:00", "dayOffset": 0, "graceMinutes": 30},
   "parameters": {"slot": 1},
   "dimensions": {
     "snapshot_day": {"label": "조회일", "type": "date"},
+    "collected_at": {"label": "수집 시각", "type": "datetime"},
     "item_name": {"label": "품목", "type": "string"},
     "lot_name": {"label": "로트", "type": "string"},
     "expiry": {"label": "소비기한", "type": "date"}

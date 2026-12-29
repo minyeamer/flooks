@@ -1,6 +1,14 @@
 import { noteKeys, type FieldNotes } from './datasetModel.ts'
 
+export type Freshness = {
+  field: string
+  timezone: string
+  expectedAt: string
+  dayOffset: number
+  graceMinutes: number
+}
 export type Catalog = {
+  freshness?: Freshness
   description?: string
   origin?: string
   dbtModel?: string
@@ -92,6 +100,7 @@ export function connect(doc: Catalog, model?: Model) {
 
 export function notesPatch(doc: Catalog) {
   const patch: Record<string, unknown> = {
+    freshness: doc.freshness || null,
     description: doc.description?.trim() || null,
     origin: doc.origin?.trim() || null,
     dbtModel: doc.dbtModel || null,

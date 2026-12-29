@@ -19,12 +19,13 @@ type Field struct {
 }
 
 type Dataset struct {
-	Description    string   `json:"description,omitempty"`
-	Origin         string   `json:"origin,omitempty"`
-	DbtGeneratedAt string   `json:"dbtGeneratedAt,omitempty"`
-	DbtModel       string   `json:"dbtModel,omitempty"`
-	DbtDescription string   `json:"dbtDescription,omitempty"`
-	DbtParents     []string `json:"dbtParents,omitempty"`
+	Freshness      *Freshness `json:"freshness,omitempty"`
+	Description    string     `json:"description,omitempty"`
+	Origin         string     `json:"origin,omitempty"`
+	DbtGeneratedAt string     `json:"dbtGeneratedAt,omitempty"`
+	DbtModel       string     `json:"dbtModel,omitempty"`
+	DbtDescription string     `json:"dbtDescription,omitempty"`
+	DbtParents     []string   `json:"dbtParents,omitempty"`
 	source         string
 	Parameters     map[string]int64 `json:"parameters,omitempty"`
 	Id             string           `json:"id"`

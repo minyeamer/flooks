@@ -1,3 +1,4 @@
+import QualityInfo, { statusLabel } from './QualityInfo'
 import Modal from './Modal'
 import { useRef, useState } from 'react'
 import type { Config, Result } from '../types'
@@ -44,15 +45,47 @@ export function PanelInfo({
   const key = job.key.replace(/:compare$/, '')
   const main = jobs.find((j) => j.key === key) ?? job
   const paired = jobs.find((j) => j.key === key + ':compare')
+  const warnings = new Map<string, number>()
+  jobs.forEach((j, i) => {
+    const report = data[j.key]?.quality
+    if (!report) return
+    const dataset = config.charts[j.chart].dataset
+    if (
+      d.datePicker.single &&
+      report.reportDate &&
+      report.reportDate !== j.selection.dateRange.start
+    ) {
+      warnings.set(
+        (config.datasets[dataset].name || dataset) +
+          ' · 요청일 ' +
+          j.selection.dateRange.start +
+          ' → 기준일 ' +
+          report.reportDate,
+        i,
+      )
+    } else if (report.status === 'delayed')
+      warnings.set((config.datasets[dataset].name || dataset) + ' · 수집 지연', i)
+  })
   return (
     <>
-      <button onClick={() => ref.current?.showModal()}>조회 정보</button>
+      <button aria-label="조회 정보" onClick={() => ref.current?.showModal()}>
+        조회 정보
+        {warnings.size > 0 && (
+          <span className="qualityDot" aria-hidden="true">
+            !
+          </span>
+        )}
+      </button>
       <Modal manual className="analysisDialog" ref={ref} aria-label="조회 정보">
         <div className="analysisHead">
           <h2>패널별 조회 정보</h2>
           <button onClick={() => ref.current?.close()}>닫기</button>
         </div>
-        <small>화면 빌드 · {new URL(import.meta.url).pathname.split('/').pop()}</small>
+        {[...warnings].map(([text, i]) => (
+          <button className="qualityWarning" key={text} onClick={() => choose(i)}>
+            {text} ↗
+          </button>
+        ))}
         <select
           aria-label="조회 패널"
           value={index}
@@ -61,6 +94,7 @@ export function PanelInfo({
           {jobs.map((j, i) => (
             <option key={j.key} value={i}>
               {i + 1}. {label(j)}
+              {data[j.key] && ' · ' + statusLabel(data[j.key])}
             </option>
           ))}
         </select>
@@ -80,23 +114,11 @@ export function PanelInfo({
           </p>
         )}
         {result?.comparisonDates && <p>비교 · {result.comparisonDates}</p>}
-        <p>
-          {!result
-            ? pending(job.key.replace(/:compare$/, ''))
-              ? '화면에 표시되면 조회합니다'
-              : '조회 중…'
-            : result.error
-              ? '조회 실패'
-              : result.receivedAt
-                ? new Date(result.receivedAt).toLocaleString('ko-KR', {
-                    timeZone: d.timezone,
-                  }) +
-                  ' (' +
-                  d.timezone +
-                  ') · ' +
-                  result.source
-                : '조회 기록 없음'}
-        </p>
+        {result ? (
+          <QualityInfo result={result} dataset={ds} zone={d.timezone} />
+        ) : (
+          <p>{pending(key) ? '화면에 표시되면 조회합니다' : '조회 중…'}</p>
+        )}
         <h3>적용 조건</h3>
         {conditions.length ? (
           conditions.map(({ field, operator, value }, i) => (
@@ -107,6 +129,7 @@ export function PanelInfo({
         ) : (
           <p>추가 조건 없음</p>
         )}
+        <small>화면 빌드 · {new URL(import.meta.url).pathname.split('/').pop()}</small>
       </Modal>
     </>
   )

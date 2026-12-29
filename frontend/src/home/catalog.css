@@ -148,3 +148,15 @@
   min-width: 0;
   max-width: 100%;
 }
+.freshSettings > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.freshSettings label {
+  min-width: 0;
+}
+.freshSettings :is(select, input) {
+  width: 100%;
+}

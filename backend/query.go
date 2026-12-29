@@ -95,7 +95,7 @@ func (r Request) validate(c *Config) error {
 
 // 같은 데이터셋과 필터를 사용하는 카드들을 한 쿼리에서 계산한다.
 func (c *Config) build(r Request, charts []Chart, option *Filter) Query {
-	return c.aggregate(r, charts, option, false)
+	return c.aggregate(r, charts, option, false, option == nil)
 }
 
 // 일별 조회도 카드의 필터와 지표 계산식을 그대로 사용한다.
@@ -108,10 +108,10 @@ func (c *Config) trend(r Request) (Query, error) {
 	if a.Type != "scorecard" || a.TimeRange.Mode != "" || !d.hasEnd() || d.Dimensions[d.DateField].Type != "date" {
 		return Query{}, fmt.Errorf("expected a scorecard with a date dimension")
 	}
-	return c.aggregate(r, []Chart{a}, nil, true), nil
+	return c.aggregate(r, []Chart{a}, nil, true, false), nil
 }
 
-func (c *Config) aggregate(r Request, charts []Chart, option *Filter, daily bool) Query {
+func (c *Config) aggregate(r Request, charts []Chart, option *Filter, daily, metadata bool) Query {
 	a := charts[0]
 	d := c.Datasets[a.Dataset]
 	q := Query{}
@@ -260,6 +260,9 @@ func (c *Config) aggregate(r Request, charts []Chart, option *Filter, daily bool
 			cols = append(cols, depth+" AS _depth")
 			suffix = " GROUP BY GROUPING SETS (" + strings.Join(sets, ",") + ")"
 		}
+	}
+	if metadata {
+		cols = append(cols, d.qualityColumns(charts)...)
 	}
 	if separate {
 		metrics := strings.Join(cols[1:], ", ")

@@ -1,0 +1,68 @@
+.qualityInfo {
+  margin: 14px 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: var(--raised, #f2f5fc);
+  color: var(--ink, #253455);
+  font-size: 14px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.qualityInfo > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+  margin-bottom: 7px;
+}
+.qualityInfo span,
+.qualityInfo small {
+  color: var(--muted, #55647d);
+}
+.qualityInfo strong {
+  display: inline-block;
+  font-size: 13px;
+  border-radius: 12px;
+  padding: 2px 9px;
+  color: var(--accent, #4055b8);
+  background: var(--surface, white);
+}
+.qualityInfo[data-status='normal'] strong {
+  color: #12634c;
+  background: #d6f6e9;
+}
+.qualityInfo:is([data-status='failed'], [data-status='delayed']) strong,
+.analysisDialog .qualityWarning {
+  background: #ffedcf;
+  color: #873f09;
+}
+[data-theme='dark'] .qualityInfo[data-status='normal'] strong {
+  color: #97ebca;
+  background: #143e38;
+}
+[data-theme='dark'] .qualityInfo:is([data-status='failed'], [data-status='delayed']) strong,
+[data-theme='dark'] .analysisDialog button.qualityWarning {
+  background: #503523;
+  color: #ffd59c;
+}
+.analysisDialog button.qualityWarning {
+  display: block;
+  width: 100%;
+  white-space: normal;
+  text-align: left;
+  padding: 10px;
+  margin: 5px 0;
+  border-radius: 8px;
+}
+.qualityDot {
+  display: inline-block;
+  background: #f7bb59;
+  color: #422408;
+  text-align: center;
+  width: 16px;
+  line-height: 16px;
+  border-radius: 50%;
+  margin-left: 4px;
+  font-weight: 800;
+}

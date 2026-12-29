@@ -264,14 +264,20 @@ func (s *Server) query(ctx context.Context, c *Config, r Request) Row {
 			info := execution{Source: "Flooks cache / shared"}
 			rows, err := s.store.measured(ctx, q, r.Refresh, &info)
 			received := time.Now().UTC()
+			ds := c.Datasets[group[0].Dataset]
+			requested := r.DateRange.End
+			if !ds.hasEnd() {
+				requested = r.DateRange.Start
+			}
+			observation := ds.observation(group, rows, requested, received)
 			mu.Lock()
 			defer mu.Unlock()
 			for _, a := range group {
 				if err != nil {
-					out[a.Id] = Row{"error": err.Error()}
+					out[a.Id] = Row{"error": err.Error(), "receivedAt": received, "quality": quality{Status: "failed"}}
 					continue
 				}
-				v := Row{"source": info.Source, "receivedAt": received}
+				v := Row{"source": info.Source, "receivedAt": received, "quality": observation}
 				out[a.Id] = v
 				if a.Type != "scorecard" {
 					v["rows"], v["end"] = rows, r.DateRange.End

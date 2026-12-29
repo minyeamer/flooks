@@ -8,6 +8,18 @@
     "name": { "type": "string" },
     "description": { "type": "string" },
     "origin": { "type": "string" },
+    "freshness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["field", "timezone", "expectedAt"],
+      "properties": {
+        "field": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z_0-9]*$" },
+        "timezone": { "type": "string", "minLength": 1 },
+        "expectedAt": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "dayOffset": { "enum": [0, 1] },
+        "graceMinutes": { "type": "integer", "minimum": 0, "maximum": 1440 }
+      }
+    },
     "dbtGeneratedAt": { "type": "string", "format": "date-time" },
     "dbtModel": { "type": "string" },
     "dbtDescription": { "type": "string" },

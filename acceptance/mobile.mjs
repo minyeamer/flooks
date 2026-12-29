@@ -114,6 +114,19 @@ async function run(engine, name, profile, theme) {
         const q = request.postDataJSON()
         run.queries.push(q.charts)
         const data = results(q)
+        if (q.dashboard === 'inventory')
+          for (const r of Object.values(data)) {
+            const prior = new Date(Date.parse(q.dateRange.start) - 86400000)
+              .toISOString()
+              .slice(0, 10)
+            r.quality = {
+              status: 'delayed',
+              reportDate: prior,
+              collectedAt: prior + 'T08:00:00+09:00',
+              deadline: q.dateRange.start + 'T09:30:00+09:00',
+            }
+            r.receivedAt = q.dateRange.start + 'T10:00:00+09:00'
+          }
         const shops = ['서울점', '부산점', '광주점', '인천점', '대전점', '제주점']
         const dates = Array.from({ length: 12 }, (_, i) => '2026-12-' + (10 + i))
         if (data.compare_daily)
@@ -303,6 +316,19 @@ async function run(engine, name, profile, theme) {
       await ready('[data-card=true] div[title]')
       await sweep(id)
       await capture(id)
+      if (id === 'inventory' && name === 'chrome') {
+        await size(1440, 900, id)
+        await p.getByRole('button', { name: '조회 정보', exact: true }).click()
+        await click('.qualityWarning')
+        await ready('.qualityInfo[data-status="delayed"]')
+        const warning = await p.locator('.qualityWarning').innerText()
+        const [, start, report] = warning.match(/요청일 (\S+) → 기준일 (\S+)/)
+        assert.equal(Date.parse(start) - Date.parse(report), 86400000)
+        assert.ok((await p.locator('.qualityInfo').innerText()).includes(report))
+        await capture('freshness')
+        await p.keyboard.press('Escape')
+        await size(390, 844, id)
+      }
       if (id === 'sales_summary') {
         if (name === 'chrome') {
           await size(1440, 900, id)
@@ -583,6 +609,9 @@ async function run(engine, name, profile, theme) {
       editing = true
       await p.goto(origin + '/?home=dataset&id=sales')
       await button('문서 편집').click()
+      await click('.freshSettings summary')
+      await p.getByLabel('원본 수집 시각 필드').selectOption('order_date')
+      await p.getByLabel('허용 지연 (분)').fill('45')
       const id = 'model.example.sales'
       const node = {
         unique_id: id,
@@ -608,6 +637,8 @@ async function run(engine, name, profile, theme) {
       await capture('catalog-edit')
       await Promise.all([p.waitForResponse('**/api/v1/batch'), button('문서 저장').click()])
       const notes = savedNotes.operations[0].data
+      assert.equal(notes.freshness.field, 'order_date')
+      assert.equal(notes.freshness.graceMinutes, 45)
       assert.equal(notes.dbtModel, id)
       assert.equal(notes.dimensions.shop.dbtDescription, '판매 채널')
       assert.equal(notes.dimensions.shop.dbtType, 'STRING')
