@@ -44,6 +44,9 @@ func main() {
 		log.Fatal(e)
 	}
 	s.accounts = auth
+	if auth != nil {
+		go s.scheduleLoop()
+	}
 	if auth != nil && localMailbox() {
 		go auth.signupMail()
 	}

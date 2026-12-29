@@ -92,6 +92,7 @@ async function run(engine, name, profile, theme) {
       checks: 0,
     }
     report.runs.push(run)
+    let scheduled
     let catalogEditor = false,
       savedNotes,
       editing = false,
@@ -108,7 +109,18 @@ async function run(engine, name, profile, theme) {
           user: { email: 'mobile@example.test', role: editing ? 'editor' : 'viewer' },
           level: editing ? 2 : 1,
         })
-      if (path === 'notifications') return send({ items: [], next: '', unread: 0 })
+      if (path === 'notifications' && url.searchParams.has('schedules')) {
+        if (request.method() === 'POST') scheduled = request.postDataJSON().schedule
+        return send({ options: { payment_amount: ['shop'] }, schedule: scheduled,
+          next: scheduled && '2026-12-31T00:00:00Z' })
+      }
+      if (path === 'notifications') return send({
+        items: scheduled ? [{ id: '99', kind: 'briefing', scope: 'dashboard/sales_summary',
+          title: '가상 매출', createdAt: '2026-12-30T00:00:00Z',
+          briefing: { day: '2026-12-29', label: '결제금액', value: 12000, previous: 11000,
+            group: '쇼핑몰', changes: [{ label: '온라인몰', delta: 1000 }], filters: scheduled.filters },
+        }] : [], next: '', unread: 0,
+      })
       if (path === 'auth/tokens' || path === 'values') return send([])
       if (path === 'drill') {
         const q = request.postDataJSON()
@@ -714,6 +726,31 @@ async function run(engine, name, profile, theme) {
         button('새 버전으로 복원').click(),
       ])
       assert.deepEqual((await fixture(path)).json, original)
+
+      await p.setViewportSize({ width: 1440, height: 900 })
+      await p.goto(origin + '/?dashboard=sales_summary&shop=' + encodeURIComponent('온라인몰'))
+      await button('저장된 보기').click()
+      await click('.briefSettings summary')
+      await p.getByLabel('일별 예산 (MiB)').fill('3072')
+      await button('현재 조건으로 예약').click()
+      await ready('.briefNext')
+      assert.deepEqual(scheduled.filters.shop, ['온라인몰'])
+      assert.equal(scheduled.dailyMiB, 3072)
+      assert.deepEqual(scheduled.days, [1, 2, 3, 4, 5])
+      await capture('brief-settings')
+      await p.keyboard.press('Escape')
+      await click('.bell')
+      await ready('.briefBody')
+      assert.match(await p.locator('.briefBody').innerText(), /온라인몰.*1,000/)
+      await capture('brief-inbox')
+      await click('.inboxTarget')
+      await p.waitForURL('**/*start=2026-12-29*')
+      assert.equal(new URL(p.url()).searchParams.get('shop'), '온라인몰')
+      await button('저장된 보기').click()
+      await click('.briefSettings summary')
+      await button('예약 해제').click()
+      await p.getByText('예약을 해제했습니다.').waitFor()
+      assert.equal(scheduled, undefined)
     }
     console.log(name, theme, run.checks, report.failures.slice(0, 5))
   } finally {

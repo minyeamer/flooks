@@ -88,6 +88,9 @@ func alertCondition(kind string, threshold float64, result Row, today string) (b
 	if kind == "failure" {
 		return result["error"] != nil, true
 	}
+	if q, ok := result["quality"].(quality); ok && kind == "below" && q.Status == "delayed" {
+		return false, false
+	}
 	if result["error"] != nil || result["value"] == nil {
 		return false, false
 	}

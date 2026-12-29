@@ -1,5 +1,7 @@
+import Briefing from './Briefing'
+import { AccountContext } from '../Profile'
 import Modal from './Modal'
-import { createContext, useRef, useState } from 'react'
+import { useContext, createContext, useRef, useState } from 'react'
 import { readList, storeList } from '../home/library'
 import {
   dashboardLink,
@@ -41,6 +43,7 @@ export function Views({
   protect: (id: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const account = useContext(AccountContext)
   const d = config.dashboard
   const [list, set] = useState(() => saved(d.id))
   const [name, rename] = useState('')
@@ -136,6 +139,7 @@ export function Views({
             특정 날짜 선택이나 직접 지정한 비교일을 해제하면 상대 기간을 사용할 수 있습니다.
           </p>
         )}
+        {account.enabled && <Briefing config={config} state={state} />}
         {list.map((v) => (
           <div className="analysisLine" key={v.id}>
             <div>

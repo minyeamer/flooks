@@ -60,6 +60,7 @@ func TestAlertConditions(t *testing.T) {
 		active, valid bool
 	}{
 		{"below", Row{"value": 0}, true, true},
+		{"below", Row{"value": 0, "quality": quality{Status: "delayed"}}, false, false},
 		{"below", Row{"value": 2}, false, true},
 		{"below", Row{"value": nil}, false, false},
 		{"below", Row{"error": "timeout"}, false, false},

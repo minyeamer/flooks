@@ -4,7 +4,20 @@ import { api } from './api'
 import Modal from './components/Modal'
 import './notifications.css'
 
+type Brief = {
+  chart: string
+  day: string
+  filters: Record<string, string[]>
+  value?: number
+  previous?: number
+  reason?: string
+  changes?: { label: string; delta: number }[]
+  label: string
+  group: string
+  format: string
+}
 type Notice = {
+  briefing?: Brief
   id: string
   kind: string
   scope?: string
@@ -19,6 +32,7 @@ type Page = { items: Notice[]; next: string }
 type Rule = { scope: string; kind: string; threshold: number }
 type Settings = { options: Record<string, { title: string; type: string }>; rules: Rule[] }
 const kinds: Record<string, string> = {
+  briefing: '개인 브리핑',
   request: '권한 요청',
   approve: '권한 요청 승인',
   reject: '권한 요청 거절',
@@ -43,9 +57,43 @@ function description(n: Notice) {
   const label = (n.signup && signup[n.kind]) || kinds[n.kind]
   return label + (n.level ? ' · ' + ['', '뷰어', '편집자', '관리자', '소유자'][n.level] : '')
 }
+function BriefBody({ b }: { b: Brief }) {
+  const num = (x: number, signed = false) =>
+    (signed && x > 0 ? '+' : '') +
+    (b.format === 'percent'
+      ? (100 * x).toLocaleString('ko-KR', { maximumFractionDigits: 2 }) + (signed ? '%p' : '%')
+      : x.toLocaleString('ko-KR'))
+  return (
+    <span className="briefBody">
+      {[
+        b.day + ' · ' + b.label,
+        b.reason ??
+          (b.value != null
+            ? num(b.value) +
+              (b.previous != null
+                ? '  (전일 대비 ' + num(b.value - b.previous, true) + ')'
+                : '')
+            : ''),
+        ...(b.changes?.length
+          ? [
+              b.group + ' 변동 상위',
+              ...b.changes.map((item) => item.label + '  ' + num(item.delta, true)),
+            ]
+          : []),
+      ].join('\n')}
+    </span>
+  )
+}
 function link(n: Notice) {
   if (!n.scope) return
   const [kind, id] = n.scope.split('/')
+  if (n.briefing) {
+    const { day, filters } = n.briefing
+    const p = new URLSearchParams({ dashboard: id, start: day, end: day })
+    for (const [k, values] of Object.entries(filters))
+      for (const v of values.length ? values : ['']) p.append(k, v)
+    return '?' + p
+  }
   if (n.kind === 'request' || kind === 'group')
     return '?home=access&target=' + encodeURIComponent(n.scope)
   return kind === 'dashboard'
@@ -209,6 +257,7 @@ export default function Notifications() {
                           ? (n.signup ? '기본 그룹' : n.title || n.scope) + ' ↗'
                           : '현재 접근할 수 없는 항목'}
                       </span>
+                      {n.briefing && <BriefBody b={n.briefing} />}
                       <time>{new Date(n.createdAt).toLocaleString('ko-KR')}</time>
                     </button>
                     {!n.readAt && (

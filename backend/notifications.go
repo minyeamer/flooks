@@ -56,6 +56,11 @@ func localMailbox() bool {
 
 func (d directory) notify(tx *sql.Tx, event int64, key, action, subject string, before, after auditState) error {
 	if action == "delete" {
+		if id, ok := strings.CutPrefix(key, "dashboard/"); ok {
+			if _, err := tx.Exec("DELETE FROM briefings WHERE dashboard=$1", id); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec("DELETE FROM alert_rules WHERE scope=$1", key); err != nil {
 			return err
 		}
@@ -100,11 +105,12 @@ func (a *accounts) signupMail() {
 }
 
 type notificationInput struct {
-	Action    string  `json:"action"`
-	ID        string  `json:"id"`
-	Scope     string  `json:"scope"`
-	Kind      string  `json:"kind"`
-	Threshold float64 `json:"threshold"`
+	Schedule  *schedule `json:"schedule"`
+	Action    string    `json:"action"`
+	ID        string    `json:"id"`
+	Scope     string    `json:"scope"`
+	Kind      string    `json:"kind"`
+	Threshold float64   `json:"threshold"`
 }
 
 func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +127,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 	db := s.accounts.db
 	var input notificationInput
 	if r.Method == "POST" {
-		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 128<<10))
 		if err != nil || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || decode(raw, &input) != nil || input.Action == "" {
 			fail(400)
 			return
@@ -164,6 +170,19 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	levels := d.effective(c, user)
+	if id := r.URL.Query().Get("schedules"); id != "" {
+		result, err := scheduleSettings(db, c, user, id, levels, input)
+		if err == denied {
+			fail(403)
+			return
+		}
+		if err != nil {
+			fail(503)
+			return
+		}
+		send(result)
+		return
+	}
 	if input.Action == "subscribe" || input.Action == "unsubscribe" || r.Method == "GET" && r.URL.Query().Has("rules") {
 		result, err := alertSettings(db, c, user, levels, input)
 		if err == denied {
@@ -200,7 +219,7 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	rows, err := db.Query(`SELECT id,scope,kind,level,created_at,read_at,
+	rows, err := db.Query(`SELECT id,scope,kind,level,created_at,read_at,briefing,
  CASE WHEN kind='request' THEN (SELECT subject FROM access_events WHERE access_events.id=notifications.event_id) END
  FROM notifications
  WHERE recipient=$1 AND ($2::bigint=0 OR id=$2) AND ($3::bigint=0 OR id<$3) ORDER BY id DESC LIMIT 31`, user, id, before)
@@ -221,12 +240,19 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		var created time.Time
 		var read *time.Time
 		var requester *string
-		if rows.Scan(&id, &key, &kind, &level, &created, &read, &requester) != nil {
+		var brief []byte
+		if rows.Scan(&id, &key, &kind, &level, &created, &read, &brief, &requester) != nil {
 			fail(503)
 			return
 		}
 		item := Row{"id": strconv.FormatInt(id, 10), "kind": kind, "level": level, "createdAt": created, "readAt": read, "signup": key == everyone}
 		if title, ok := notificationTitle(c, levels, key); ok && (kind != "request" || d.role(key, user) >= max(level, d[key].Limits["approve"])) {
+			if kind == "briefing" {
+				var b briefing
+				if json.Unmarshal(brief, &b) == nil && levels["chart/"+b.Chart] > 0 && levels["dataset/"+b.Dataset] > 0 && c.Charts[b.Chart].Dataset == b.Dataset {
+					item["briefing"] = b
+				}
+			}
 			item["title"] = title
 			item["scope"] = key
 			if requester != nil && d[key].Requests[*requester] == level {
