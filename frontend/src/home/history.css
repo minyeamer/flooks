@@ -1,0 +1,76 @@
+.manage.versions {
+  width: min(780px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.versions nav,
+.versions .versionActions {
+  display: flex;
+  gap: 8px;
+  overflow: auto;
+  padding: 4px 0;
+}
+.versions nav {
+  margin-top: 14px;
+}
+.versions nav button {
+  flex: none;
+  text-align: left;
+  max-width: 240px;
+}
+.versions time {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.library .versions nav button[aria-pressed='true'] {
+  border-color: var(--accent, #4055c5);
+  color: var(--accent, #4055c5);
+  background: var(--raised, #edf2ff);
+}
+.versions .diff {
+  max-height: 38dvh;
+  overflow: auto;
+  border: 1px solid var(--border, #dce2ee);
+  border-radius: 10px;
+  margin-top: 14px;
+}
+.versions .diff > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.versions .diff > div:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--raised, #edf2ff);
+}
+.versions .diff :is(b, code, span, p) {
+  padding: 10px 12px;
+  white-space: pre-wrap;
+}
+.versions .diff code {
+  grid-column: 1/-1;
+  background: var(--raised, #f5f7fc);
+  color: var(--muted, #51617d);
+}
+.versions .diff span:last-child {
+  background: #29ac820f;
+  border-left: 1px solid var(--border, #dce2ee);
+}
+.versions .versionActions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.versions [role='alert'] {
+  color: var(--increase, #b73045);
+}
+@media (max-width: 540px) {
+  .manage.versions {
+    padding: 14px;
+  }
+  .library .versions button {
+    padding: 10px;
+  }
+}

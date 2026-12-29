@@ -64,6 +64,21 @@ resource는 단수형 dataset, chart, dashboard입니다. action은 create, repl
 
 동시 변경을 방지하려면 읽을 때 받은 ETag를 If-Match로 보내세요. 일괄 요청은 본문의 revision으로도 전달할 수 있습니다. UI는 항상 revision을 보냅니다. 409 충돌이면 최신 원문을 다시 읽고 변경을 검토하세요. 요청 오류의 error 필드에는 원인이 표시됩니다. 검증 오류는 400, 잘못된 토큰은 401, 권한 부족은 403, 없는 리소스는 404입니다.
 
+## 변경 이력과 복원
+
+편집 권한으로 `GET /api/v1/charts/{id}?view=history`를 호출합니다. `dashboards`와 `datasets`도 같은 방식입니다. 응답에는 현재 설정 `current`, 최신 구성 해시 `revision`, 현재 참조 목록 `affected`, 최신순 `versions`가 있습니다. 같은 저장에서 변경한 항목은 저장 ID를 공유합니다. 데이터셋 SQL과 계산식은 SQL 편집 권한이 있을 때만 반환합니다.
+
+`POST /api/v1/batch`에 다음 형식으로 단일 작업을 보내면 해당 저장 **직전** 상태가 새 버전이 됩니다. `revision` 또는 `If-Match`가 필요하며 충돌 시 409를 반환합니다. 먼저 `/api/v1/validate`로 검사할 수 있습니다.
+
+```json
+{
+  "revision": "현재 구성 해시",
+  "operations": [
+    {"resource":"chart","id":"payment_amount","action":"restore","data":{"version":"저장 ID"}}
+  ]
+}
+```
+
 ## 데이터셋과 SQL
 
 데이터셋 변경에는 편집 모드와 FLOOKS_DATASET_WRITE=1 설정이 필요합니다. 이메일 로그인 환경에서는 관리자 세션 또는 관리자 개인 토큰을 사용합니다. 계정 관리가 꺼진 환경에서는 서버에 FLOOKS_API_TOKEN을 설정하고 해당 토큰을 제공해야 합니다. SQL 및 집계식 변경은 서비스 계정 권한으로 실행될 수 있으므로 신뢰하는 환경에서만 잠시 켜세요. 일반 읽기에서는 SQL 파일명과 지표 식을 비웁니다.

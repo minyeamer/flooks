@@ -225,7 +225,7 @@ func (s *Server) edit(w http.ResponseWriter, r *http.Request, id string) {
 		send(200, s.query(ctx, cfg, *q))
 		return
 	}
-	if err = saveFiles("config", rev, changes); errors.Is(err, conflict) {
+	if err = saveFiles("config", rev, changes, author(r), ""); errors.Is(err, conflict) {
 		fail(409, err.Error())
 		return
 	} else if err != nil {

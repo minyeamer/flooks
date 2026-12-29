@@ -132,6 +132,15 @@ func recoverSave(root string) error {
 		return err
 	}
 	for k, v := range backup {
+		if v == nil && historyPath.MatchString(k) {
+			if _, err = historyFolder(root); err != nil {
+				return err
+			}
+			if err = os.Remove(filepath.Join(root, k)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			continue
+		}
 		dataset := strings.HasPrefix(k, "datasets/")
 		doc := dataset || strings.HasPrefix(k, "charts/") || strings.HasPrefix(k, "dashboards/")
 		if !fs.ValidPath(k) || !doc || (filepath.Ext(k) != ".json" && !(dataset && filepath.Ext(k) == ".sql")) {
@@ -154,7 +163,7 @@ func recoverSave(root string) error {
 
 var conflict = errors.New("configuration changed on disk")
 
-func saveFiles(root, revision string, changes files) error {
+func saveFiles(root, revision string, changes files, actor, restored string) error {
 	old, current, err := snapshot(root)
 	if err != nil {
 		return err
@@ -164,6 +173,10 @@ func saveFiles(root, revision string, changes files) error {
 	}
 	if len(changes) == 0 {
 		return nil
+	}
+	changes, err = recordChanges(root, old, changes, actor, restored)
+	if err != nil {
+		return err
 	}
 	backup := files{}
 	for k := range changes {

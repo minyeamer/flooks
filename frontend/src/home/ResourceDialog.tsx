@@ -1,3 +1,4 @@
+import VersionHistory from './VersionHistory'
 import DatasetDocs from './DatasetDocs'
 import Modal from '../components/Modal'
 import { OwnerSelect } from '../Access'
@@ -57,6 +58,7 @@ export default function ResourceDialog({
   authorize,
   close,
 }: Props) {
+  const [history, showHistory] = useState(false)
   const [mode, change] = useState(action)
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
@@ -224,6 +226,29 @@ export default function ResourceDialog({
                 데이터셋 문서 · {lib.datasets[entry.data.dataset]?.name || entry.data.dataset} ↗
               </a>
             </p>
+          )}
+          {lib.editor && level >= 2 && (
+            <button
+              disabled={busy}
+              onClick={() => {
+                if (changed.current) {
+                  fail('편집 중인 내용을 먼저 저장하거나 취소하세요.')
+                  return
+                }
+                showHistory(true)
+              }}
+            >
+              변경 이력
+            </button>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {history && (
+            <VersionHistory
+              entry={entry}
+              entries={lib.entries}
+              token={token}
+              close={() => showHistory(false)}
+            />
           )}
           {documenting && (
             <DatasetDocs

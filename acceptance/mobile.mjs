@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { chromium, webkit, devices } from 'playwright-core'
 
-const origin = 'http://127.0.0.1:5740'
+const origin = 'http://127.0.0.1:' + (process.env.FLOOKS_TEST_PORT || '5740')
 const api = process.env.FIXTURES
 assert.match(api || '', /^http:\/\/127\.0\.0\.1:\d+$/)
 const output =
@@ -142,7 +142,7 @@ async function run(engine, name, profile, theme) {
         return send(data)
       }
       if (path === 'batch') {
-        if (catalogEditor) {
+        if (catalogEditor && request.postDataJSON().operations[0].action !== 'restore') {
           savedNotes = request.postDataJSON()
           return send({})
         }
@@ -607,6 +607,33 @@ async function run(engine, name, profile, theme) {
       assert.equal(notes.dimensions.shop.origin, '판매 시스템')
       assert.match(notes.dimensions.shop.description, /짝수일/)
       assert.doesNotMatch(JSON.stringify(savedNotes), /private|expression|sales.sql/)
+
+      const path = 'charts/payment_amount'
+      const original = (await fixture(path)).json
+      await fixture('batch', {
+        operations: [
+          { resource: 'chart', id: original.id, action: 'patch', data: { title: '이력 검증' } },
+        ],
+      })
+      await p.setViewportSize({ width: theme === 'light' ? 1024 : 320, height: 850 })
+      await p.goto(origin + '/?home=chart&id=' + original.id)
+      await button('변경 이력').click()
+      const history = p.locator('dialog.versions')
+      await history.getByText('이력 검증', { exact: true }).waitFor()
+      await button('복원 미리보기').click()
+      await history.getByText('복원 후', { exact: true }).waitFor()
+      assert.equal(await history.evaluate((el) => el.scrollWidth - el.clientWidth), 0)
+      assert.ok(
+        await history
+          .locator('.versionActions')
+          .evaluate((el) => el.scrollHeight <= el.clientHeight),
+      )
+      await capture('history')
+      await Promise.all([
+        p.waitForResponse('**/api/v1/batch'),
+        button('새 버전으로 복원').click(),
+      ])
+      assert.deepEqual((await fixture(path)).json, original)
     }
     console.log(name, theme, run.checks, report.failures.slice(0, 5))
   } finally {

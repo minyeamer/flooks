@@ -198,6 +198,37 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			fail(403, "dashboard edit denied")
 			return
 		}
+		if detail && r.URL.Query().Get("view") == "history" {
+			if !s.editor || !g.writes(kind+"/"+id) || s.accounts == nil && !canEdit(r) {
+				fail(403, "edit permission required")
+				return
+			}
+			vs, e := versions("config", kind, id, "")
+			if e != nil {
+				fail(500, "변경 이력을 읽지 못했습니다.")
+				return
+			}
+			now, e := all.currentState(kind, id)
+			if e != nil {
+				fail(400, "invalid resource")
+				return
+			}
+			for i, v := range vs {
+				_, vs[i].Blocked = restoreOperation(original, kind, id, now, v.Before, admin)
+				if kind == "dataset" && !admin {
+					if g == nil {
+						vs[i].Blocked = "데이터셋 쓰기 권한이 필요합니다."
+					}
+					redactState(v.Before)
+					redactState(v.After)
+				}
+			}
+			if kind == "dataset" && !admin {
+				redactState(now)
+			}
+			send(200, Row{"versions": vs, "current": now, "affected": affected(cfg, kind, id), "revision": rev})
+			return
+		}
 		if kind == "dashboard" && detail && edit {
 
 			doc, usage, e := all.document(id, rev)
@@ -268,8 +299,42 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(409, conflict.Error())
 		return
 	}
+	restored := ""
+	for _, op := range b.Operations {
+		if op.Action != "restore" {
+			continue
+		}
+		var input struct {
+			Version string `json:"version"`
+		}
+		if len(b.Operations) != 1 || b.Preview != nil || b.Revision == "" || decode(op.Data, &input) != nil || input.Version == "" {
+			fail(400, "restore requires one target, version and revision")
+			return
+		}
+		if !g.writes(target(op)) || !original.includes(op.Resource, op.ID) {
+			fail(403, "edit permission required")
+			return
+		}
+		restored = input.Version
+		vs, e := versions("config", op.Resource, op.ID, restored)
+		if e != nil || len(vs) != 1 {
+			fail(404, "version unavailable")
+			return
+		}
+		now, e := all.currentState(op.Resource, op.ID)
+		if e != nil {
+			fail(400, "invalid resource")
+			return
+		}
+		resolved, reason := restoreOperation(original, op.Resource, op.ID, now, vs[0].Before, admin)
+		if reason != "" {
+			fail(403, reason)
+			return
+		}
+		b.Operations[0] = resolved
+	}
 	if g != nil {
-		if err != nil || !g.allows(original, b) {
+		if !g.allows(original, b) {
 			fail(403, "dashboard edit denied")
 			return
 		}
@@ -291,6 +356,16 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		}
 	}
 	cfg, err := all.validate()
+	if err != nil && restored != "" {
+		op := b.Operations[0]
+		deps := affected(g.visible(original), op.Resource, op.ID)
+		msg := "현재 설정과 호환되지 않아 복원할 수 없습니다. 필드와 차트 참조를 확인하세요."
+		if len(deps) > 0 {
+			msg += " 관련 항목 · " + strings.Join(deps, ", ")
+		}
+		fail(400, msg)
+		return
+	}
 	if err != nil {
 		fail(400, err.Error())
 		return
@@ -328,7 +403,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	changes := difference(before, all)
 	code := 200
 	if !b.DryRun {
-		if err = s.persist(r, b.Operations, func() error { return saveFiles("config", rev, changes) }); err != nil {
+		if err = s.persist(r, b.Operations, func() error { return saveFiles("config", rev, changes, author(r), restored) }); err != nil {
 			if errors.Is(err, denied) {
 				fail(403, err.Error())
 				return

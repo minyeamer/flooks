@@ -52,7 +52,7 @@ func openAPI() Row {
 		"batch":        Row{"type": "integer"}, "dashboard": str, "charts": array(str), "dateRange": dateRange,
 		"filters": Row{"type": "object", "additionalProperties": array(str)}, "filter": str, "refresh": Row{"type": "boolean"}}}
 	models["operation"] = Row{"type": "object", "required": []string{"action"}, "properties": Row{
-		"resource": Row{"enum": []string{"chart", "dashboard", "dataset"}}, "action": Row{"enum": []string{"create", "replace", "patch", "delete", "addPanel"}}, "id": str, "dashboard": str, "data": Row{"type": "object"}}}
+		"resource": Row{"enum": []string{"chart", "dashboard", "dataset"}}, "action": Row{"enum": []string{"create", "replace", "patch", "delete", "addPanel", "restore"}}, "id": str, "dashboard": str, "data": Row{"type": "object"}}}
 	models["batch"] = Row{"type": "object", "properties": Row{"revision": str, "operations": array(ref("operation")), "dryRun": Row{"type": "boolean"}, "preview": ref("request")}}
 	models["error"] = Row{"type": "object", "properties": Row{"error": str, "status": Row{"type": "integer"}}}
 	paths := Row{}
@@ -85,10 +85,11 @@ func openAPI() Row {
 		}
 		add(path, "get", "List "+k+"s", nil, Row{"type": "object", "additionalProperties": ref(k)})
 		add(path, "post", "Create "+k, input, obj, dry, match)
-		params := []Row{id}
-		if k == "dashboard" || k == "dataset" {
-			params = append(params, Row{"name": "view", "in": "query", "schema": Row{"enum": []string{"render", "edit"}}})
+		views := []string{"render", "history"}
+		if k != "chart" {
+			views = append(views, "edit")
 		}
+		params := []Row{id, {"name": "view", "in": "query", "schema": Row{"enum": views}}}
 		add(path+"/{id}", "get", "Read "+k, nil, ref(k), params...)
 		add(path+"/{id}", "patch", "Merge "+k+" fields", obj, obj, id, dry, match)
 		add(path+"/{id}", "delete", "Delete "+k, nil, obj, id, dry, match)

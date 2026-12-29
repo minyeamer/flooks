@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestResources(t *testing.T) {
+func resourceFixture(t *testing.T) (string, string, string, string) {
 	t.Chdir(t.TempDir())
 	t.Setenv("FLOOKS_API_TOKEN", "test-only")
 	t.Setenv("FLOOKS_DATASET_WRITE", "0")
@@ -26,6 +26,11 @@ func TestResources(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return cfg, sql, chart, board
+}
+
+func TestResources(t *testing.T) {
+	cfg, sql, chart, board := resourceFixture(t)
 	s := &Server{}
 	auth := "Bearer test-only"
 	match := ""
