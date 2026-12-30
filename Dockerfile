@@ -10,6 +10,7 @@ WORKDIR /src
 COPY backend/go.* ./
 RUN go mod download
 COPY backend/ .
+COPY examples/config/ /examples/config/
 RUN go test ./... && CGO_ENABLED=0 go build -o /server .
 
 FROM alpine:3.23
