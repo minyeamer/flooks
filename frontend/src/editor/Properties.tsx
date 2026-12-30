@@ -454,18 +454,19 @@ export function Properties({ session: s, draft, item, patch, chart, tab, commit 
       {(line || bar) && <>{pick('가로축', c.x, dims, (x) => update({ x }))}</>}
       {line && (
         <>
-          {pick('시리즈', c.series, dims, (series) => update({ series }))}
+          {pick('시리즈', c.series, { '': '없음', ...dims }, (series) => update({ series }))}
           {pick('세로축', c.y, metrics, (y) => update({ y }))}
           {flag('나머지 합산', c.other, (other) => update({ other }))}
-          {field(
-            '최근 일수',
-            c.timeRange?.days,
-            (v) => update({ timeRange: v ? { mode: 'trailing', days: +v } : undefined }),
-            'number',
-            '선택 기간',
-          )}
         </>
       )}
+      {!card &&
+        field(
+          '최근 일수',
+          c.timeRange?.days,
+          (v) => update({ timeRange: v ? { mode: 'trailing', days: +v } : undefined }),
+          'number',
+          '선택 기간',
+        )}
       {bar &&
         pick('비중 분모', c.denominator, { '': '일반 막대', ...metrics }, (denominator) =>
           update({ denominator }),

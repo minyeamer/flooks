@@ -13,6 +13,7 @@ import { memo, useMemo, useEffect, useRef, useState, type PointerEvent } from 'r
 import type { Box, Definition, Result, Selection } from '../types'
 import { pickerSelection, resolvedChart } from '../utils/chart'
 import './properties.css'
+import { fieldProblem, previewError, reuse } from './preview'
 import { place } from '../utils/place'
 import { periodText } from '../components/PeriodControls'
 import { Periods } from './Periods'
@@ -152,7 +153,11 @@ export default function Editor({
   const [clip, showClip] = useState<string>()
   const [message, report] = useState(''),
     [busy, wait] = useState(false)
-  const [previews, setPreviews] = useState<Record<string, Result>>({})
+  const [previews, setPreviews] = useState<{ scope: string; chart: Definition; data: Result }[]>([])
+  const [automatic, setAutomatic] = useState(false)
+  const [pending, setPending] = useState('')
+  const [failure, setFailure] = useState({ key: '', message: '' })
+  const active = useRef<AbortController | null>(null)
   const dirty = base !== source
   const stage = useRef<HTMLDivElement>(null)
   const gesture = useRef<{
@@ -229,8 +234,16 @@ export default function Editor({
     base.items.filter((i) => i.box.chart).map((i, index) => [i.key, initialKeys[index]]),
   )
   const scoped = (id?: string) => scopedSelection(doc, s.datasets, sel, dates, id)
-  const queryKey = (c: Definition, id?: string) =>
-    JSON.stringify([c.id, signature(c), conditions, scoped(id), picker.parameter])
+  const scopeKey = (c: Definition, id?: string) =>
+    JSON.stringify([c.id, conditions, scoped(id), picker.parameter])
+  const previewKey = (c: Definition, i: Item) =>
+    JSON.stringify([
+      i.key,
+      signature(c),
+      !!c.showTotals,
+      scopeKey(c, i.box.rangeId || root),
+      i.box.compareTo && scopeKey(c, i.box.compareTo),
+    ])
   const changedFilters =
     JSON.stringify(conditions) !==
       JSON.stringify(
@@ -246,17 +259,22 @@ export default function Editor({
     const before = base.items.find((b) => b.key === i.key)?.box
     const was = other ? before?.compareTo : before?.rangeId || root
     const original = base.charts[c.id]
-    return (
-      previews[queryKey(c, id)] ??
-      (!pickerChanged &&
+    const scope = scopeKey(c, id)
+    for (const entry of previews) {
+      if (entry.scope !== scope) continue
+      const hit = reuse(entry.chart, c, entry.data)
+      if (hit) return hit
+    }
+    if (
+      !pickerChanged &&
       !changedFilters &&
       original &&
-      signature(c) === signature(original) &&
+      before?.chart === c.id &&
       id === was &&
       JSON.stringify(originalDates[id]) === JSON.stringify(dates[id])
-        ? data[keysByItem.get(i.key)! + (other ? ':compare' : '')]
-        : undefined)
-    )
+    ) {
+      return reuse(original, c, data[keysByItem.get(i.key)! + (other ? ':compare' : '')])
+    }
   }
   function label(i: Item) {
     const b = i.box
@@ -400,37 +418,23 @@ export default function Editor({
     )
     patch(item, { z: front ? Math.max(...levels, 2) + 1 : Math.min(...levels, 0) - 1 })
   }
-  async function request(preview = false, target = item) {
+  async function request() {
     if (busy) return
-    const c = target?.box.chart ? charts[target.box.chart] : null
-    if (preview && !c) return
+    active.current?.abort()
     wait(true)
     report('')
     try {
       const body = serialize(original, source)
-      const periods = [target?.box.rangeId || root]
-      if (preview && target?.box.compareTo) periods.push(target.box.compareTo)
-      for (const id of periods) {
-        const response = await fetch('/api/v1/' + (preview ? 'validate' : 'batch'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            revision: body.revision,
-            operations: operations(s, body),
-            preview: preview ? { ...scoped(id), dashboard: d.id, charts: [c!.id] } : undefined,
-          }),
-        })
-        const json = await response.json()
-        if (response.status === 409)
-          throw Error(
-            '외부에서 설정이 변경되었습니다. 초안을 유지했습니다. 변경 내용을 확인하고 다시 열어 주세요.',
-          )
-        if (!response.ok) throw Error(json.error)
-        if (preview) {
-          setPreviews((old) => ({ ...old, [queryKey(c!, id)]: json[c!.id] }))
-        }
-      }
-      if (preview) return
+      const response = await fetch('/api/v1/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ revision: body.revision, operations: operations(s, body) }),
+      })
+      if (response.status === 409)
+        throw Error(
+          '외부에서 설정이 변경되었습니다. 초안을 유지했습니다. 변경 내용을 확인하고 다시 열어 주세요.',
+        )
+      if (!response.ok) throw Error((await response.json()).error)
       window.onbeforeunload = null
       const url = new URL(location.href)
       if (JSON.stringify(defs) !== JSON.stringify(d.dateRanges ?? [])) {
@@ -640,6 +644,108 @@ export default function Editor({
     if (g.next && g.next !== draft) commit(g.next)
   }
   const c = item?.box.chart ? charts[item.box.chart] : null
+  const selectedKey = item && c ? previewKey(c, item) : ''
+  function needsPreview(chart: Definition, target: Item) {
+    return !result(chart, target) || (!!target.box.compareTo && !result(chart, target, true))
+  }
+  async function queryChart(target: Item, onlyMissing = false) {
+    const chart = charts[target.box.chart!]
+    const key = previewKey(chart, target)
+    if (busy || pending === key || fieldProblem(chart, s.datasets[chart.dataset])) return
+    active.current?.abort()
+    const controller = new AbortController()
+    active.current = controller
+    setPending(key)
+    setFailure({ key: '', message: '' })
+    try {
+      const body = serialize(original, source)
+      const entries: typeof previews = []
+      for (const other of [false, true]) {
+        const id = other ? target.box.compareTo : target.box.rangeId || root
+        if (!id || (onlyMissing && result(chart, target, other))) continue
+        const response = await fetch('/api/v1/validate', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            revision: body.revision,
+            operations: operations(s, body),
+            preview: { ...scoped(id), dashboard: d.id, charts: [chart.id] },
+          }),
+        })
+        if (response.status === 409)
+          throw Error('설정이 변경되었습니다. 초안을 확인한 뒤 다시 열어 주세요.')
+        const json = await response.json().catch(() => ({}))
+        if (!response.ok) throw Error(previewError(json.error || '', response.status))
+        const data = json[chart.id]
+        if (!data || data.error) throw Error(previewError(data?.error || ''))
+        if (controller.signal.aborted) return
+        entries.push({ scope: scopeKey(chart, id), chart, data })
+      }
+      setPreviews((old) => [...entries, ...old].slice(0, 16))
+    } catch (e) {
+      if (!controller.signal.aborted) setFailure({ key, message: (e as Error).message })
+    } finally {
+      if (active.current === controller) {
+        active.current = null
+        setPending('')
+      }
+    }
+  }
+  useEffect(() => {
+    setFailure((old) => (old.key ? { key: '', message: '' } : old))
+    return () => active.current?.abort()
+  }, [selectedKey])
+  const shouldQuery =
+    automatic &&
+    !busy &&
+    !pending &&
+    item &&
+    c &&
+    !(mobile && !free) &&
+    failure.key !== selectedKey &&
+    !fieldProblem(c, s.datasets[c.dataset]) &&
+    needsPreview(c, item)
+  useEffect(() => {
+    if (!shouldQuery || !item) return
+    const timer = window.setTimeout(() => void queryChart(item, true), 650)
+    return () => window.clearTimeout(timer)
+  }, [selectedKey, shouldQuery])
+
+  function notice(chart: Definition, target: Item) {
+    const key = previewKey(chart, target)
+    const problem = fieldProblem(chart, s.datasets[chart.dataset])
+    const previousError =
+      result(chart, target)?.error || (target.box.compareTo && result(chart, target, true)?.error)
+    const error =
+      (failure.key === key && failure.message) ||
+      (pending !== key && previousError && previewError(previousError))
+    if (!problem && !error && pending !== key && !needsPreview(chart, target)) return null
+    return (
+      <div className="previewNotice" role="status">
+        <b>{label(target)}</b>
+        <span>
+          {problem ||
+            error ||
+            (pending === key
+              ? '조회 중…'
+              : chart.type === 'pivot' || (chart.type === 'table' && chart.showTotals)
+                ? '정확한 합계와 그룹별 집계를 위해 조회가 필요합니다.'
+                : '현재 필드와 조회 조건에 맞는 결과가 없습니다.')}
+        </span>
+        {!problem && pending !== key && (
+          <button
+            disabled={busy}
+            title="BigQuery 조회 비용이 발생할 수 있습니다"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => void queryChart(target, !error)}
+          >
+            이 차트 조회
+          </button>
+        )}
+      </div>
+    )
+  }
   const kinds: Record<string, string> = {
     scorecard: '스코어카드',
     line: '선 그래프',
@@ -805,12 +911,8 @@ export default function Editor({
               inset: 0,
               title: label(i),
             }
-            if (!result(a, i) || (b.compareTo && !result(a, i, true)))
-              return (
-                <button disabled={busy} onClick={() => request(true, i)}>
-                  {label(i)} · 데이터 조회
-                </button>
-              )
+            const info = notice(a, i)
+            if (info) return info
             return b.compareTo && dates[b.compareTo] ? (
               <PeriodComparison
                 c={a}
@@ -917,6 +1019,7 @@ export default function Editor({
                   const b = i.box,
                     a = b.chart ? source.charts[b.chart] : null,
                     cell = placed.get(i.key)
+                  const info = a && notice(a, i)
                   return (
                     <div
                       className={'object ' + kind + (free ? ' mobileCell' : '')}
@@ -932,45 +1035,45 @@ export default function Editor({
                       onPointerDown={(e) => start(e, i)}
                     >
                       <CellContext.Provider value={cell}>
-                        <section inert data-card={free && a?.type === 'scorecard'}>
-                          {a && b.compareTo && dates[b.compareTo] ? (
-                            <PeriodComparison
-                              c={a}
-                              d={s.datasets[a.dataset]}
-                              a={result(a, i)}
-                              b={result(a, i, true)}
-                              labels={[names[b.rangeId || root], names[b.compareTo]]}
-                              dates={[dates[b.rangeId || root], dates[b.compareTo]]}
-                            />
-                          ) : a ? (
-                            <Preview
-                              chart={resolvedChart(a, draft.presets)}
-                              session={s}
-                              width={b.width}
-                              height={b.height}
-                              result={result(a, i)}
-                            />
-                          ) : kind === 'texts' ? (
-                            <strong style={{ color: b.color, fontSize: b.size }}>
-                              {b.text}
-                            </strong>
-                          ) : kind === 'filters' ? (
-                            <div className="control">
-                              {label(i)}　{sel.filters[b.id!]?.join(', ')} ▾
-                            </div>
-                          ) : !picker.single && !picker.parameter ? (
-                            <div className="periodButton" style={{ height: '100%' }}>
-                              <span>{periodText(dates[b.id || root])}</span>
-                              <span>▾</span>
-                            </div>
-                          ) : (
-                            <div className="picker">
-                              {sel.dateRange.start}
-                              {!picker.single && ' – ' + sel.dateRange.end}{' '}
-                              {picker.options?.find((o) => o.value === sel.batch)?.label} 적용
-                            </div>
-                          )}
-                        </section>
+                        {info || (
+                          <section inert data-card={free && a?.type === 'scorecard'}>
+                            {a && b.compareTo && dates[b.compareTo] ? (
+                              <PeriodComparison
+                                c={a}
+                                d={s.datasets[a.dataset]}
+                                a={result(a, i)}
+                                b={result(a, i, true)}
+                                labels={[names[b.rangeId || root], names[b.compareTo]]}
+                                dates={[dates[b.rangeId || root], dates[b.compareTo]]}
+                              />
+                            ) : a ? (
+                              <Preview
+                                chart={resolvedChart(a, draft.presets)}
+                                session={s}
+                                width={b.width}
+                                height={b.height}
+                                result={result(a, i)}
+                              />
+                            ) : kind === 'texts' ? (
+                              <strong style={{ color: b.color, fontSize: b.size }}>{b.text}</strong>
+                            ) : kind === 'filters' ? (
+                              <div className="control">
+                                {label(i)}　{sel.filters[b.id!]?.join(', ')} ▾
+                              </div>
+                            ) : !picker.single && !picker.parameter ? (
+                              <div className="periodButton" style={{ height: '100%' }}>
+                                <span>{periodText(dates[b.id || root])}</span>
+                                <span>▾</span>
+                              </div>
+                            ) : (
+                              <div className="picker">
+                                {sel.dateRange.start}
+                                {!picker.single && ' – ' + sel.dateRange.end}{' '}
+                                {picker.options?.find((o) => o.value === sel.batch)?.label} 적용
+                              </div>
+                            )}
+                          </section>
+                        )}
                       </CellContext.Provider>
                       {!locked &&
                         item?.key === i.key &&
@@ -1205,9 +1308,24 @@ export default function Editor({
                 />
               )}
               {c && tab !== '배치' && (
-                <button className="preview" onClick={() => request(true)}>
-                  {busy ? '처리 중…' : '데이터 미리보기'}
-                </button>
+                <>
+                  <button
+                    className="preview"
+                    disabled={pending === selectedKey || !!fieldProblem(c, s.datasets[c.dataset])}
+                    onClick={() => queryChart(item)}
+                  >
+                    {pending === selectedKey ? '조회 중…' : '데이터 미리보기'}
+                  </button>
+                  <label className="autoPreview">
+                    <input
+                      type="checkbox"
+                      checked={automatic}
+                      onChange={(e) => setAutomatic(e.target.checked)}
+                    />
+                    자동 미리보기
+                  </label>
+                  <small>새 조회 시 BigQuery 비용이 발생할 수 있습니다.</small>
+                </>
               )}
               {item.kind !== 'period' &&
                 !(item.kind === 'datePicker' && defs.length > 0) &&

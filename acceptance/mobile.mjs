@@ -94,6 +94,9 @@ async function run(engine, name, profile, theme) {
     report.runs.push(run)
     let thread, scheduled
     const posts = []
+    const previews = []
+    const delayed = Promise.withResolvers()
+    const release = Promise.withResolvers()
     let catalogEditor = false,
       savedNotes,
       editing = false,
@@ -148,6 +151,21 @@ async function run(engine, name, profile, theme) {
         const rows = [{ order_date: q.dateRange.start, payment_amount: 33000, _depth: 1 }]
         if (!q.path.length) rows.push({ _depth: 0, payment_amount: 33000 })
         return send({ rows, more: false })
+      }
+      if (path === 'validate') {
+        const { preview, operations } = request.postDataJSON()
+        assert.deepEqual(preview.charts, ['compare_daily'])
+        const chart = operations.find(op => op.id === 'compare_daily').data
+        previews.push(chart)
+        if (chart.timeRange?.days === 30) {
+          delayed.resolve()
+          await release.promise
+          return send({ compare_daily: { error: 'stale result' } })
+        }
+        return send({ compare_daily: { rows: [
+          { order_date: preview.dateRange.end, payment_amount: 345678, _depth: 1 },
+          { payment_amount: 345678, _depth: 0 },
+        ] } })
       }
       if (path === 'query') {
         const q = request.postDataJSON()
@@ -295,9 +313,9 @@ async function run(engine, name, profile, theme) {
       if (width <= 1024) for (const x of state.bad) fail('Small target ' + x)
       for (const x of state.clipped) fail('Clipped card ' + x)
     }
-    async function capture(id) {
+    async function capture(id, fullPage = true) {
       const file = name + '-' + theme + '-' + id + '.png'
-      await p.screenshot({ path: output + '/' + file, animations: 'disabled', fullPage: true })
+      await p.screenshot({ path: output + '/' + file, animations: 'disabled', fullPage })
       run.screens.push(file)
     }
     async function sweep(id) {
@@ -408,7 +426,7 @@ async function run(engine, name, profile, theme) {
           await size(1440, 900, id)
           await click('[data-chart="roi"] .csvMore')
           await ready('.metricDetails')
-          await capture('metric-desktop')
+          await capture('metric-desktop', false)
           await click('.metricTop button:first-of-type')
           await ready('.csvOptions')
           await p.keyboard.press('Escape')
@@ -617,6 +635,44 @@ async function run(engine, name, profile, theme) {
       await click('.resource a[href="?dashboard=sales_summary"]')
       await ready('.reportHeader')
       await button('편집').click()
+      await p.locator('.object.panels[aria-label="일별 결제금액"]').click()
+      const daily = p.locator('.object.panels[data-active=true]')
+      await button('데이터').click()
+      const inspector = p.locator('.inspector')
+      const kind = inspector.getByRole('combobox', { name: '차트 유형', exact: true })
+      await kind.selectOption('table')
+      await daily.locator('table').first().waitFor()
+      assert.equal(previews.length, 0)
+      await button('↶ 실행 취소').click()
+      assert.equal(await kind.inputValue(), 'line')
+      await kind.selectOption('table')
+      await inspector.getByLabel('합계 표시').check()
+      await daily.getByRole('button', { name: '이 차트 조회' }).click()
+      await daily.getByText('345,678').first().waitFor()
+      assert.deepEqual(previews[0].rows, ['order_date'])
+      await inspector.getByLabel('자동 미리보기').check()
+      const days = inspector.getByLabel('최근 일수')
+      await days.fill('7')
+      await days.fill('14')
+      await daily.getByText('345,678').first().waitFor()
+      assert.equal(previews.length, 2)
+      assert.equal(previews[1].timeRange.days, 14)
+      await inspector.getByLabel('제목', { exact: true }).fill('미리보기 테스트')
+      await p.waitForTimeout(750)
+      assert.equal(previews.length, 2)
+      await days.fill('30')
+      await daily.getByText('조회 중…', { exact: true }).waitFor()
+      await delayed.promise
+      await inspector.getByLabel('자동 미리보기').uncheck()
+      await button('↶ 실행 취소').click()
+      release.resolve()
+      await settle()
+      assert.equal(previews[2].timeRange.days, 30)
+      assert.equal(await days.inputValue(), '14')
+      assert.equal(await daily.locator('.previewNotice').count(), 0)
+      await daily.getByText('345,678').first().waitFor()
+      for (let n = 0; n < 5; n++) await button('↶ 실행 취소').click()
+      assert.equal(await kind.inputValue(), 'line')
       await button('모바일').click()
       await ready('.canvasStudio[data-free=true]')
       const order = p.locator('.object.panels').nth(2)
@@ -792,7 +848,7 @@ async function run(engine, name, profile, theme) {
       await click('.bell')
       await ready('.briefBody')
       assert.match(await p.locator('.briefBody').innerText(), /온라인몰.*1,000/)
-      await capture('brief-inbox')
+      await capture('brief-inbox', false)
       await click('.inboxTarget')
       await p.waitForURL('**/*start=2026-12-29*')
       assert.equal(new URL(p.url()).searchParams.get('shop'), '온라인몰')

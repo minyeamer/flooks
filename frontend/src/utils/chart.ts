@@ -191,10 +191,11 @@ export function conversions(c: Definition, dimensions: string[]) {
         columns: [c.rows.length > 1 ? c.rows.at(-1)! : extra!],
         sort: c.rows.includes(c.sort?.field) ? undefined : c.sort,
       }
-    if (c.rows.length === 2 && c.metrics.length === 1)
+    if (c.rows.length <= 2 && c.metrics.length === 1)
       out.line = {
         x: c.rows[0],
         series: c.rows[1],
+        sort: undefined,
         y: c.metrics[0],
         rows: undefined,
         metrics: undefined,
@@ -203,7 +204,7 @@ export function conversions(c: Definition, dimensions: string[]) {
   if (c.type === 'bar') out.table = { rows: [c.x], x: undefined, denominator: undefined }
   if (c.type === 'line')
     out.table = {
-      rows: [c.x, c.series],
+      rows: c.series ? [c.x, c.series] : [c.x],
       metrics: [c.y],
       x: undefined,
       series: undefined,
@@ -211,5 +212,28 @@ export function conversions(c: Definition, dimensions: string[]) {
       sort: undefined,
     }
   if (c.type === 'pivot') out.table = { rows: [...c.rows, ...c.columns], columns: undefined }
+  for (const [type, patch] of Object.entries(out)) {
+    if (type === 'table')
+      Object.assign(patch, {
+        topN: undefined,
+        other: undefined,
+        legend: undefined,
+        seriesColors: undefined,
+        xFormat: undefined,
+        yFormat: undefined,
+        tooltipFormat: undefined,
+        inset: undefined,
+      })
+    if (type === 'line' || type === 'bar')
+      Object.assign(patch, {
+        columns: undefined,
+        pageSize: undefined,
+        showTotals: undefined,
+        heatmap: undefined,
+        rowHeight: undefined,
+        denominator: undefined,
+      })
+    if (type === 'pivot') patch.pageSize = undefined
+  }
   return out
 }

@@ -315,3 +315,38 @@
     display: none;
   }
 }
+
+.previewNotice {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  gap: 6px;
+  height: 100%;
+  padding: 6px;
+  overflow: auto;
+  text-align: center;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.previewNotice span {
+  opacity: .85;
+}
+.previewNotice button {
+  flex-shrink: 0;
+  border: 1px solid #778add;
+  border-radius: 6px;
+  padding: 5px 12px;
+}
+.inspector label.autoPreview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.inspector .autoPreview input {
+  width: auto;
+  margin: 0;
+}
