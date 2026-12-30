@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { FieldEditor } from './FieldEditor'
+import { applyFields } from './fieldEdit'
+import { readFields } from './gallery'
 import { Thumbnail } from './ChartGallery'
 import type { Kind } from './gallery'
 import { types } from '../home/library'
@@ -181,6 +184,7 @@ function values(label: string, current: string[], update: (v: string[]) => void)
   )
 }
 type Props = {
+  dragging: (active: boolean) => void
   gallery: (count: number) => void
   tab: string
   commit: (v: Draft) => void
@@ -190,7 +194,7 @@ type Props = {
   patch: (v: Partial<Item['box']>) => void
   chart: (v: Definition) => void
 }
-export function Properties({ gallery, session: s, draft, item, patch, chart, tab, commit }: Props) {
+export function Properties({ dragging, gallery, session: s, draft, item, patch, chart, tab, commit }: Props) {
   const b = item.box
   const sets = Object.fromEntries(Object.entries(s.datasets).map(([k, d]) => [k, d.name || k]))
   const panels = draft.items.filter((i) => i.box.chart)
@@ -302,18 +306,6 @@ export function Properties({ gallery, session: s, draft, item, patch, chart, tab
   const line = c.type === 'line',
     bar = c.type === 'bar',
     card = c.type === 'scorecard'
-  const changeFields = (rows: string[], metrics: string[], columns = c.columns) => {
-    const keys = [...rows, ...metrics, ...(columns || [])]
-    update({
-      rows,
-      metrics,
-      columns,
-      columnStyles:
-        c.columnStyles &&
-        Object.fromEntries(Object.entries(c.columnStyles).filter(([k]) => keys.includes(k))),
-      sort: c.sort && dims[c.sort.field] && !rows.includes(c.sort.field) ? undefined : c.sort,
-    })
-  }
   if (tab === '스타일')
     return (
       <>
@@ -409,9 +401,20 @@ export function Properties({ gallery, session: s, draft, item, patch, chart, tab
           alert((e as Error).message)
         }
       })}
+      <FieldEditor
+        key={[c.id, c.type, c.dataset].join('/')}
+        d={d}
+        value={readFields(c)}
+        current={c}
+        limits={{
+          sums: s.sumMetrics?.[c.dataset],
+          compare: panels.some((i) => i.box.chart === c.id && i.box.compareTo),
+        }}
+        change={(m) => chart(applyFields(c, m).next)}
+        dragging={dragging}
+      />
       {card && (
         <>
-          {pick('지표', c.metric, metrics, (metric) => update({ metric }))}
           {pick(
             '비교',
             c.comparison ? c.comparisonMode || 'relative' : '',
@@ -433,14 +436,7 @@ export function Properties({ gallery, session: s, draft, item, patch, chart, tab
           )}
         </>
       )}
-      {(line || bar) && <>{pick('가로축', c.x, dims, (x) => update({ x }))}</>}
-      {line && (
-        <>
-          {pick('시리즈', c.series, { '': '없음', ...dims }, (series) => update({ series }))}
-          {pick('세로축', c.y, metrics, (y) => update({ y }))}
-          {flag('나머지 합산', c.other, (other) => update({ other }))}
-        </>
-      )}
+      {line && flag('나머지 합산', c.other, (other) => update({ other }))}
       {!card &&
         field(
           '최근 일수',
@@ -457,11 +453,6 @@ export function Properties({ gallery, session: s, draft, item, patch, chart, tab
         field('상위 개수', c.topN, (v) => update({ topN: +v }), 'number', '전체')}
       {!card && !line && (
         <>
-          {!bar && list('행', c.rows, dims, (rows) => changeFields(rows, c.metrics))}
-          {c.type === 'pivot' && list('열', c.columns, dims, (columns) => update({ columns }))}
-          {list('지표', c.metrics, metrics, (metrics) =>
-            bar ? update({ metrics }) : changeFields(c.rows, metrics),
-          )}
           {pick(
             '정렬 기준',
             c.sort?.field,

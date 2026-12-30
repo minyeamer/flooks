@@ -3,7 +3,6 @@ import Modal from '../components/Modal'
 import { types } from '../home/library'
 import type { Dataset, Definition } from '../types'
 import {
-  allowedMetrics,
   buildChart,
   check,
   excluded,
@@ -15,6 +14,7 @@ import {
   type Mapping,
   type Restrictions,
 } from './gallery'
+import { FieldEditor } from './FieldEditor'
 import './gallery.css'
 
 const paths = {
@@ -61,52 +61,8 @@ export function ChartGallery({ d, current, limits, value, change }: Props) {
       : variant === 'previous'
         ? !current
         : current?.legend?.position === 'bottom'
-  const metrics = allowedMetrics(type, d, current, limits)
   const { problem } = check(value, d, current, limits)
   const choices = kinds.map((k) => ({ k, ...check(propose(k, current), d, current, limits) }))
-  function fields(key: 'rows' | 'columns' | 'metrics', label: string, multiple = false) {
-    const list = value[key]
-    const optional = key === 'columns' && type === 'line'
-    const options = key === 'metrics' ? metrics : Object.keys(d.dimensions)
-    const labels = key === 'metrics' ? d.metrics : d.dimensions
-    const set = (values: string[]) => change({ ...value, [key]: values })
-    return (
-      <div className="galleryFields">
-        <b>{label}</b>
-        {list.map((v, i) => (
-          <div key={i}>
-            <select
-              aria-label={label + ' ' + (i + 1)}
-              required={!optional}
-              value={options.includes(v) ? v : ''}
-              onChange={(e) => set(list.map((k, j) => (i === j ? e.target.value : k)))}
-            >
-              <option value="">{optional ? '없음' : '필드 선택'}</option>
-              {options.map((k) => (
-                <option key={k} value={k}>
-                  {labels[k].label || k}
-                </option>
-              ))}
-            </select>
-            {multiple && list.length > 1 && (
-              <button
-                type="button"
-                aria-label={label + ' ' + (i + 1) + ' 제거'}
-                onClick={() => set(list.filter((_, j) => j !== i))}
-              >
-                ×
-              </button>
-            )}
-          </div>
-        ))}
-        {multiple && list.length < options.length && (
-          <button type="button" onClick={() => set([...list, ''])}>
-            ＋ {label} 추가
-          </button>
-        )}
-      </div>
-    )
-  }
   return (
     <div className="chartGallery">
       <div className="galleryGrid" role="group" aria-label="차트 유형">
@@ -152,19 +108,7 @@ export function ChartGallery({ d, current, limits, value, change }: Props) {
       <p>{rules[type].hint}</p>
       {current?.type !== type && (
         <>
-          {type !== 'scorecard' &&
-            fields(
-              'rows',
-              type === 'line' || type === 'bar' ? '가로축' : '행',
-              type === 'table' || type === 'pivot',
-            )}
-          {type === 'pivot' && fields('columns', '열', true)}
-          {type === 'line' && fields('columns', '시리즈')}
-          {fields(
-            'metrics',
-            type === 'scorecard' ? '대표 지표' : '측정항목',
-            rules[type].multi,
-          )}
+          <FieldEditor key={type} {...{ current, value, d, limits, change }} draft />
           <div className="galleryFields">
             <b>표시 방식</b>
             <div>

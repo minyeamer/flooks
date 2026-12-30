@@ -1,0 +1,230 @@
+.fieldEditor,
+.fieldSlot,
+.fieldResults {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+.fieldEditor {
+  gap: 12px;
+  font-size: 13px;
+}
+.fieldCatalog {
+  border: 1px solid var(--border, #dbe1ef);
+  border-radius: 9px;
+  padding: 10px;
+}
+.fieldCatalog summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--accent, #4054bd);
+}
+.fieldCatalog summary span {
+  float: right;
+  font-weight: 500;
+}
+.fieldCatalog input[type='search'] {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 7px;
+  margin: 10px 0 6px;
+  background: var(--raised, #f0f3fa);
+}
+.fieldResults {
+  max-height: 200px;
+  overflow: auto;
+  gap: 0;
+  overscroll-behavior: contain;
+}
+.fieldResults > div {
+  border-bottom: 1px solid var(--border, #e7ebf3);
+}
+.fieldRow,
+.fieldChip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.fieldRow {
+  align-items: flex-start;
+}
+.fieldRow button,
+.fieldChip select {
+  min-width: 0;
+  flex: 1;
+}
+.fieldEditor .fieldRow button {
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: transparent;
+  color: inherit;
+  padding: 8px 4px;
+  font-weight: 400;
+}
+.fieldEditor code {
+  font-size: 11px;
+  opacity: 0.76;
+}
+.fieldEditor small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  color: var(--muted, #56627c);
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.fieldEditor .fieldRow button:not([aria-expanded='true']) small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.fieldSlot {
+  border-radius: 8px;
+  position: relative;
+}
+.fieldSlot > div {
+  position: relative;
+}
+.fieldSlot > b {
+  font-weight: 650;
+}
+.fieldEditor [data-after='true']::after,
+.fieldEditor [data-before='true']::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0 auto;
+  height: 3px;
+  border-radius: 3px;
+  background: #568aff;
+  z-index: 1;
+}
+.fieldEditor [data-after='true']::after {
+  inset: auto 0 -4px;
+}
+.fieldSlot[data-over='true'] {
+  outline: 2px solid #658cec;
+  outline-offset: 3px;
+}
+.fieldEditor [data-metric='false'] {
+  --field-color: #13846b;
+}
+.fieldEditor [data-metric='true'] {
+  --field-color: #5268d7;
+}
+.fieldChip {
+  border-radius: 9px;
+  padding-right: 3px;
+  border: 1px solid color-mix(in srgb, var(--field-color) 36%, var(--border, #dde5ee));
+  background: color-mix(in srgb, var(--field-color) 10%, var(--surface, white));
+}
+.fieldEditor .fieldChip select {
+  background-color: transparent;
+  border: 0;
+  padding: 8px 24px 8px 4px;
+  min-width: 0;
+  text-overflow: ellipsis;
+  color: inherit;
+  width: 100%;
+  font: inherit;
+  font-weight: 550;
+}
+.fieldEditor .fieldChip button {
+  font-size: 15px;
+  background: transparent;
+  padding: 3px;
+  min-width: 29px;
+  color: inherit;
+  min-height: 30px;
+}
+.fieldChip button[aria-expanded] {
+  font-size: 11px;
+}
+.fieldGrip {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 19px;
+  width: 26px;
+  min-height: 34px;
+  color: var(--accent, var(--field-color));
+}
+.fieldEditor[data-dragging='true'] .fieldGrip {
+  cursor: grabbing;
+}
+.fieldActions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 6px;
+}
+.fieldEditor .fieldActions button {
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: var(--raised, #edf1ff);
+  font-weight: 600;
+  color: var(--accent, #4054bd);
+}
+.fieldEditor .fieldSlot > div > select,
+.fieldTrash {
+  padding: 7px 10px;
+  font-size: 12px;
+  border-radius: 8px;
+  width: 100%;
+  border: 1px dashed var(--border, #b8c4dd);
+  background-color: transparent;
+  color: var(--muted, #505e78);
+}
+.fieldEditor .fieldSlot > div > select {
+  padding-right: 26px;
+}
+.fieldTrash {
+  text-align: center;
+}
+.fieldTrash[data-over='true'] {
+  background: #bf3349;
+  color: white;
+  border-color: transparent;
+}
+.fieldGhost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 2147483647;
+  max-width: 145px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: #3f54bc;
+  color: white;
+  box-shadow: 0 4px 16px #10173730;
+}
+.fieldEditor [role='status'] {
+  position: sticky;
+  bottom: 4px;
+  z-index: 2;
+  background: var(--surface, white);
+  padding: 8px;
+  border-left: 3px solid currentColor;
+  color: var(--accent, #4054bd);
+}
+@media (pointer: coarse) {
+  .fieldEditor .fieldChip button,
+  .fieldGrip,
+  .fieldEditor .fieldActions button {
+    min-width: 36px;
+    min-height: 44px;
+  }
+  .fieldEditor select {
+    min-height: 44px;
+  }
+}

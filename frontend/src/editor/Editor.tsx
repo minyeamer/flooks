@@ -159,6 +159,7 @@ export default function Editor({
   const [message, report] = useState(''),
     [busy, wait] = useState(false)
   const [previews, setPreviews] = useState<{ scope: string; chart: Definition; data: Result }[]>([])
+  const [fieldDrag, setFieldDrag] = useState(false)
   const [automatic, setAutomatic] = useState(false)
   const [pending, setPending] = useState('')
   const [failure, setFailure] = useState({ key: '', message: '' })
@@ -708,6 +709,8 @@ export default function Editor({
   }, [selectedKey])
   const shouldQuery =
     automatic &&
+    !fieldDrag &&
+    gallery === undefined &&
     !busy &&
     !pending &&
     item &&
@@ -1371,6 +1374,7 @@ export default function Editor({
                 !(item.kind === 'datePicker' && defs.length > 0) &&
                 (!c || tab !== '배치') && (
                   <Properties
+                    dragging={setFieldDrag}
                     gallery={showGallery}
                     tab={tab}
                     commit={commit}
