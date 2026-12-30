@@ -20,7 +20,9 @@ export default function SearchMenu() {
         if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) return
       } else if (e.button !== 0) return
       e.preventDefault()
-      if (e.type !== 'mousedown') open(el)
+      if (e.type === 'mousedown') return
+      if (e.type === 'click') el.focus({ preventScroll: true })
+      open((current) => (current === el && e.type === 'click' ? undefined : el))
     }
     document.addEventListener('mousedown', activate, true)
     document.addEventListener('click', activate, true)
@@ -100,7 +102,9 @@ function Options({ anchor, close }: { anchor: HTMLSelectElement; close: () => vo
       el.style.top = Math.max(y + 10, Math.min(top, y + h - el.offsetHeight - 10)) + 'px'
     }
     function outside(e: Event) {
-      if (e.target instanceof Node && !el.contains(e.target)) close()
+      // Let the trigger's click toggle once, even when pointerdown precedes focusin.
+      if (e.target instanceof Node && !anchor.contains(e.target) && !el.contains(e.target))
+        close()
     }
     el.showPopover()
     place()
