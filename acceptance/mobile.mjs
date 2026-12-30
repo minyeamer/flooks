@@ -92,7 +92,7 @@ async function run(engine, name, profile, theme) {
       checks: 0,
     }
     report.runs.push(run)
-    let thread, scheduled
+    let thread, scheduled, graph
     const posts = []
     const previews = []
     const delayed = Promise.withResolvers()
@@ -194,6 +194,10 @@ async function run(engine, name, profile, theme) {
               payment_amount: 120000 * (j + 1) + 45000 * Math.sin(i + j),
             })),
           )
+        if (graph && data.compare_daily)
+          data.compare_daily.rows = dates.map((order_date,i) => ({
+            order_date, payment_amount: 125000 + 35000 * Math.sin(i), roi: i / 10,
+          }))
         if (data.compare_shop)
           data.compare_shop.rows = [
             { shop: '서울점', payment_amount: 35000, _depth: 1 },
@@ -232,6 +236,12 @@ async function run(engine, name, profile, theme) {
           const charts = response.json.charts
           if (charts.compare_daily)
             Object.assign(charts.compare_daily, { series: 'shop', timeRange: { days: 0 } })
+          if (graph && charts.compare_daily)
+            Object.assign(charts.compare_daily, {
+              type: 'bar', graph, x: 'order_date', series: '',
+              metrics: graph === 'donut' ? ['payment_amount'] : ['payment_amount', 'roi'],
+              legend: { position: 'bottom' },
+            })
           if (charts.payment_by_shop)
             Object.assign(charts.payment_by_shop, {
               type: 'pivot',
@@ -828,6 +838,24 @@ async function run(engine, name, profile, theme) {
     }
     if (name === 'chrome') {
       const button = (name) => p.getByRole('button', { name, exact: true })
+      if (theme === 'light') {
+        edge = false
+        await p.setViewportSize({ width: 360, height: 800 })
+        for (graph of ['combo','horizontalPercent','trend','donut']) {
+          await p.goto(origin + '/?dashboard=sales_summary')
+          const plot = p.locator('[data-chart=compare_daily]').first()
+          await plot.scrollIntoViewIfNeeded()
+          await plot.locator('svg text').first().waitFor()
+          await settle()
+          if (graph === 'combo') {
+            const labels = await plot.locator('svg text').allTextContents()
+            assert.ok(labels.some(t => t.endsWith('원')), labels.join(','))
+            assert.ok(labels.some(t => t.endsWith('%')), labels.join(','))
+          }
+          await capture('graph-' + graph, false)
+        }
+        graph = undefined
+      }
       catalogEditor = true
       editing = true
       await p.setViewportSize({ width: 1440, height: 900 })
@@ -865,6 +893,17 @@ async function run(engine, name, profile, theme) {
       await capture('field-panel', false)
       await dragField(metrics.locator('.fieldGrip'), fields.locator('.fieldTrash'))
       assert.equal(await metrics.first().locator('select').inputValue(), '')
+      await newChart.getByRole('button', {name:'복합 차트'}).click()
+      await newChart.getByLabel('가로축 1').selectOption('order_date')
+      await newChart.getByLabel('측정항목 1').selectOption('payment_amount')
+      assert.ok(await button('만들기').isDisabled())
+      await newChart.getByLabel('측정항목 추가').selectOption('roi')
+      await newChart.getByLabel('이름', {exact:true}).fill('결제금액과 ROI')
+      assert.ok(await button('만들기').isEnabled())
+      await Promise.all([p.waitForResponse('**/api/v1/batch'), button('만들기').click()])
+      const combo = savedNotes.operations[0].data
+      assert.equal(combo.graph, 'combo')
+      assert.deepEqual(combo.metrics, ['payment_amount', 'roi'])
       await p.goto(origin + '/?home=dataset&id=sales')
       await button('문서 편집').click()
       await click('.freshSettings summary')

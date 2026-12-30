@@ -1,3 +1,4 @@
+import { graphs, type Graph } from '../utils/graph'
 import { useState } from 'react'
 import Modal from '../components/Modal'
 import { types } from '../home/library'
@@ -16,6 +17,77 @@ import {
 } from './gallery'
 import { FieldEditor } from './FieldEditor'
 import './gallery.css'
+
+export function GraphIcon({ g }: { g: Graph }) {
+  const full = g === 'percent' || g === 'horizontalPercent'
+  const grouped = g === 'grouped' || g === 'horizontal'
+  return (
+    <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+      {g === 'pie' || g === 'donut' ? (
+        <>
+          <circle
+            cx="12"
+            cy="12"
+            r={g === 'pie' ? 5 : 8}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={g === 'pie' ? 10 : 4}
+            opacity=".35"
+          />
+          <path
+            d={
+              g === 'pie'
+                ? 'M12 2A10 10 0 0 1 22 12H12Z'
+                : 'M12 2A10 10 0 0 1 22 12H18A6 6 0 0 0 12 6Z'
+            }
+          />
+        </>
+      ) : g === 'trend' || g === 'area' ? (
+        <>
+          <path d="M2 17L9 7L15 13L22 4" stroke="currentColor" fill="none" strokeWidth="2" />
+          {g === 'area' ? (
+            <path d="M2 17L9 7L15 13L22 4V21H2Z" opacity=".3" />
+          ) : (
+            <path
+              d="M2 9L9 16L15 10L22 18"
+              stroke="currentColor"
+              opacity=".55"
+              fill="none"
+              strokeWidth="2"
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <g transform={g.startsWith('horizontal') ? 'rotate(90 12 12)' : undefined}>
+            {[6, 11, 8].map((h, i) => (
+              <g key={i} transform={'translate(' + (2 + 7 * i) + ' 0)'}>
+                <rect
+                  y={21 - h}
+                  width={grouped ? 2.5 : 5}
+                  height={h}
+                  opacity={g === 'combo' ? 0.5 : 1}
+                />
+                {g !== 'combo' && (
+                  <rect
+                    x={grouped ? 3 : 0}
+                    y={grouped ? 9 + i * 3 : full ? 3 : 14 - h}
+                    width={grouped ? 2.5 : 5}
+                    height={grouped ? 12 - i * 3 : full ? 17 - h : 6}
+                    opacity=".45"
+                  />
+                )}
+              </g>
+            ))}
+          </g>
+          {g === 'combo' && (
+            <path d="M1 11L9 5L15 9L23 2" fill="none" stroke="currentColor" strokeWidth="2" />
+          )}
+        </>
+      )}
+    </svg>
+  )
+}
 
 const paths = {
   table: 'M4 6H44 M4 13H44 M4 20H44 M4 27H44 M18 6V27 M32 6V27',
@@ -48,6 +120,22 @@ type Props = {
 }
 export function ChartGallery({ d, current, limits, value, change }: Props) {
   const { type } = value
+  const graph =
+    value.graph ||
+    (type === 'bar'
+      ? current?.denominator && current.type === 'bar'
+        ? 'percent'
+        : 'grouped'
+      : undefined)
+  function chooseGraph(kind: 'line' | 'bar', graph?: Graph) {
+    const base =
+      type === kind
+        ? value
+        : current?.type === kind
+          ? readFields(current)
+          : propose(kind, current)
+    change({ ...base, graph })
+  }
   const variant =
     type === 'table' || type === 'pivot'
       ? 'totals'
@@ -67,7 +155,7 @@ export function ChartGallery({ d, current, limits, value, change }: Props) {
     <div className="chartGallery">
       <div className="galleryGrid" role="group" aria-label="차트 유형">
         {choices.map(({ k, ...status }) => {
-          const same = current?.type === k
+          const same = current?.type === k && !current.graph
           const hint = same
             ? '현재 유형'
             : status.blocked
@@ -82,10 +170,12 @@ export function ChartGallery({ d, current, limits, value, change }: Props) {
               key={k}
               type="button"
               aria-label={types[k]}
-              aria-pressed={type === k}
+              aria-pressed={type === k && !value.graph}
               disabled={!!status.blocked && !same}
               onClick={() => {
-                if (type !== k) change(same ? readFields(current) : propose(k, current))
+                if (k === 'line' || k === 'bar')
+                  chooseGraph(k, k === 'bar' ? 'grouped' : undefined)
+                else if (type !== k) change(same ? readFields(current) : propose(k, current))
               }}
             >
               <Thumbnail type={k} />
@@ -105,8 +195,35 @@ export function ChartGallery({ d, current, limits, value, change }: Props) {
           )
         )
       })}
-      <p>{rules[type].hint}</p>
-      {current?.type !== type && (
+      <div className="graphChoices" role="group" aria-label="그래프 표시 방식">
+        {(Object.keys(graphs) as Graph[]).map((g) => {
+          const kind = g === 'area' ? 'line' : 'bar'
+          const blocked = choices.find((item) => item.k === kind)?.blocked
+          return (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={graph === g}
+              disabled={!!blocked}
+              title={blocked || graphs[g]}
+              onClick={() => chooseGraph(kind, g)}
+            >
+              <GraphIcon g={g} />
+              {graphs[g]}
+            </button>
+          )
+        })}
+      </div>
+      <p>
+        {graph === 'combo'
+          ? '첫 지표는 왼쪽 축 막대, 두 번째 지표는 오른쪽 축 선으로 표시합니다.'
+          : graph === 'pie' || graph === 'donut'
+            ? '항목 1개 · 숫자 지표 1개'
+            : graph === 'trend'
+              ? '날짜 1개 · 숫자 지표 1개 이상'
+              : rules[type].hint}
+      </p>
+      {(current?.type !== type || current.graph !== value.graph) && (
         <>
           <FieldEditor key={type} {...{ current, value, d, limits, change }} draft />
           <div className="galleryFields">
@@ -163,7 +280,7 @@ export function GalleryDialog({
   const d = datasets[dataset]
   const limits = { compare: copy ? compare : sharedCompare, sums }
   const next = buildChart(value, dataset, current?.id || '', current)
-  const same = current?.type === value.type
+  const same = current?.type === value.type && current.graph === value.graph
   const lost = current && !same ? excluded(current, next, d) : []
   const problem = d
     ? check(value, d, current, limits).problem

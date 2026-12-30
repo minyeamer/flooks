@@ -101,6 +101,7 @@
       "properties": { "position": { "enum": ["top", "bottom"] } }
     },
     "inset": { "type": "integer" },
+    "graph": { "enum": ["grouped", "stacked", "percent", "horizontal", "horizontalStacked", "horizontalPercent", "trend", "combo", "pie", "donut", "area"] },
     "denominator": { "type": "string" },
     "sort": {
       "type": "object",

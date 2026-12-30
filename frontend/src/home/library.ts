@@ -1,3 +1,4 @@
+import { graphs } from '../utils/graph.ts'
 import { api } from '../api.ts'
 import type { Config, Dataset, Definition } from '../types'
 
@@ -120,7 +121,7 @@ export async function loadLibrary(token: string): Promise<Library> {
       'chart',
       c,
       c.title || ds.metrics?.[c.metric]?.label,
-      `${types[c.type]} · ${ds.name || c.dataset}`,
+      `${c.graph ? graphs[c.graph] : types[c.type]} · ${ds.name || c.dataset}`,
     )
   }
   for (const [id, d] of Object.entries(datasets))

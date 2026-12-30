@@ -427,7 +427,7 @@ export default function ResourceDialog({
                       데이터셋
                       <select required value={dataset} onChange={(e) => {
                         choose(e.target.value)
-                        setMapping(propose(mapping.type))
+                        setMapping({ ...propose(mapping.type), graph: mapping.graph })
                       }}>
                         {Object.entries(lib.datasets).map(([k, v]) => (
                           <option key={k} value={k}>
@@ -456,7 +456,10 @@ export default function ResourceDialog({
               <button type="button" onClick={dismiss}>
                 취소
               </button>
-              <button className={mode === 'delete' ? 'danger' : 'primary'}>
+              <button
+                disabled={mode === 'create' && kind === 'chart' && (!ds || !!check(mapping, ds).problem)}
+                className={mode === 'delete' ? 'danger' : 'primary'}
+              >
                 {busy ? '처리 중…' : mode === 'edit' ? '저장' : verbs[mode]}
               </button>
             </div>

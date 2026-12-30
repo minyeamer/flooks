@@ -1,8 +1,9 @@
+import { circular, graphs, normalized } from '../utils/graph'
 import { useState } from 'react'
 import { FieldEditor } from './FieldEditor'
 import { applyFields } from './fieldEdit'
 import { readFields } from './gallery'
-import { Thumbnail } from './ChartGallery'
+import { GraphIcon, Thumbnail } from './ChartGallery'
 import type { Kind } from './gallery'
 import { types } from '../home/library'
 import { format } from '../utils/format'
@@ -371,7 +372,8 @@ export function Properties({ dragging, gallery, session: s, draft, item, patch, 
         </div>
       )}
       <button className="galleryTrigger" aria-label="차트 유형 변경" onClick={() => gallery(count)}>
-        <Thumbnail type={c.type as Kind} />{types[c.type]}<span>유형 변경 ›</span>
+        {c.graph ? <GraphIcon g={c.graph} /> : <Thumbnail type={c.type as Kind} />}
+        {c.graph ? graphs[c.graph] : types[c.type]}<span>유형 변경 ›</span>
       </button>
       {field(
         '제목',
@@ -446,9 +448,21 @@ export function Properties({ dragging, gallery, session: s, draft, item, patch, 
           '선택 기간',
         )}
       {bar &&
-        pick('비중 분모', c.denominator, { '': '일반 막대', ...metrics }, (denominator) =>
-          update({ denominator }),
+        (!c.graph || normalized(c.graph)) &&
+        pick(
+          '비중 분모',
+          c.denominator,
+          {
+            '': normalized(c.graph) ? '선택 지표 합계' : '일반 막대',
+            ...Object.fromEntries(
+              Object.entries(metrics).filter(([k]) => d.metrics[k]?.format !== 'date'),
+            ),
+          },
+          (denominator) => update({ denominator }),
         )}
+      {c.graph === 'combo' && (
+        <small>첫 지표 · 왼쪽 막대 축 / 두 번째 지표 · 오른쪽 선 축</small>
+      )}
       {(line || bar || c.type === 'pivot') &&
         field('상위 개수', c.topN, (v) => update({ topN: +v }), 'number', '전체')}
       {!card && !line && (
@@ -643,7 +657,7 @@ function Series({
 }) {
   const [name, set] = useState('')
   const colors = c.seriesColors || {}
-  const line = c.type === 'line'
+  const line = c.type === 'line' || circular(c.graph)
   const keys = line ? Object.keys(colors) : c.metrics
   const change = (k: string, color?: string) => {
     const next = { ...colors }
@@ -706,9 +720,9 @@ function Columns({
         : c.type === 'line'
           ? c.tooltipFormat
           : c.type === 'bar'
-            ? c.denominator
+            ? c.denominator || normalized(c.graph)
               ? 'percent'
-              : 'number'
+              : d.metrics[k].format
             : d.metrics[k].format) || 'number'
     : c.type === 'line' && c.xFormat === 'MM/DD'
       ? 'md'

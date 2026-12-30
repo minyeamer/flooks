@@ -1,3 +1,4 @@
+import { graphs } from '../utils/graph'
 import { mobileAttributes, mobileVars, CellContext } from '../components/mobileAppearance'
 import { cells, freeLayout, project, projectCharts, storeFree } from './freeLayout'
 import { FreeTools } from './FreeTools'
@@ -1302,7 +1303,7 @@ export default function Editor({
               {item.kind !== 'period' && (
                 <button onClick={() => openTools(true)}>개발자 도구</button>
               )}
-              <h2>{types[c?.type || item.kind] || kinds[item.kind] || '조회 기간'}</h2>
+              <h2>{c?.graph ? graphs[c.graph] : types[c?.type || item.kind] || kinds[item.kind] || '조회 기간'}</h2>
               <div className="actions">
                 <button
                   disabled={item.kind === 'datePicker' && !!(picker.single || picker.parameter)}

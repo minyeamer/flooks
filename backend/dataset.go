@@ -103,6 +103,7 @@ type Chart struct {
 	XFormat       string            `json:"xFormat"`
 	YFormat       string            `json:"yFormat"`
 	TooltipFormat string            `json:"tooltipFormat"`
+	Graph         string            `json:"graph,omitempty"`
 	Legend        Legend            `json:"legend"`
 	Inset         int               `json:"inset"`
 	Metrics       []string          `json:"metrics"`

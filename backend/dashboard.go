@@ -176,6 +176,42 @@ func (c *Config) check(a Chart) error {
 	if a.TopN < 0 || a.PageSize < 0 || !formatOK(a.Format) || a.Decimals != nil && (*a.Decimals < 0 || *a.Decimals > 12) {
 		return fmt.Errorf("invalid topN/pageSize/format/decimals")
 	}
+	if a.Graph != "" {
+		if a.Graph == "area" {
+			if a.Type != "line" {
+				return fmt.Errorf("area requires line")
+			}
+		} else {
+			if a.Type != "bar" {
+				return fmt.Errorf("graph requires bar")
+			}
+			if a.Denominator != "" && a.Graph != "percent" && a.Graph != "horizontalPercent" {
+				return fmt.Errorf("unexpected graph denominator")
+			}
+			switch a.Graph {
+			case "grouped", "stacked", "percent", "horizontal", "horizontalStacked", "horizontalPercent":
+			case "pie", "donut":
+				if len(a.Metrics) != 1 {
+					return fmt.Errorf("pie requires one metric")
+				}
+			case "combo":
+				if len(a.Metrics) != 2 {
+					return fmt.Errorf("combo requires two metrics")
+				}
+			case "trend":
+				if d.Dimensions[a.X].Type != "date" && a.X != d.DateField {
+					return fmt.Errorf("trend requires date dimension")
+				}
+			default:
+				return fmt.Errorf("unknown graph %q", a.Graph)
+			}
+		}
+		for _, key := range append(slices.Clone(a.Metrics), a.Y, a.Denominator) {
+			if key != "" && d.Metrics[key].Format == "date" {
+				return fmt.Errorf("graph requires numeric metrics")
+			}
+		}
+	}
 	dims, ms := a.fields()
 	switch a.Type {
 	case "scorecard":

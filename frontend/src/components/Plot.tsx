@@ -3,7 +3,7 @@ import { DiscussionContext } from './Discussion'
 import { MarkLineComponent, MarkAreaComponent } from 'echarts/components'
 import { useRef, useLayoutEffect, useState } from 'react'
 import { init, use, type EChartsCoreOption } from 'echarts/core'
-import { LineChart, BarChart } from 'echarts/charts'
+import { LineChart, BarChart, PieChart } from 'echarts/charts'
 import { TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
 import { RangeButton, bindBrush, type Axis } from './Brush'
 import { SVGRenderer } from 'echarts/renderers'
@@ -12,6 +12,7 @@ use([
   MarkAreaComponent,
   LineChart,
   BarChart,
+  PieChart,
   TooltipComponent,
   GridComponent,
   LegendComponent,
@@ -31,13 +32,10 @@ export default function Plot({
   select?: (index: number, series: string) => void
 }) {
   const discussion = useContext(DiscussionContext)
-  const labels = (options.xAxis as { data?: string[] }).data ?? []
+  const labels = (options.xAxis as { data?: string[] })?.data ?? []
   const markers = (discussion?.threads ?? []).flatMap((t) => {
     const indices = labels.flatMap((day, i) =>
-      typeof day === 'string' &&
-      /^\d{4}-\d\d-\d\d$/.test(day) &&
-      day >= t.start &&
-      day <= t.end
+      typeof day === 'string' && /^\d{4}-\d\d-\d\d$/.test(day) && day >= t.start && day <= t.end
         ? [i]
         : [],
     )
@@ -129,7 +127,9 @@ export default function Plot({
             pageButtonGap: 8,
             textStyle: { ...legend.textStyle, fontSize: 11, width: 64, overflow: 'truncate' },
           },
-          xAxis: { ...xAxis, axisLabel: { ...xAxis?.axisLabel, hideOverlap: true } },
+          ...(xAxis && {
+            xAxis: { ...xAxis, axisLabel: { ...xAxis.axisLabel, hideOverlap: true } },
+          }),
         }),
     })
     if (mobile) chart.setOption({ tooltip: { triggerOn: 'mousemove|click', confine: true } })
@@ -146,14 +146,16 @@ export default function Plot({
           pageIconColor: '#a7bbff',
           pageTextStyle: { color: '#d2dbee' },
         },
-        xAxis: {
-          axisLine: { lineStyle: { color: '#72809a' } },
-          axisLabel: { color: '#c5d0e6' },
-        },
-        yAxis: {
-          splitLine: { lineStyle: { color: '#37435c' } },
-          axisLabel: { color: '#c5d0e6' },
-        },
+        ...(xAxis && {
+          xAxis: {
+            axisLine: { lineStyle: { color: '#72809a' } },
+            axisLabel: { color: '#c5d0e6' },
+          },
+          yAxis: (Array.isArray(options.yAxis) ? options.yAxis : [options.yAxis]).map(() => ({
+            splitLine: { lineStyle: { color: '#37435c' } },
+            axisLabel: { color: '#c5d0e6' },
+          })),
+        }),
         ...(Array.isArray(options.series) && {
           series: options.series.map((s) =>
             s.type === 'bar' ? { itemStyle: { borderColor: '#1b2334' } } : {},

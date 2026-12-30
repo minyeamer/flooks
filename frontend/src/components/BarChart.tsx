@@ -1,5 +1,6 @@
 import { seriesPalette } from '../utils/chart'
-import CsvExport, { metricCell } from './CsvExport'
+import { graphData } from '../utils/graph'
+import CsvExport from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
 import type { Props } from '../types'
@@ -11,24 +12,44 @@ export default function BarChart({ c, d, rows }: Props) {
   const brush = useContext(BrushContext)
   const pick = useContext(ExploreContext)
   const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[c.x]
-  const bottom = c.legend.position === 'bottom'
-  const key = c.sort.field || c.metrics[0]
-  const data = rows
-    .slice()
-    .sort((a, b) => (Number(b[key]) - Number(a[key])) * (c.sort.direction === 'asc' ? -1 : 1))
-    .slice(0, c.topN || undefined)
-  const pct = !!c.denominator
-  const diff = data.map(
-    (r) => Number(r[c.denominator]) - c.metrics.reduce((s, k) => s + Number(r[k]), 0),
-  )
-  const fields =
-    pct && diff.some((x) => Math.abs(x) > 0.001) ? [...c.metrics, '_residual'] : c.metrics
-  const values = fields.map((k) =>
-    data.map((r, i) => {
-      const n = k === '_residual' ? diff[i] : Number(r[k])
-      return pct ? (Number(r[c.denominator]) ? n / Number(r[c.denominator]) : null) : n
-    }),
-  )
+  const bottom = c.legend?.position === 'bottom'
+  const { data, fields, values, warning, display, horizontal, pie, pct, axes, second } =
+    graphData(c, d, rows)
+  const combo = c.graph === 'combo'
+  const labels = data.map((r) => String(r[c.x] ?? '데이터 없음'))
+  const pieTotal = pie ? values[0].reduce<number>((sum, n) => sum + (n ?? 0), 0) : 0
+  const category = {
+    type: 'category',
+    data: labels,
+    inverse: horizontal,
+    axisLabel: {
+      formatter: (v: string) => format(v, 'text', null, c.columnStyles?.[c.x]),
+      rotate: horizontal ? 0 : 32,
+      hideOverlap: true,
+      fontSize: 11,
+      width: 80,
+      overflow: 'truncate',
+    },
+  }
+  const numeric = (index: number) => ({
+    type: 'value',
+    max: pct ? 1 : undefined,
+    min: pct ? 0 : undefined,
+    splitNumber: 4,
+    splitLine: { show: index === 0 },
+    axisLabel: {
+      fontSize: 11,
+      hideOverlap: true,
+      formatter: (n: number) => display(n, fields[index], true),
+    },
+  })
+  if (warning)
+    return (
+      <div role="status" style={{ padding: 12, fontSize: 13, lineHeight: 1.6 }}>
+        <strong>{c.title}</strong>
+        <p>{warning}</p>그룹 막대 또는 표로 변경해 원래 값을 확인하세요.
+      </div>
+    )
   return (
     <>
       <CsvExport
@@ -39,21 +60,17 @@ export default function BarChart({ c, d, rows }: Props) {
         count={data.length}
         row={(i, f) => [
           f ? format(data[i][c.x], 'text', null, c.columnStyles?.[c.x]) : data[i][c.x],
-          ...values.map((v, j) =>
-            metricCell(
-              v[i],
-              f,
-              pct ? 'percent' : 'number',
-              c.decimals,
-              c.columnStyles?.[fields[j]],
-            ),
-          ),
+          ...values.map((v, j) => (f && v[i] != null ? display(v[i], fields[j]) : v[i])),
         ]}
         note={c.topN ? '상위 ' + c.topN + '개 항목' : undefined}
       />
       <Plot
         axis={
-          brush && data.length > 1 && data.every((r) => r[c.x] != null && r[c.x] !== '')
+          !horizontal &&
+          !pie &&
+          brush &&
+          data.length > 1 &&
+          data.every((r) => r[c.x] != null && r[c.x] !== '')
             ? { labels: data.map((r) => String(r[c.x])), apply: (v) => brush.apply(c.id, v) }
             : undefined
         }
@@ -68,59 +85,76 @@ export default function BarChart({ c, d, rows }: Props) {
             : undefined
         }
         options={{
-          color: seriesPalette(c, fields),
-          ...(bottom && {
-            grid: { top: 10, left: 8, right: 14, bottom: 54, containLabel: true },
-          }),
+          color: seriesPalette(c, pie ? labels : fields),
           legend: {
+            type: 'scroll',
             left: 8,
-            [bottom ? 'bottom' : 'top']: 2,
-            itemWidth: 15,
-            itemHeight: 10,
-            textStyle: { fontSize: 11 },
+            right: 8,
+            [bottom ? 'bottom' : 'top']: 4,
+            itemWidth: 14,
+            itemHeight: 9,
+            textStyle: { fontSize: 11, width: 92, overflow: 'truncate' },
           },
-          tooltip: {
-            trigger: 'axis',
-            confine: true,
-            renderMode: 'richText',
-          },
-          xAxis: {
-            type: 'category',
-            data: data.map((r) => r[c.x]),
-            axisLabel: {
-              formatter: (v: string) => format(v, 'text', null, c.columnStyles?.[c.x]),
-              rotate: 32,
-              interval: 0,
-              fontSize: 11,
-              width: 80,
-              overflow: 'truncate',
-            },
-          },
-          yAxis: {
-            type: 'value',
-            max: pct ? ({ max }: { max: number }) => Math.max(1, max) : undefined,
-            splitNumber: 4,
-            axisLabel: {
-              formatter: (n: number) =>
-                format(n, pct ? 'percent' : 'compact_ko', 0, c.columnStyles?.[fields[0]]),
-            },
-          },
-          series: fields.map((k, i) => ({
-            name: d.metrics[k]?.label || '차액',
-            type: 'bar',
-            tooltip: {
-              valueFormatter: (v: number) =>
-                format(v, pct ? 'percent' : 'number', c.decimals, c.columnStyles?.[k]),
-            },
-            stack: pct ? 'total' : undefined,
-            data: selected
-              ? values[i].map((value, j) => ({
-                  value,
-                  itemStyle: { opacity: selected.includes(String(data[j][c.x])) ? 1 : 0.25 },
-                }))
-              : values[i],
-            itemStyle: { borderColor: '#fff', borderWidth: 0.6 },
-          })),
+          tooltip: { trigger: pie ? 'item' : 'axis', confine: true, renderMode: 'richText' },
+          ...(pie
+            ? {
+                series: [
+                  {
+                    name: d.metrics[fields[0]].label,
+                    type: 'pie',
+                    radius: [c.graph === 'donut' ? '47%' : 0, '84%'],
+                    top: bottom ? 0 : 34,
+                    bottom: bottom ? 34 : 0,
+                    label: { show: false },
+                    tooltip: {
+                      valueFormatter: (v: number) =>
+                        display(v, fields[0]) + ' (' + format(v / pieTotal, 'percent', 1) + ')',
+                    },
+                    data: labels.map((name, i) => ({
+                      name,
+                      value: values[0][i],
+                      itemStyle: { opacity: selected && !selected.includes(name) ? 0.25 : 1 },
+                    })),
+                  },
+                ],
+              }
+            : {
+                grid: {
+                  top: bottom ? 10 : 40,
+                  left: 8,
+                  right: 14,
+                  bottom: bottom ? 40 : 10,
+                  containLabel: true,
+                },
+                xAxis: horizontal ? numeric(0) : category,
+                yAxis: horizontal
+                  ? category
+                  : second > 0
+                    ? [numeric(0), numeric(second)]
+                    : numeric(0),
+                series: fields.map((k, i) => {
+                  const line = c.graph === 'trend' || (combo && i === 1)
+                  return {
+                    name: d.metrics[k]?.label || '차액',
+                    type: line ? 'line' : 'bar',
+                    yAxisIndex: axes[i],
+                    showSymbol: line && data.length <= 30,
+                    symbolSize: 5,
+                    tooltip: { valueFormatter: (v: number) => display(v, k) },
+                    stack:
+                      pct || c.graph === 'stacked' || c.graph === 'horizontalStacked'
+                        ? 'total'
+                        : undefined,
+                    data: selected
+                      ? values[i].map((value, j) => ({
+                          value,
+                          itemStyle: { opacity: selected.includes(labels[j]) ? 1 : 0.25 },
+                        }))
+                      : values[i],
+                    itemStyle: line ? undefined : { borderColor: '#fff', borderWidth: 0.6 },
+                  }
+                }),
+              }),
         }}
       />
     </>

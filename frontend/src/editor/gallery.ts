@@ -1,3 +1,4 @@
+import { circular, graphProblem, normalized, type Graph } from '../utils/graph.ts'
 import type { Dataset, Definition } from '../types'
 import { fresh, type Draft } from './model.ts'
 
@@ -12,6 +13,7 @@ export type Kind = keyof typeof rules
 export const kinds = Object.keys(rules) as Kind[]
 export type Mapping = {
   type: Kind
+  graph?: Graph
   rows: string[]
   columns: string[]
   metrics: string[]
@@ -21,10 +23,11 @@ export type Restrictions = { compare?: boolean; sums?: string[] }
 
 export function readFields(c: Definition): Mapping {
   const type = c.type as Kind
+  const graph = c.graph ? { graph: c.graph } : {}
   if (type === 'line')
-    return { type, rows: [c.x], columns: c.series ? [c.series] : [], metrics: [c.y] }
+    return { ...graph, type, rows: [c.x], columns: c.series ? [c.series] : [], metrics: [c.y] }
   if (type === 'scorecard') return { type, rows: [], columns: [], metrics: [c.metric] }
-  if (type === 'bar') return { type, rows: [c.x], columns: [], metrics: c.metrics }
+  if (type === 'bar') return { ...graph, type, rows: [c.x], columns: [], metrics: c.metrics }
   return {
     type,
     rows: c.rows || [],
@@ -106,6 +109,7 @@ export function check(m: Mapping, d: Dataset, c?: Definition, limits: Restrictio
     problem = '사용할 지표를 선택하세요.'
   else if (new Set(metrics).size !== metrics.length)
     problem = '같은 지표를 두 번 사용할 수 없습니다.'
+  if (!problem) problem = graphProblem(m.graph, metrics, rows[0], d)
   return { blocked, problem }
 }
 
@@ -142,6 +146,25 @@ export function buildChart(m: Mapping, dataset: string, id: string, c?: Definiti
       next.sort = c.sort
   }
   if (type === 'bar' || type === 'line') {
+    if (m.graph) next.graph = m.graph
+    if (type === c?.type) {
+      if (
+        c.seriesColors &&
+        circular(c.graph) === circular(m.graph) &&
+        (type !== 'line' || c.series === next.series)
+      )
+        next.seriesColors = c.seriesColors
+      if (c.topN) next.topN = c.topN
+      if (type === 'line')
+        Object.assign(next, {
+          other: c.other,
+          xFormat: c.xFormat,
+          yFormat: c.yFormat,
+          tooltipFormat: c.tooltipFormat,
+          inset: c.inset,
+        })
+      if (normalized(m.graph) && c.denominator) next.denominator = c.denominator
+    }
     if (m.preset === 'bottom') next.legend = { position: 'bottom' }
     else if (!m.preset && c?.legend) next.legend = c.legend
   }

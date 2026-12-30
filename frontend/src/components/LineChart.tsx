@@ -1,3 +1,4 @@
+import { numberValue } from '../utils/graph'
 import { seriesPalette } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
@@ -27,18 +28,19 @@ export default function LineChart({ c, d, rows, end }: Props) {
     const key = keys.includes(name) ? name : '기타'
     if (!series.has(key)) series.set(key, new Map())
     const values = series.get(key)!
-    values.set(day, (values.get(day) || 0) + Number(r[c.y]))
+    const amount = numberValue(r[c.y])
+    if (amount !== null) values.set(day, (values.get(day) || 0) + amount)
   }
   const brush = useContext(BrushContext)
   const pick = useContext(ExploreContext)
   const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[
     c.series
   ]
-  const bottom = c.legend.position === 'bottom'
+  const bottom = c.legend?.position === 'bottom'
   const dayLabel = (s: string) =>
     format(s, c.xFormat === 'MM/DD' ? 'md' : 'text', null, c.columnStyles?.[c.x])
   const days =
-    c.timeRange.days && /^\d{4}-/.test(dates[0])
+    c.timeRange?.days && /^\d{4}-/.test(dates[0])
       ? Array.from({ length: c.timeRange.days }, (_, i) =>
           shift(end || dates.at(-1)!, 1 - c.timeRange.days + i),
         )
@@ -138,6 +140,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
           series: [...series].map(([name, v]) => ({
             name,
             type: 'line',
+            areaStyle: c.graph === 'area' ? { opacity: 0.23 } : undefined,
             showSymbol: false,
             lineStyle: {
               width: selected?.includes(name) ? 3 : 1.7,

@@ -49,6 +49,7 @@ export type ColumnStyle = {
   }[]
 }
 export type Definition = {
+  graph?: import('./utils/graph').Graph
   seriesColors?: Record<string, string>
   rowHeight?: number
   preset?: string

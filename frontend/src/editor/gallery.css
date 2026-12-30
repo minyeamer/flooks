@@ -154,3 +154,25 @@ dialog.galleryDialog {
 .galleryDialog::backdrop {
   background: #10173755;
 }
+
+.chartGallery .graphChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: 6px;
+}
+.chartGallery .graphChoices button {
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  color: inherit;
+  border: 1px solid var(--border, #dce1ec);
+  background: var(--surface, white);
+}
+.chartGallery .graphChoices button[aria-pressed='true'] {
+  color: var(--accent, #4054bd);
+  border-color: currentColor;
+  background: var(--raised, #edf1ff);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
