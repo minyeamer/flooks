@@ -113,6 +113,23 @@
     "columns": { "type": "array", "items": { "type": "string" }, "minItems": 1, "uniqueItems": true },
     "heatmap": { "type": "object", "additionalProperties": { "type": "string" } },
     "pageSize": { "type": "integer", "minimum": 0 },
+    "tableOptions": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "optionalMetrics": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+        "expandDepth": { "type": "integer", "minimum": 0 },
+        "subtotals": { "enum": ["", "top", "bottom"] },
+        "totalPosition": { "enum": ["", "top", "bottom"] },
+        "levels": { "type": "object", "additionalProperties": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "field": { "type": "string" },
+            "direction": { "enum": ["", "asc", "desc"] },
+            "limit": { "type": "integer", "minimum": 0 }
+          }
+        } }
+      }
+    },
     "showTotals": { "type": "boolean" }
   },
   "oneOf": [

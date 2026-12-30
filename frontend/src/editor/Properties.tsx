@@ -1,3 +1,4 @@
+import { TableSettings } from '../components/TableSettings'
 import { circular, graphs, normalized } from '../utils/graph'
 import { useState } from 'react'
 import { FieldEditor } from './FieldEditor'
@@ -491,6 +492,18 @@ export function Properties({ dragging, gallery, session: s, draft, item, patch, 
             field('페이지당 행', c.pageSize, (v) => update({ pageSize: +v }), 'number', '50')}
         </>
       )}
+      {(c.type === 'pivot' || c.type === 'table') && (
+        <>
+          <h4>조회 설정</h4>
+          <TableSettings
+            editor
+            c={c}
+            d={d}
+            value={c.tableOptions || {}}
+            change={(tableOptions) => update({ tableOptions })}
+          />
+        </>
+      )}
       <h4>고정 조건</h4>
       {conditions.map((f, i) => {
         const change = (v: Partial<typeof f>) =>
@@ -834,7 +847,7 @@ function Columns({
                   '자동',
                 )}
               {flag('줄바꿈', !!v.wrap, (wrap) => change({ wrap }))}
-              {c.metrics.includes(k) && (
+              {(c.metrics.includes(k) || c.tableOptions?.optionalMetrics?.includes(k)) && (
                 <>
                   {flag('열 합계 표시', !v.hideTotal, (on) => change({ hideTotal: !on }))}
                   {c.type === 'pivot' && (

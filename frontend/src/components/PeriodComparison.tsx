@@ -1,3 +1,4 @@
+import { useTableView } from './TableSettings'
 import { CellContext, mobileAppearance } from './mobileAppearance'
 import { seriesColor, cellStyle, rowRule } from '../utils/chart'
 import CsvExport, { metricCell } from './CsvExport'
@@ -25,6 +26,8 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
   const cell = useContext(CellContext)
   c = mobileAppearance(c, cell)
   const [detail, show] = useState<{ metric: string; row?: Row }>()
+  const { chart, tools } = useTableView(c, d, () => show(undefined))
+  c = chart
   if (a?.error || b?.error) return <div className="error">{a?.error || b?.error}</div>
   if (!a || !b) return <div className="loading">조회 중…</div>
   const sides = [a.rows || [], b.rows || []]
@@ -244,10 +247,27 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
       </>
     )
   }
+  const top = c.tableOptions?.totalPosition === 'top'
+  const totals = c.showTotals && (
+    <tfoot className={top ? 'topTotal' : undefined}>
+      <tr>
+        {row(
+          sides[0].find((r) => r._depth === 0),
+          sides[1].find((r) => r._depth === 0),
+          true,
+        )}
+      </tr>
+    </tfoot>
+  )
   return (
     <div className="periodComparison">
       {cell?.chartTitle && <h3>{cell.chartTitle}</h3>}
-      {!additive?.length && <ResetWidths />}
+      {!additive?.length && (
+        <>
+          {tools}
+          <ResetWidths />
+        </>
+      )}
       {!!additive?.length && (
         <div className="contributionTools">
           <button aria-pressed={!detail} onClick={() => show(undefined)}>
@@ -256,7 +276,12 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
           <button aria-pressed={!!detail} onClick={() => show({ metric: additive[0] })}>
             증감 기여도
           </button>
-          {!detail && <ResetWidths />}
+          {!detail && (
+            <>
+              {tools}
+              <ResetWidths />
+            </>
+          )}
           <small>{labels.join(' − ')}</small>
         </div>
       )}
@@ -275,6 +300,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
             headers={columns.map((col) => col.label)}
             count={pairs.length}
             row={(i, f) => exportRow(f, pairs[i].left, pairs[i].right)}
+            totalFirst={top}
             total={
               c.showTotals
                 ? (f) =>
@@ -300,22 +326,13 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
                   ))}
                 </tr>
               </thead>
+              {top && totals}
               <tbody>
                 {pairs.map(({ left, right }, i) => (
                   <tr key={i}>{row(left, right)}</tr>
                 ))}
               </tbody>
-              {c.showTotals && (
-                <tfoot>
-                  <tr>
-                    {row(
-                      sides[0].find((r) => r._depth === 0),
-                      sides[1].find((r) => r._depth === 0),
-                      true,
-                    )}
-                  </tr>
-                </tfoot>
-              )}
+              {!top && totals}
             </ColumnTable>
           </TableViewport>
         </>

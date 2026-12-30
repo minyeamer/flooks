@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { TableContext } from './TableSettings'
+import { viewerChart } from '../utils/tableOptions'
 import { createPortal } from 'react-dom'
 import { format } from '../utils/format'
 import type { Config, Result } from '../types'
@@ -55,7 +57,7 @@ export default function MetricDetails({
   const { config, job, paired, result } = context
   const c = config.charts[job.chart]
   const ds = config.datasets[c.dataset]
-  const ids = metricsFor(c)
+  const ids = metricsFor(viewerChart(c, useContext(TableContext)?.settings[c.id]))
   const [id, select] = useState(ids[0])
   const field = ds.metrics[id]
   if (!field) return null

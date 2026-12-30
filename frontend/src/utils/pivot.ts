@@ -1,7 +1,8 @@
-import type { Row } from '../types'
+import type { Definition, Row } from '../types'
 
 export type Group = {
   path: (string | null)[]
+  total?: Row
   cells: Map<string, Row>
   children: Set<string>
 }
@@ -46,4 +47,48 @@ export function sortSiblings(
       column === undefined ? collator.compare(String(x), String(y)) : Number(x) - Number(y)
     return direction === 'desc' ? -delta : delta
   })
+}
+
+export function flattenPivot(
+  tree: Map<string, Group>,
+  root: Group,
+  c: Definition,
+  folded: (path: Group['path']) => boolean,
+  order?: PivotOrder,
+) {
+  const visible: Group[] = []
+  const subtotals = new Set<Group>()
+  const settings = c.tableOptions
+  const place = settings?.subtotals
+  function visit(g: Group) {
+    const depth = g.path.length
+    if (depth && (!g.children.size || folded(g.path))) {
+      visible.push(g)
+      return
+    }
+    const id = c.rows[depth]
+    const level = settings?.levels?.[id]
+    const field = level?.field || c.sort?.field || c.metrics[0]
+    const direction = level?.field ? level.direction : c.sort?.direction
+    const children = [...g.children].map((key) => tree.get(key)!)
+    const value = (child: Group) => (field === id ? child.path[depth] : child.total?.[field])
+    children.sort((a, b) => {
+      const x = value(a),
+        y = value(b)
+      if (empty(x) || empty(y)) return Number(empty(x)) - Number(empty(y))
+      const delta =
+        field === id ? collator.compare(String(x), String(y)) : Number(x) - Number(y)
+      return (
+        (direction === 'asc' ? delta : -delta) ||
+        collator.compare(String(a.path[depth]), String(b.path[depth]))
+      )
+    })
+    sortSiblings(children, depth, c.rows, order)
+    if (depth && place) subtotals.add(g)
+    if (depth && place === 'top') visible.push(g)
+    children.slice(0, level?.limit || undefined).forEach(visit)
+    if (depth && place === 'bottom') visible.push(g)
+  }
+  visit(root)
+  return { visible, subtotals }
 }

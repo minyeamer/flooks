@@ -33,6 +33,7 @@ export function fieldUsage(dataset: string, charts: Chart[], boards: Dashboard[]
       c.denominator,
       c.sort?.field,
       ...(c.metrics ?? []),
+      ...(c.tableOptions?.optionalMetrics ?? []),
       ...(c.rows ?? []),
       ...(c.columns ?? []),
       ...(c.filters ?? []).map((f) => f.field),

@@ -257,6 +257,13 @@ func (c *Config) aggregate(r Request, charts []Chart, option *Filter, daily, met
 				}
 				sets = append(sets, "("+strings.Join(slices.Concat(quoted[:i], quoted[n:]), ",")+")")
 			}
+			// 열을 합친 행 순위도 원본 집계식으로 계산한다. 실제 NULL 열과 구별한다.
+			if a.Type == "pivot" && len(a.Columns) > 0 {
+				for i := n; i > 0; i-- {
+					sets = append(sets, "("+strings.Join(quoted[:i], ",")+")")
+				}
+				cols = append(cols, "GROUPING("+quoted[n]+") AS _pivot_total")
+			}
 			cols = append(cols, depth+" AS _depth")
 			suffix = " GROUP BY GROUPING SETS (" + strings.Join(sets, ",") + ")"
 		}

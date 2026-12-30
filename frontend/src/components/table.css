@@ -122,3 +122,16 @@ button.resetWidths {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+.tableViewport tfoot.topTotal {
+  display: table-row-group;
+}
+.tableViewport tfoot.topTotal td {
+  top: var(--table-head);
+  bottom: auto;
+  box-shadow: 0 1px var(--border, #dfe4f0);
+}
+.tableViewport .pivotSubtotal td {
+  font-weight: 600;
+  background-color: var(--raised, #eaf0ff);
+}

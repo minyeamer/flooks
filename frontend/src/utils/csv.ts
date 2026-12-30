@@ -4,6 +4,7 @@ export type Sheet = {
   formattedHeaders?: string[]
   count: number
   row: (i: number, formatted: boolean) => Cell[]
+  totalFirst?: boolean
   total?: (formatted: boolean) => Cell[]
   page?: { start: number; size: number }
   note?: string
@@ -49,8 +50,9 @@ export function csvBlob(
     }
   }
   append(formatted && sheet.formattedHeaders ? sheet.formattedHeaders : sheet.headers)
+  if (total && sheet.totalFirst && sheet.total) append(sheet.total(formatted))
   for (let i = start; i < start + count; i++) append(sheet.row(i, formatted))
-  if (total && sheet.total) append(sheet.total(formatted))
+  if (total && !sheet.totalFirst && sheet.total) append(sheet.total(formatted))
   chunks.push(part)
   return new Blob(chunks, { type: 'text/csv;charset=utf-8' })
 }

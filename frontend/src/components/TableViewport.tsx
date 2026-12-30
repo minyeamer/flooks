@@ -19,6 +19,7 @@ export default function TableViewport({
     const first = table.tHead!.rows[0]
     function measure() {
       // 캔버스 배율을 적용하기 전의 높이로 피벗 두 번째 행을 고정한다.
+      viewport.style.setProperty('--table-head', table.tHead!.offsetHeight + 'px')
       viewport.style.setProperty('--first-row', first.offsetHeight + 'px')
       viewport.classList.toggle('scrollingColumns', viewport.scrollWidth > viewport.clientWidth)
       viewport.classList.toggle('scrollingRows', viewport.scrollHeight > viewport.clientHeight)
@@ -48,7 +49,7 @@ export default function TableViewport({
       if (dy) viewport.scrollTop = Math.max(0, Math.min(top, maxY))
     }
     const observer = new ResizeObserver(measure)
-    for (const el of [viewport, table, first]) observer.observe(el)
+    for (const el of [viewport, table, first, table.tHead!]) observer.observe(el)
     measure()
     viewport.addEventListener('wheel', stopAtEdge, { passive: false })
     return () => {
@@ -57,6 +58,8 @@ export default function TableViewport({
     }
   }, [mobile])
   const [hidden, hide] = useState(new Set<number>())
+  const columnKey = JSON.stringify((children.props as { columns: string[] }).columns)
+  useLayoutEffect(() => hide((old) => (old.size ? new Set<number>() : old)), [columnKey])
   const [options, choose] = useState<string[]>()
   const [full, expand] = useState(false)
   const frame = useRef<HTMLDivElement>(null)

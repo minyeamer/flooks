@@ -1,0 +1,125 @@
+.tableSettings,
+.tableSettings section,
+.tableSettings label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.tableSettings {
+  gap: 13px;
+  font-size: 13px;
+  text-align: left;
+}
+.tableSettings section {
+  padding: 10px;
+  border: 1px solid var(--border, #d8deeb);
+  border-radius: 9px;
+}
+.tableSettings small {
+  color: var(--muted, #62708b);
+  line-height: 1.5;
+  font-size: 12px;
+}
+.tableSettings .metricChoices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 6px;
+  max-height: 185px;
+  overflow: auto;
+}
+.tableSettings .metricChoices label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  padding: 6px;
+  border-radius: 6px;
+}
+.metricChoices label:has(:checked) {
+  background: var(--raised, #eaf0ff);
+  color: var(--accent, #334db8);
+}
+.tableSettings input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: #4962cf;
+}
+.tableSettings .levelFields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 60px;
+  gap: 6px;
+}
+.tableSettings select,
+.tableSettings input:not([type='checkbox']) {
+  min-width: 0;
+  width: 100%;
+  border-radius: 6px;
+  padding: 8px;
+  border: 1px solid var(--border, #d5ddec);
+  font: inherit;
+  color: inherit;
+  background-color: var(--surface, white);
+}
+.tableSettings select {
+  padding-right: 23px;
+}
+button.tableExplore {
+  background: var(--raised, #edf1ff);
+  color: var(--accent, #384eb5);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+button.tableExplore[data-custom='true'],
+.tableDialogActions button:last-child {
+  background: #455dcc;
+  color: white;
+}
+.strip .tableExplore {
+  float: left;
+  margin: -3px 6px 0;
+}
+dialog.tableDialog {
+  width: min(94vw, 440px);
+  max-height: 88dvh;
+  padding: 0;
+  border: 1px solid var(--border, #d8deeb);
+  border-radius: 14px;
+  color: var(--ink, #16233b);
+  background: var(--surface, white);
+  white-space: normal;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 400;
+}
+.tableDialog::backdrop {
+  background: #10173755;
+}
+.tableDialog form {
+  padding: 18px 18px 0;
+}
+.tableDialog form h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.tableDialogActions {
+  display: flex;
+  gap: 8px;
+  padding: 14px 0;
+  position: sticky;
+  bottom: 0;
+  background: var(--surface, white);
+}
+.tableDialogActions button {
+  font-size: 13px;
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: var(--raised, #edf1ff);
+  color: inherit;
+}
+.tableDialogActions button:first-child {
+  margin-right: auto;
+}

@@ -123,6 +123,7 @@ export function signature(c: Definition) {
   } = c
   return JSON.stringify({
     type: c.type,
+    optionalMetrics: c.tableOptions?.optionalMetrics,
     dataset,
     metric,
     filters,

@@ -1,3 +1,4 @@
+import { cleanOptions } from '../utils/tableOptions.ts'
 import { circular, graphProblem, normalized, type Graph } from '../utils/graph.ts'
 import type { Dataset, Definition } from '../types'
 import { fresh, type Draft } from './model.ts'
@@ -145,6 +146,8 @@ export function buildChart(m: Mapping, dataset: string, id: string, c?: Definiti
     )
       next.sort = c.sort
   }
+  if (c?.tableOptions && (type === 'table' || type === 'pivot'))
+    next.tableOptions = cleanOptions(next, c.tableOptions)
   if (type === 'bar' || type === 'line') {
     if (m.graph) next.graph = m.graph
     if (type === c?.type) {
@@ -181,6 +184,7 @@ export function excluded(c: Definition, next: Definition, d: Dataset) {
     .filter((k) => !keep.includes(k))
     .map((k) => d.dimensions[k]?.label || d.metrics[k]?.label || k)
   const options: Partial<Record<keyof Definition, string>> = {
+    tableOptions: '조회 설정',
     sort: '정렬',
     topN: '상위 개수',
     other: '기타 합산',

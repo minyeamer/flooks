@@ -212,6 +212,29 @@ func (c *Config) check(a Chart) error {
 			}
 		}
 	}
+	if t := a.TableOptions; t != nil {
+		if a.Type != "table" && a.Type != "pivot" || len(a.Metrics) == 0 {
+			return fmt.Errorf("tableOptions requires a table or pivot with metrics")
+		}
+		position := func(v string) bool { return v == "" || v == "top" || v == "bottom" }
+		if !position(t.TotalPosition) || !position(t.Subtotals) {
+			return fmt.Errorf("invalid total position")
+		}
+		if a.Type != "pivot" && (len(t.Levels) > 0 || t.ExpandDepth != 0 || t.Subtotals != "") {
+			return fmt.Errorf("pivot options on regular table")
+		}
+		if t.ExpandDepth < 0 || t.ExpandDepth > len(a.Rows) {
+			return fmt.Errorf("invalid pivot depth")
+		}
+		for key, level := range t.Levels {
+			if !slices.Contains(a.Rows, key) || level.Limit < 0 || !slices.Contains([]string{"", "asc", "desc"}, level.Direction) {
+				return fmt.Errorf("invalid pivot level %s", key)
+			}
+			if level.Field != "" && level.Field != key && !slices.Contains(a.Metrics, level.Field) && !slices.Contains(t.OptionalMetrics, level.Field) {
+				return fmt.Errorf("invalid pivot sort field %s", level.Field)
+			}
+		}
+	}
 	dims, ms := a.fields()
 	switch a.Type {
 	case "scorecard":
@@ -293,6 +316,9 @@ func (a Chart) fields() ([]string, []string) {
 		dims = []string{a.X}
 	}
 	ms := slices.Clone(a.Metrics)
+	if a.TableOptions != nil && (a.Type == "table" || a.Type == "pivot") {
+		ms = append(ms, a.TableOptions.OptionalMetrics...)
+	}
 	for _, k := range []string{a.Denominator, a.Sort.Field} {
 		if k != "" && !slices.Contains(ms, k) && !(a.Type == "table" && slices.Contains(a.Rows, k)) {
 			ms = append(ms, k)

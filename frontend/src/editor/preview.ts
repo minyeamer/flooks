@@ -11,7 +11,8 @@ function fields(c: Definition) {
 export function fieldProblem(c: Definition, d: Dataset) {
   const { dimensions, metrics } = fields(c)
   if (c.type === 'pivot' && !c.columns?.length) return '열에 측정기준을 추가하세요.'
-  if (['table', 'pivot'].includes(c.type) && !c.rows?.length) return '행에 측정기준을 추가하세요.'
+  if (['table', 'pivot'].includes(c.type) && !c.rows?.length)
+    return '행에 측정기준을 추가하세요.'
   if (dimensions.some((k) => !d.dimensions[k])) return '측정기준을 선택하세요.'
   if (new Set(dimensions).size !== dimensions.length) return '중복된 측정기준을 변경하세요.'
   if (!metrics.length || metrics.some((k) => !d.metrics[k])) return '측정항목을 선택하세요.'
@@ -41,8 +42,21 @@ export function reuse(from: Definition, to: Definition, data?: Result): Result |
     !b.dimensions.every((k) => a.dimensions.includes(k))
   )
     return
-  const needed = [...b.metrics, to.sort?.field, to.denominator].filter(Boolean)
-  if (needed.some((k) => !a.metrics.includes(k) && !a.dimensions.includes(k))) return
+  const needed = [
+    ...(to.tableOptions?.optionalMetrics || []),
+    ...b.metrics,
+    to.sort?.field,
+    to.denominator,
+  ].filter(Boolean)
+  if (
+    needed.some(
+      (k) =>
+        !a.metrics.includes(k) &&
+        !from.tableOptions?.optionalMetrics?.includes(k) &&
+        !a.dimensions.includes(k),
+    )
+  )
+    return
   // A pivot needs grouping sets for each level, a table needs a real grand total.
   if (
     to.type === 'pivot' &&
@@ -57,7 +71,7 @@ export function reuse(from: Definition, to: Definition, data?: Result): Result |
   const rows = data.rows || []
   const detail =
     from.type === 'pivot' || from.type === 'table'
-      ? rows.filter((r) => r._depth === from.rows.length)
+      ? rows.filter((r) => Number(r._pivot_total) !== 1 && r._depth === from.rows.length)
       : rows
   const result = {
     ...data,
@@ -68,7 +82,11 @@ export function reuse(from: Definition, to: Definition, data?: Result): Result |
 }
 
 export function previewError(message: string, status?: number) {
-  if (status === 401 || status === 403 || /access denied|permission|forbidden|권한/i.test(message))
+  if (
+    status === 401 ||
+    status === 403 ||
+    /access denied|permission|forbidden|권한/i.test(message)
+  )
     return '조회 권한이 없습니다. 로그인과 데이터셋 권한을 확인하세요.'
   if (/bytes billed|maximum bytes|bytes limit|비용 상한|과금 상한/i.test(message))
     return '조회 비용 상한을 초과했습니다. 기간이나 필터로 범위를 좁혀 주세요.'

@@ -1,3 +1,5 @@
+import { TableContext } from './TableSettings'
+import type { TableOptions } from '../types'
 import { DiscussionContext, useDiscussion } from './Discussion'
 import { FreeReport } from './FreeReport'
 import type { PivotOrder } from '../utils/pivot'
@@ -179,6 +181,7 @@ export default function Dashboard({ config }: { config: Config }) {
   }, [menu, compact, session])
   const [filters, showFilters] = useState<string>()
   const closeFilters = () => showFilters(undefined)
+  const [tableSettings, changeTables] = useState<Record<string, TableOptions>>({})
   const [orders] = useState(() => new Map<string, PivotOrder>())
   const [folds, fold] = useState<Record<number, boolean>>({})
   const custom = useMemo(
@@ -1065,40 +1068,58 @@ export default function Dashboard({ config }: { config: Config }) {
               {!mobile && filterControls.filter((_, i) => !d.filters[i].mobileOnly)}
             </>
           )}
-          <ReportContext.Provider value={{ mobile, orders }}>
-            <SortContext.Provider
-              value={{ sorts, set: (id, value) => sort((prev) => ({ ...prev, [id]: value })) }}
-            >
-              <BrushContext.Provider
-                value={{ interval, dates: !d.datePicker.single, apply: applyBrush }}
+          <TableContext.Provider
+            value={{
+              settings: tableSettings,
+              set: (id, t) =>
+                changeTables((prev) => {
+                  const next = { ...prev }
+                  if (t) next[id] = t
+                  else delete next[id]
+                  return next
+                }),
+            }}
+          >
+            <ReportContext.Provider value={{ mobile, orders }}>
+              <SortContext.Provider
+                value={{
+                  sorts,
+                  set: (id, value) => sort((prev) => ({ ...prev, [id]: value })),
+                }}
               >
-                <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
-                  <CrossContext.Provider value={{ active: cross, drill, choose: chooseCross }}>
-                    <ExploreContext.Provider value={onPick}>
-                      {mobile && !custom && !rows.length && !!d.panels.length && (
-                        <div className="notice">모바일에 표시할 차트가 없습니다.</div>
-                      )}
-                      {custom?.canvas ? (
-                        <FreeReport layout={custom} nodes={nodes} width={width} />
-                      ) : custom ? (
-                        <MobileCanvas
-                          folds={folds}
-                          onFold={(n, v) =>
-                            fold((old) => (old[n] === v ? old : { ...old, [n]: v }))
-                          }
-                          afterRow={(row) => metricDifference(config, keys, data, row)}
-                          layout={custom}
-                          render={(cell) => nodes.get(cell.ref)}
-                        />
-                      ) : (
-                        panelNodes
-                      )}
-                    </ExploreContext.Provider>
-                  </CrossContext.Provider>
-                </TrendContext.Provider>
-              </BrushContext.Provider>
-            </SortContext.Provider>
-          </ReportContext.Provider>
+                <BrushContext.Provider
+                  value={{ interval, dates: !d.datePicker.single, apply: applyBrush }}
+                >
+                  <TrendContext.Provider value={d.datePicker.single ? null : inspect}>
+                    <CrossContext.Provider
+                      value={{ active: cross, drill, choose: chooseCross }}
+                    >
+                      <ExploreContext.Provider value={onPick}>
+                        {mobile && !custom && !rows.length && !!d.panels.length && (
+                          <div className="notice">모바일에 표시할 차트가 없습니다.</div>
+                        )}
+                        {custom?.canvas ? (
+                          <FreeReport layout={custom} nodes={nodes} width={width} />
+                        ) : custom ? (
+                          <MobileCanvas
+                            folds={folds}
+                            onFold={(n, v) =>
+                              fold((old) => (old[n] === v ? old : { ...old, [n]: v }))
+                            }
+                            afterRow={(row) => metricDifference(config, keys, data, row)}
+                            layout={custom}
+                            render={(cell) => nodes.get(cell.ref)}
+                          />
+                        ) : (
+                          panelNodes
+                        )}
+                      </ExploreContext.Provider>
+                    </CrossContext.Provider>
+                  </TrendContext.Provider>
+                </BrushContext.Provider>
+              </SortContext.Provider>
+            </ReportContext.Provider>
+          </TableContext.Provider>
         </article>
       </main>
     </>

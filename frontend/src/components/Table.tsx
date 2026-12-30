@@ -1,3 +1,4 @@
+import { useTableView } from './TableSettings'
 import CsvExport from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
 import TableViewport from './TableViewport'
@@ -12,8 +13,22 @@ export default function Table({ c, d, rows }: Props) {
   const control = useContext(CrossContext)
   const [page, go] = useState(0),
     [local, setLocal] = useState(c.sort)
+  const { chart, tools } = useTableView(c, d, (next) => {
+    go(0)
+    if (
+      !next ||
+      (c.tableOptions?.optionalMetrics?.includes(current.field) &&
+        !next.optionalMetrics?.includes(current.field))
+    )
+      set(c.sort)
+  })
+  c = chart
   const shared = useContext(SortContext)
-  const sort = shared?.sorts[c.id] ?? local
+  const current = shared?.sorts[c.id] ?? local ?? { field: '', direction: 'desc' }
+  const sort =
+    current?.field && !c.rows.includes(current.field) && !c.metrics.includes(current.field)
+      ? c.sort
+      : current
   const set = (next: typeof sort) => (shared ? shared.set(c.id, next) : setLocal(next))
   const fields = [...c.rows, ...c.metrics]
   const show = (k: string, value: unknown) =>
@@ -38,6 +53,28 @@ export default function Table({ c, d, rows }: Props) {
           : collator.compare(String(a[sort.field] ?? ''), String(b[sort.field] ?? ''))) *
         (sort.direction === 'desc' ? -1 : 1),
     )
+  const top = c.tableOptions?.totalPosition === 'top'
+  const totals = total && c.showTotals && (
+    <tfoot className={top ? 'topTotal' : undefined}>
+      <tr>
+        <td
+          colSpan={c.rows.length}
+          style={{ ...cellStyle(undefined, 0, true, totalRule), textAlign: 'right' }}
+        >
+          총 합계
+        </td>
+        {c.metrics.map((k) => (
+          <td
+            className="num"
+            style={cellStyle(c.columnStyles?.[k], total[k], true, totalRule)}
+            key={k}
+          >
+            {!c.columnStyles?.[k]?.hideTotal && show(k, total[k])}
+          </td>
+        ))}
+      </tr>
+    </tfoot>
+  )
   return (
     <>
       <TableViewport variant="regular">
@@ -82,6 +119,7 @@ export default function Table({ c, d, rows }: Props) {
               ))}
             </tr>
           </thead>
+          {top && totals}
           <tbody>
             {all.slice(page * n, (page + 1) * n).map((r, i) => {
               const highlight = rowRule(c, fields, r)
@@ -125,27 +163,7 @@ export default function Table({ c, d, rows }: Props) {
               )
             })}
           </tbody>
-          {total && c.showTotals && (
-            <tfoot>
-              <tr>
-                <td
-                  colSpan={c.rows.length}
-                  style={{ ...cellStyle(undefined, 0, true, totalRule), textAlign: 'right' }}
-                >
-                  총 합계
-                </td>
-                {c.metrics.map((k) => (
-                  <td
-                    className="num"
-                    style={cellStyle(c.columnStyles?.[k], total[k], true, totalRule)}
-                    key={k}
-                  >
-                    {!c.columnStyles?.[k]?.hideTotal && show(k, total[k])}
-                  </td>
-                ))}
-              </tr>
-            </tfoot>
-          )}
+          {!top && totals}
         </ColumnTable>
       </TableViewport>
       <footer>
@@ -155,6 +173,7 @@ export default function Table({ c, d, rows }: Props) {
           count={all.length}
           page={{ start: page * n, size: n }}
           row={(i, f) => fields.map((k) => (f ? show(k, all[i][k]) : all[i][k]))}
+          totalFirst={top}
           total={
             total && c.showTotals
               ? (f) => [
@@ -166,6 +185,7 @@ export default function Table({ c, d, rows }: Props) {
               : undefined
           }
         />
+        {tools}
         <ResetWidths />
         {all.length ? page * n + 1 : 0} – {Math.min(all.length, (page + 1) * n)} / {all.length}
         <button disabled={!page} onClick={() => go(page - 1)}>

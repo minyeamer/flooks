@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { chromium, webkit, devices } from 'playwright-core'
 
@@ -167,6 +167,7 @@ async function run(engine, name, profile, theme) {
           { payment_amount: 345678, _depth: 0 },
         ] } })
       }
+      if (path === 'exports') return send({ allowed: true })
       if (path === 'query') {
         const q = request.postDataJSON()
         run.queries.push(q.charts)
@@ -212,6 +213,7 @@ async function run(engine, name, profile, theme) {
               _depth: i ? 1 : 0,
               payment_amount: 12000 * (i + j),
               profit: i * 300,
+              roi: i ? i * 0.01 : 0.35,
               orders: i + j,
             })),
           )
@@ -247,6 +249,7 @@ async function run(engine, name, profile, theme) {
               type: 'pivot',
               rows: ['order_date', 'shop'],
               columns: ['shop'],
+              tableOptions: { optionalMetrics: ['roi'] },
             })
           if (edge) {
             response.json.dashboard.title = label
@@ -530,6 +533,51 @@ async function run(engine, name, profile, theme) {
           }),
         )
         await viewport.screenshot({ path: output + '/' + name + '-' + theme + '-pivot.png' })
+        const settings = p.locator('dialog.tableDialog')
+        const openTable = p.locator('[data-chart=payment_by_shop] .tableExplore').first()
+        const initialQueries = run.queries.length
+        await openTable.click()
+        await settings.getByLabel('ROI', { exact: true }).check()
+        await settings.getByLabel('총계 위치').selectOption('top')
+        await settings.getByLabel('주문일자 정렬 기준').selectOption('order_date')
+        await settings.getByLabel('주문일자 정렬 방향').selectOption('asc')
+        await settings.getByLabel('주문일자 표시 개수').fill('9')
+        await capture('table-options', false)
+        await settings.getByText('적용', { exact: true }).click()
+        await viewport.evaluate((el) => {
+          el.scrollTop = 90
+          el.scrollLeft = 0
+        })
+        await settle()
+        assert.equal(await viewport.locator('tbody tr').count(), 9)
+        assert.match(await viewport.locator('tbody tr').first().innerText(), /2026-12-10/)
+        assert.match(await viewport.locator('tfoot').innerText(), /35/)
+        assert.ok(
+          await viewport.evaluate((el) => {
+            const total = el.querySelector('tfoot td').getBoundingClientRect()
+            const head = el.querySelector('thead tr:last-child th').getBoundingClientRect()
+            return Math.abs(total.top - head.bottom) < 2
+          }),
+        )
+        assert.equal(initialQueries, run.queries.length)
+        if (name === 'chrome' && theme === 'light') {
+          await p.locator('[data-chart=payment_by_shop] .csvInline').first().click()
+          await click('.metricTop button:first-of-type')
+          await p.getByLabel('전체 합계 포함').check()
+          await p.getByLabel('표시 형식 유지').uncheck()
+          const [file] = await Promise.all([
+            p.waitForEvent('download'),
+            p.locator('.csvOptions button.primary').click(),
+          ])
+          const lines = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/)
+          assert.equal(lines.length, 11)
+          assert.match(lines[0], /ROI/)
+          assert.match(lines[1], /총 합계.*0.35/)
+          assert.match(lines[2], /2026-12-10/)
+        }
+        await openTable.click()
+        await settings.getByText('기본값 복원').click()
+        assert.doesNotMatch(await viewport.locator('thead').innerText(), /ROI/)
         await click('.quickActions button[aria-expanded]:not([aria-controls])')
         await ready('.phoneSheet[open]')
         await size(320, 760, id)
@@ -827,11 +875,15 @@ async function run(engine, name, profile, theme) {
       assert.equal(await gallery.getByLabel(/공유 범위/).inputValue(), 'copy')
       await gallery.getByLabel('열 1').selectOption('shop')
       await button('변경 적용').click()
+      await inspector.locator('.tableSettings').getByLabel('ROI', { exact: true }).check()
+      await inspector.getByLabel('주문일자 표시 개수').fill('10')
       await Promise.all([p.waitForNavigation(), button('저장').click()])
       const saved = (await fixture('dashboards/sales_summary?view=edit')).json.document
       const fork = saved.dashboard.panels.find(panel => panel.mobileId === 'compare_daily').chart
       assert.notEqual(fork, 'compare_daily')
       assert.equal(saved.charts[fork].type, 'pivot')
+      assert.deepEqual(saved.charts[fork].tableOptions.optionalMetrics, ['roi'])
+      assert.equal(saved.charts[fork].tableOptions.levels.order_date.limit, 10)
       assert.deepEqual(saved.charts[fork].columns, ['shop'])
       const other = (await fixture('dashboards/sales_comparison?view=edit')).json.document
       assert.deepEqual(other.charts.compare_daily, before.charts.compare_daily)

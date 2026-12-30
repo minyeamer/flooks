@@ -1,3 +1,4 @@
+import { cleanOptions } from '../utils/tableOptions.ts'
 import type { Dataset, Definition, Field } from '../types'
 import {
   allowedMetrics,
@@ -121,6 +122,7 @@ export function applyFields(c: Definition, m: Mapping) {
     else next.rows = m.rows
     if (c.type === 'pivot') next.columns = m.columns
   }
+  if (c.tableOptions) next.tableOptions = cleanOptions(next, c.tableOptions)
   const effects: string[] = []
   if (c.sort?.field && removed.includes(c.sort.field)) {
     next.sort = { field: '', direction: '' }

@@ -130,7 +130,12 @@ export function seriesColor(c: Definition, key: string) {
 export function styleFields(c: Definition) {
   if (c.type === 'scorecard') return [c.metric]
   if (c.type === 'line') return [c.x, c.y]
-  return [...(c.type === 'bar' ? [c.x] : c.rows), ...(c.columns || []), ...c.metrics]
+  return [
+    ...(c.type === 'bar' ? [c.x] : c.rows),
+    ...(c.columns || []),
+    ...c.metrics,
+    ...(c.tableOptions?.optionalMetrics || []),
+  ]
 }
 
 export function copyStyle(source: Definition, target: Definition): Definition {

@@ -48,7 +48,16 @@ export type ColumnStyle = {
     color: string
   }[]
 }
+export type PivotLevel = { field?: string; direction?: 'asc' | 'desc'; limit?: number }
+export type TableOptions = {
+  optionalMetrics?: string[]
+  expandDepth?: number
+  subtotals?: '' | 'top' | 'bottom'
+  totalPosition?: '' | 'top' | 'bottom'
+  levels?: Record<string, PivotLevel>
+}
 export type Definition = {
+  tableOptions?: TableOptions
   graph?: import('./utils/graph').Graph
   seriesColors?: Record<string, string>
   rowHeight?: number

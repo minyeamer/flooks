@@ -111,9 +111,23 @@ type Chart struct {
 	Rows          []string          `json:"rows"`
 	Columns       []string          `json:"columns"`
 	Sort          Sort              `json:"sort"`
+	TableOptions  *TableOptions     `json:"tableOptions,omitempty"`
 	ShowTotals    bool              `json:"showTotals"`
 	Heatmap       map[string]string `json:"heatmap"`
 	PageSize      int               `json:"pageSize"`
+}
+
+type TableOptions struct {
+	OptionalMetrics []string              `json:"optionalMetrics,omitempty"`
+	ExpandDepth     int                   `json:"expandDepth,omitempty"`
+	Subtotals       string                `json:"subtotals,omitempty"`
+	TotalPosition   string                `json:"totalPosition,omitempty"`
+	Levels          map[string]PivotLevel `json:"levels,omitempty"`
+}
+type PivotLevel struct {
+	Field     string `json:"field,omitempty"`
+	Direction string `json:"direction,omitempty"`
+	Limit     int    `json:"limit,omitempty"`
 }
 
 type Sort struct {

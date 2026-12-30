@@ -1,3 +1,4 @@
+import { useTableView } from './TableSettings'
 import { ReportContext } from './MobileReport'
 import CsvExport, { metricCell } from './CsvExport'
 import { ColumnTable, ResetWidths, ResizeHandle } from './ColumnWidths'
@@ -5,7 +6,7 @@ import TableViewport from './TableViewport'
 import { Cell } from './Cross'
 import { useContext, useState } from 'react'
 import { SortContext } from './Views'
-import { nextOrder, sortSiblings, type PivotOrder, type Group } from '../utils/pivot'
+import { nextOrder, flattenPivot, type PivotOrder, type Group } from '../utils/pivot'
 import type { Props, Row } from '../types'
 import { cellStyle, rowRule, heatWeight } from '../utils/chart'
 import { format } from '../utils/format'
@@ -20,6 +21,22 @@ export default function PivotTable({ c, d, rows }: Props) {
     updateOrder(next)
   }
   const [fold, set] = useState<string[]>([])
+  const { chart, tools } = useTableView(c, d, (next) => {
+    if (!next || next.expandDepth !== c.tableOptions?.expandDepth) set([])
+    if (
+      !next ||
+      JSON.stringify(next.levels) !== JSON.stringify(c.tableOptions?.levels) ||
+      (order?.column &&
+        !c.metrics.includes(order.field) &&
+        !next.optionalMetrics?.includes(order.field))
+    )
+      setOrder()
+  })
+  c = chart
+  function folded(path: Group['path']) {
+    const depth = c.tableOptions?.expandDepth || c.rows.length
+    return path.length >= depth !== fold.includes(JSON.stringify(path))
+  }
   const dimension = (k: string, v: unknown) => format(v, 'text', null, c.columnStyles?.[k], '—')
   const tree = new Map<string, Group>(),
     names = new Map<string, string>(),
@@ -33,6 +50,10 @@ export default function PivotTable({ c, d, rows }: Props) {
     const path = c.rows
       .slice(0, Number(r._depth))
       .map((k) => (r[k] == null ? null : String(r[k])))
+    if (Number(r._pivot_total) === 1) {
+      group(path).total = r
+      continue
+    }
     const labels = c.columns.map((k) => (r[k] == null ? null : String(r[k]))),
       col = JSON.stringify(labels)
     names.set(col, labels.map((v, i) => dimension(c.columns[i], v)).join(' / '))
@@ -43,31 +64,20 @@ export default function PivotTable({ c, d, rows }: Props) {
         max.set(col + k, Math.max(max.get(col + k) || 0, Math.abs(Number(r[k]))))
   }
   const root = group([]),
-    sort = c.sort.field || c.metrics[0],
-    dir = c.sort.direction === 'asc' ? 1 : -1
+    sort = c.sort?.field || c.metrics[0],
+    dir = c.sort?.direction === 'asc' ? 1 : -1
   const cols = [...names.keys()]
     .sort(
       (a, b) => dir * (Number(root.cells.get(a)?.[sort]) - Number(root.cells.get(b)?.[sort])),
     )
     .slice(0, c.topN || undefined)
-  const sum = (g: Group) =>
-    Array.from(g.cells.values()).reduce((s, r) => s + Number(r[sort]), 0)
-  const visible: Group[] = []
-  function visit(g: Group) {
-    if (g.path.length && (!g.children.size || fold.includes(JSON.stringify(g.path)))) {
-      visible.push(g)
-      return
-    }
-    const children = [...g.children].map((id) => tree.get(id)!)
-    children.sort(
-      (a, b) =>
-        dir * (sum(a) - sum(b)) || JSON.stringify(a.path).localeCompare(JSON.stringify(b.path)),
-    )
-    sortSiblings(children, g.path.length, c.rows, active)
-    children.forEach(visit)
-  }
-  const active = order?.column && !cols.includes(order.column) ? undefined : order
-  visit(root)
+  const active =
+    order?.column && (!cols.includes(order.column) || !c.metrics.includes(order.field))
+      ? undefined
+      : order
+  const { visible, subtotals } = flattenPivot(tree, root, c, folded, active)
+  const subtotalLabel = (g: Group) =>
+    g.path.map((v, i) => dimension(c.rows[i], v)).join(' / ') + ' 소계'
   const columns = [
     ...c.rows,
     ...cols.flatMap((col) => c.metrics.map((k) => JSON.stringify([col, k]))),
@@ -146,10 +156,10 @@ export default function PivotTable({ c, d, rows }: Props) {
     return cols.flatMap((col) =>
       c.metrics.map((k) => {
         const r = g.cells.get(col),
-          val = r ? r[k] : 0,
+          val = r ? r[k] : d.metrics[k].format === 'percent' ? null : 0,
           color = c.heatmap?.[k],
           weight = heatWeight(val, max.get(col + k) || 0, c.columnStyles?.[k])
-        const style = cellStyle(c.columnStyles?.[k], val, g === root, rule)
+        const style = cellStyle(c.columnStyles?.[k], val, g === root || subtotals.has(g), rule)
         return (
           <td
             className="num"
@@ -184,20 +194,24 @@ export default function PivotTable({ c, d, rows }: Props) {
   function exportGroup(g: Group, f: boolean) {
     return [
       ...c.rows.map((k, i) =>
-        g === root
+        subtotals.has(g)
           ? i
             ? ''
-            : '총 합계'
-          : f && i < g.path.length
-            ? dimension(k, g.path[i])
-            : g.path[i],
+            : subtotalLabel(g)
+          : g === root
+            ? i
+              ? ''
+              : '총 합계'
+            : f && i < g.path.length
+              ? dimension(k, g.path[i])
+              : g.path[i],
       ),
       ...cols.flatMap((col) =>
         c.metrics.map((k) => {
           if (g === root && c.columnStyles?.[k]?.hideTotal) return null
           const r = g.cells.get(col)
           return metricCell(
-            r ? r[k] : 0,
+            r ? r[k] : d.metrics[k].format === 'percent' ? null : 0,
             f,
             d.metrics[k].format,
             c.decimals,
@@ -207,6 +221,20 @@ export default function PivotTable({ c, d, rows }: Props) {
       ),
     ]
   }
+  const top = c.tableOptions?.totalPosition === 'top'
+  const totals = c.showTotals && (
+    <tfoot className={top ? 'topTotal' : undefined}>
+      <tr>
+        <td className="pivotCorner" style={cellStyle(undefined, 0, true, totalRule)}>
+          총 합계
+        </td>
+        {c.rows.length > 1 && (
+          <td colSpan={c.rows.length - 1} style={cellStyle(undefined, 0, true, totalRule)} />
+        )}
+        {cells(root, totalRule)}
+      </tr>
+    </tfoot>
+  )
   return (
     <>
       <div className="strip">
@@ -231,12 +259,14 @@ export default function PivotTable({ c, d, rows }: Props) {
           ]}
           count={visible.length}
           row={(i, f) => exportGroup(visible[i], f)}
+          totalFirst={top}
           total={c.showTotals ? (f) => exportGroup(root, f) : undefined}
           note={
             '현재 펼침 상태와 정렬을 적용합니다.' +
             (c.topN ? ' 상위 ' + c.topN + '개 열만 포함합니다.' : '')
           }
         />
+        {tools}
         <ResetWidths />
         {c.topN ? '상위 ' + c.topN + '개 · ' : ''}
         {[...c.columns, ...c.metrics]
@@ -275,16 +305,26 @@ export default function PivotTable({ c, d, rows }: Props) {
               {cols.flatMap((col) => c.metrics.map((k) => heading(k, col)))}
             </tr>
           </thead>
+          {top && totals}
           <tbody>
             {visible.map((g, i) => {
               const rule = highlight(g)
+              if (subtotals.has(g))
+                return (
+                  <tr className="pivotSubtotal" key={'subtotal' + JSON.stringify(g.path)}>
+                    <td colSpan={c.rows.length}>{subtotalLabel(g)}</td>
+                    {cells(g, rule)}
+                  </tr>
+                )
               return (
                 <tr key={JSON.stringify(g.path)}>
                   {c.rows.map((k, j) => {
                     const path = g.path.slice(0, j + 1),
                       key = JSON.stringify(path),
                       same =
-                        i > 0 && JSON.stringify(visible[i - 1].path.slice(0, j + 1)) === key
+                        i > 0 &&
+                        !subtotals.has(visible[i - 1]) &&
+                        JSON.stringify(visible[i - 1].path.slice(0, j + 1)) === key
                     return (
                       <td
                         style={cellStyle(c.columnStyles?.[k], g.path[j], false, rule)}
@@ -295,7 +335,7 @@ export default function PivotTable({ c, d, rows }: Props) {
                           <>
                             {j < c.rows.length - 1 && (
                               <button
-                                aria-expanded={!fold.includes(key)}
+                                aria-expanded={!folded(path)}
                                 onClick={() =>
                                   set(
                                     fold.includes(key)
@@ -304,7 +344,7 @@ export default function PivotTable({ c, d, rows }: Props) {
                                   )
                                 }
                               >
-                                {fold.includes(key) ? '⊞' : '⊟'}
+                                {folded(path) ? '⊞' : '⊟'}
                               </button>
                             )}
                             {g.path[j] == null ? (
@@ -329,22 +369,7 @@ export default function PivotTable({ c, d, rows }: Props) {
               )
             })}
           </tbody>
-          {c.showTotals && (
-            <tfoot>
-              <tr>
-                <td className="pivotCorner" style={cellStyle(undefined, 0, true, totalRule)}>
-                  총 합계
-                </td>
-                {c.rows.length > 1 && (
-                  <td
-                    colSpan={c.rows.length - 1}
-                    style={cellStyle(undefined, 0, true, totalRule)}
-                  />
-                )}
-                {cells(root, totalRule)}
-              </tr>
-            </tfoot>
-          )}
+          {!top && totals}
         </ColumnTable>
       </TableViewport>
     </>
