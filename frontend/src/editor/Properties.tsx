@@ -1,9 +1,10 @@
 import { useState } from 'react'
+import { Thumbnail } from './ChartGallery'
+import type { Kind } from './gallery'
 import { types } from '../home/library'
 import { format } from '../utils/format'
 import './appearance.css'
 import {
-  conversions,
   resolvedChart,
   copyStyle,
   styleFields,
@@ -19,7 +20,7 @@ export function newChart(type: string, d: Dataset, dataset: string, id: string) 
   const x = d.dateField,
     series = Object.keys(d.dimensions).find((k) => k !== x)
   if (!metric) throw Error('등록된 지표가 없습니다.')
-  if ((type === 'line' || type === 'pivot') && !second)
+  if (type === 'pivot' && !second)
     throw Error('두 개 이상의 차원이 필요합니다.')
   const options: Record<string, object> = {
     scorecard: { metric, comparison: 'previous_period' },
@@ -42,8 +43,7 @@ export function createItem(type: string, draft: Draft, s: Session): Draft {
   const dataset =
     Object.keys(s.datasets).find(
       (k) =>
-        Object.keys(s.datasets[k].dimensions).length >=
-          (type === 'line' || type === 'pivot' ? 2 : 1) &&
+        Object.keys(s.datasets[k].dimensions).length > 0 &&
         Object.keys(s.datasets[k].metrics || {}).length > 0 &&
         draft.items.every(
           (i) =>
@@ -61,10 +61,8 @@ export function createItem(type: string, draft: Draft, s: Session): Draft {
     width: Math.min(canvas.width - 12, 220),
     height: Math.min(canvas.height - 12, 96),
   }
-  const item: Item = { key: key(), kind: 'panels', box }
-  const charts = { ...draft.charts }
+  const item: Item = { key: key(), kind: 'texts', box }
   if (type === 'texts') {
-    item.kind = 'texts'
     Object.assign(box, { height: 36, text: '새 텍스트', size: 18, color: '#28326a' })
   } else if (type === 'filters') {
     item.kind = 'filters'
@@ -75,16 +73,8 @@ export function createItem(type: string, draft: Draft, s: Session): Draft {
       dataset,
       field: Object.keys(d.dimensions)[0],
     })
-  } else {
-    const id = fresh(type, { ...charts, ...s.usage })
-    charts[id] = newChart(type, d, dataset, id)
-    box.chart = id
-    if (type !== 'scorecard') {
-      box.width = Math.min(460, canvas.width - 12)
-      box.height = Math.min(260, canvas.height - 12)
-    }
   }
-  return { ...draft, charts, items: [...draft.items, item] }
+  return { ...draft, items: [...draft.items, item] }
 }
 type Options = Record<string, string>
 const labels = (fields: Dataset['metrics']) =>
@@ -191,6 +181,7 @@ function values(label: string, current: string[], update: (v: string[]) => void)
   )
 }
 type Props = {
+  gallery: (count: number) => void
   tab: string
   commit: (v: Draft) => void
   session: Session
@@ -199,7 +190,7 @@ type Props = {
   patch: (v: Partial<Item['box']>) => void
   chart: (v: Definition) => void
 }
-export function Properties({ session: s, draft, item, patch, chart, tab, commit }: Props) {
+export function Properties({ gallery, session: s, draft, item, patch, chart, tab, commit }: Props) {
   const b = item.box
   const sets = Object.fromEntries(Object.entries(s.datasets).map(([k, d]) => [k, d.name || k]))
   const panels = draft.items.filter((i) => i.box.chart)
@@ -305,14 +296,12 @@ export function Properties({ session: s, draft, item, patch, chart, tab, commit 
     metrics = labels(d.metrics)
   const update = (v: Partial<Definition>) => chart({ ...c, ...v })
   const count =
-    (s.usage[c.id] || 0) -
-    s.resolved.panels.filter((p) => p.chart === c.id).length +
+    Math.max(0, (s.usage[c.id] || 0) - s.resolved.panels.filter((p) => p.chart === c.id).length) +
     panels.filter((i) => i.box.chart === c.id).length
   const conditions = c.filters || []
   const line = c.type === 'line',
     bar = c.type === 'bar',
     card = c.type === 'scorecard'
-  const variants = conversions(c, Object.keys(dims))
   const changeFields = (rows: string[], metrics: string[], columns = c.columns) => {
     const keys = [...rows, ...metrics, ...(columns || [])]
     update({
@@ -386,19 +375,12 @@ export function Properties({ session: s, draft, item, patch, chart, tab, commit 
       <p>{c.id}</p>
       {count > 1 && (
         <div className="notice">
-          {count}개 배치에서 공유합니다. 별도로 수정하려면 복제하세요.
+          {count}개 배치에서 공유합니다. 유형 변경 시 독립 복사할 수 있습니다.
         </div>
       )}
-      {Object.keys(variants).length > 0 &&
-        pick(
-          '차트 유형',
-          c.type,
-          Object.fromEntries([c.type, ...Object.keys(variants)].map((k) => [k, types[k]])),
-          (type) => {
-            const next = { ...c, ...variants[type], type }
-            chart(next)
-          },
-        )}
+      <button className="galleryTrigger" aria-label="차트 유형 변경" onClick={() => gallery(count)}>
+        <Thumbnail type={c.type as Kind} />{types[c.type]}<span>유형 변경 ›</span>
+      </button>
       {field(
         '제목',
         c.title,

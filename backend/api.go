@@ -252,10 +252,17 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 				maps.DeleteFunc(usage, func(key string, _ int) bool { return !cfg.includes("chart", key) })
 			}
 			params := map[string]any{}
+			sums := map[string][]string{}
 			for k, d := range cfg.Datasets {
+				for name, metric := range d.Metrics {
+					if sumExpr.MatchString(metric.Expression) {
+						sums[k] = append(sums[k], name)
+					}
+				}
+				slices.Sort(sums[k])
 				params[k] = slices.Sorted(maps.Keys(d.Parameters))
 			}
-			send(200, Row{"parameterNames": params, "document": doc, "availableCharts": available, "usage": usage, "datasets": public(cfg), "resolved": cfg.Dashboards[id]})
+			send(200, Row{"sumMetrics": sums, "parameterNames": params, "document": doc, "availableCharts": available, "usage": usage, "datasets": public(cfg), "resolved": cfg.Dashboards[id]})
 			return
 		}
 		entries, e := all.resources(kind)

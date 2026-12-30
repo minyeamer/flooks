@@ -4,6 +4,7 @@ import type { NamedRange, Box, Config, Definition, FilterDef, Selection } from '
 type Board = Config['dashboard']
 type Document = Pick<Config, 'dashboard' | 'charts'> & { revision: string }
 export type Session = {
+  sumMetrics?: Record<string, string[]>
   parameterNames?: Record<string, string[]>
   availableCharts?: Config['charts']
   document: Document

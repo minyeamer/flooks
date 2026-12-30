@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Dataset, Definition } from '../src/types'
-import { conversions } from '../src/utils/chart.ts'
+import { propose, buildChart } from '../src/editor/gallery.ts'
 import { fieldProblem, previewError, reuse } from '../src/editor/preview.ts'
 
 const line = {
@@ -18,7 +18,7 @@ const line = {
   timeRange: { mode: 'trailing', days: 14 },
   columnStyles: { payment_amount: { decimals: 0 } },
 } as Definition
-const table = { ...line, ...conversions(line, []).table, type: 'table' }
+const table = buildChart(propose('table',line),line.dataset,line.id,line)
 const data = {
   rows: [
     { order_date: '2026-12-01', brand: 'A', payment_amount: 500 },
@@ -37,7 +37,7 @@ test('line to table retains every date and brand before Top N and 기타 renderi
   assert.deepEqual(reuse(line, table, data)?.rows, expected)
   assert.equal('_depth' in data.rows[0], false)
   assert.equal(reuse(line, { ...table, showTotals: true }, data), undefined)
-  assert.deepEqual(conversions({ ...line, series: '' }, []).table.rows, ['order_date'])
+  assert.deepEqual(propose('table',{ ...line, series: '' }).rows, ['order_date'])
 })
 
 test('reuse never invents subtotal, ratio or distinct values or crosses filters', () => {

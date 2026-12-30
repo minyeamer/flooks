@@ -1,15 +1,11 @@
 import type { Dataset, Definition, Result } from '../types'
 import { signature } from './model.ts'
 
+import { readFields } from './gallery.ts'
+
 function fields(c: Definition) {
-  const dimensions =
-    c.type === 'line'
-      ? [c.x, ...(c.series ? [c.series] : [])]
-      : c.type === 'bar'
-        ? [c.x]
-        : [...(c.rows || []), ...(c.columns || [])]
-  const metrics = c.type === 'line' ? [c.y] : c.type === 'scorecard' ? [c.metric] : c.metrics || []
-  return { dimensions, metrics }
+  const { rows, columns, metrics } = readFields(c)
+  return { dimensions: [...rows, ...columns], metrics }
 }
 
 export function fieldProblem(c: Definition, d: Dataset) {

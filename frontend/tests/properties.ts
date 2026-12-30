@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Definition, Picker, ColumnStyle } from '../src/types'
-import { resolvedChart, cellStyle, pickerSelection, conversions } from '../src/utils/chart.ts'
+import { resolvedChart, cellStyle, pickerSelection } from '../src/utils/chart.ts'
+import { propose, buildChart } from '../src/editor/gallery.ts'
 import { signature } from '../src/editor/model.ts'
 
 test('common changes keep individual overrides, zero padding and query identity', () => {
@@ -52,12 +53,10 @@ test('compatible switches retain fields and refresh query keys', () => {
     metrics: ['total'],
     columnStyles: { code: { wrap: true } },
   } as Definition
-  const options = conversions(a, a.rows)
-  assert.equal(options.bar, undefined)
-  for (const type of ['pivot', 'line']) {
-    const b = { ...a, ...options[type], type }
+  for (const type of ['pivot', 'line'] as const) {
+    const b = buildChart(propose(type,a),a.dataset,a.id,a)
     assert.notEqual(signature(a), signature(b))
-    const back = { ...b, ...conversions(b, a.rows).table }
+    const back = buildChart(propose('table',b),a.dataset,a.id,b)
     assert.deepEqual(back.rows, a.rows)
     assert.deepEqual(back.metrics, a.metrics)
     assert.deepEqual(back.columnStyles, a.columnStyles)

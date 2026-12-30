@@ -22,6 +22,7 @@ import { resolveRanges, type Overrides, scopedSelection, panelKeys } from '../ut
 import Chart from '../components/Chart'
 import {
   begin,
+  fresh,
   addPeriod,
   placeChart,
   operations,
@@ -35,6 +36,9 @@ import {
   type Item,
   type Session,
 } from './model'
+import { GalleryDialog } from './ChartGallery'
+import { replaceChart } from './gallery'
+import { types } from '../home/library'
 import { Properties, createItem } from './Properties'
 import {
   expand,
@@ -111,6 +115,7 @@ export default function Editor({
   )
   const [rowsMode, setRowsMode] = useState(false)
   const free = mobile && (!rowsMode || !!source.mobileLayout?.canvas)
+  const [gallery, showGallery] = useState<number>()
   const [tab, setTab] = useState('데이터')
   const [keys, select] = useState<string[]>([])
   const layout = useMemo(
@@ -258,7 +263,7 @@ export default function Editor({
     const id = (other ? i.box.compareTo : i.box.rangeId) || root
     const before = base.items.find((b) => b.key === i.key)?.box
     const was = other ? before?.compareTo : before?.rangeId || root
-    const original = base.charts[c.id]
+    const original = before?.chart ? base.charts[before.chart] : undefined
     const scope = scopeKey(c, id)
     for (const entry of previews) {
       if (entry.scope !== scope) continue
@@ -269,7 +274,8 @@ export default function Editor({
       !pickerChanged &&
       !changedFilters &&
       original &&
-      before?.chart === c.id &&
+      (before?.chart === c.id ||
+        !conditions.some((f) => f.scope?.includes(c.id) || f.scope?.includes(original.id))) &&
       id === was &&
       JSON.stringify(originalDates[id]) === JSON.stringify(dates[id])
     ) {
@@ -311,8 +317,11 @@ export default function Editor({
   }
   function commit(next: Draft) {
     if (busy || next === draft) return
+    commitSource(toSource(next))
+  }
+  function commitSource(next: Draft) {
     report('')
-    setHistory({ past: [...history.past.slice(-79), source], now: toSource(next), future: [] })
+    setHistory({ past: [...history.past.slice(-79), source], now: next, future: [] })
   }
   function step(redo = false) {
     if (busy) return
@@ -478,6 +487,7 @@ export default function Editor({
     function ignore(e: Event) {
       return (
         busy ||
+        gallery !== undefined ||
         !!gesture.current ||
         tools ||
         clip !== undefined ||
@@ -747,11 +757,6 @@ export default function Editor({
     )
   }
   const kinds: Record<string, string> = {
-    scorecard: '스코어카드',
-    line: '선 그래프',
-    bar: '막대그래프',
-    table: '표',
-    pivot: '피벗 표',
     texts: '텍스트',
     filters: '필터',
     ...(!picker.single && !picker.parameter ? { period: '기간 필터' } : {}),
@@ -937,6 +942,40 @@ export default function Editor({
     )
   return (
     <div className="studio canvasStudio" data-free={free} data-layers={layers}>
+      {gallery !== undefined && (
+        <GalleryDialog
+          datasets={
+            gallery
+              ? s.datasets
+              : Object.fromEntries(
+                  Object.entries(s.datasets).filter(([, ds]) =>
+                    source.items.every(
+                      (i) => i.kind !== 'filters' || i.box.scope?.length || ds.dimensions[i.box.field!],
+                    ),
+                  ),
+                )
+          }
+          current={gallery && c ? source.charts[c.id] : undefined}
+          count={gallery}
+          sums={c ? s.sumMetrics?.[c.dataset] : undefined}
+          compare={!!gallery && !!item?.box.compareTo}
+          sharedCompare={
+            !!gallery && !!c && source.items.some((i) => i.box.chart === c.id && i.box.compareTo)
+          }
+          close={() => showGallery(undefined)}
+          apply={(next, copy) => {
+            if (gallery && item) {
+              commitSource(replaceChart(source, item.key, next, copy, s.usage))
+            } else {
+              const id = fresh(next.type, { ...charts, ...s.usage })
+              const created = { ...draft, charts: { ...charts, [id]: { ...next, id } } }
+              add(placeChart(created, id, d.canvas))
+              setTab('데이터')
+            }
+            showGallery(undefined)
+          }}
+        />
+      )}
       {tools && item && (
         <DeveloperTools
           {...{ item, draft, session: s, selection: scoped(item.box.rangeId) }}
@@ -1104,6 +1143,7 @@ export default function Editor({
           {layout && !selected.length && (
             <FreeTools {...{ layout, draft, commit, label, select }} />
           )}
+          <button onClick={() => showGallery(0)}>＋ 차트 추가</button>
           <div className="tools">
             <select
               aria-label="요소 추가"
@@ -1121,7 +1161,7 @@ export default function Editor({
               }}
             >
               <option value="" disabled>
-                ＋ 요소 추가
+                ＋ 기타 요소
               </option>
               {Object.entries(kinds).map(([k, v]) => (
                 <option key={k} value={k}>
@@ -1259,7 +1299,7 @@ export default function Editor({
               {item.kind !== 'period' && (
                 <button onClick={() => openTools(true)}>개발자 도구</button>
               )}
-              <h2>{kinds[c?.type || item.kind] || '조회 기간'}</h2>
+              <h2>{types[c?.type || item.kind] || kinds[item.kind] || '조회 기간'}</h2>
               <div className="actions">
                 <button
                   disabled={item.kind === 'datePicker' && !!(picker.single || picker.parameter)}
@@ -1331,6 +1371,7 @@ export default function Editor({
                 !(item.kind === 'datePicker' && defs.length > 0) &&
                 (!c || tab !== '배치') && (
                   <Properties
+                    gallery={showGallery}
                     tab={tab}
                     commit={commit}
                     key={item.key}

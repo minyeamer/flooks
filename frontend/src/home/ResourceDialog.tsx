@@ -4,13 +4,13 @@ import Modal from '../components/Modal'
 import { OwnerSelect } from '../Access'
 import DatasetEditor from './DatasetEditor'
 import { useRef, useState, type FormEvent } from 'react'
-import { newChart } from '../editor/Properties'
+import { ChartGallery } from '../editor/ChartGallery'
+import { propose, check, buildChart } from '../editor/gallery'
 import { fresh } from '../editor/model'
 import {
   blank,
   imported,
   labels,
-  types,
   link,
   readList,
   storeList,
@@ -63,7 +63,7 @@ export default function ResourceDialog({
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const [dataset, choose] = useState(Object.keys(lib.datasets)[0] || '')
-  const [type, setType] = useState('scorecard')
+  const [mapping, setMapping] = useState(() => propose('scorecard'))
   const [json, write] = useState('')
   const board = kind === 'dashboard' ? (entry?.data as Board) : undefined
   const [owner, setOwner] = useState('')
@@ -139,12 +139,10 @@ export default function ResourceDialog({
           data = { ...entry!.data, id, ...(kind === 'dataset' ? { name } : { title: name }) }
         else if (kind === 'dashboard') data = blank(id!, name, width, height)
         else if (kind === 'chart') {
-          const chart = newChart(type, lib.datasets[dataset], dataset, id!)
-          data = {
-            ...chart,
-            title: name,
-            ...(type === 'scorecard' ? { metric: get('metric') } : {}),
-          }
+          if (!ds) throw Error('데이터셋을 선택하세요.')
+          const { problem } = check(mapping, ds)
+          if (problem) throw Error(problem)
+          data = { ...buildChart(mapping, dataset, id!), title: name }
         } else data = { ...JSON.parse(json), id, name }
         operations = [{ resource: kind, action: creating ? 'create' : 'patch', id, data }]
       }
@@ -427,7 +425,10 @@ export default function ResourceDialog({
                   <>
                     <label>
                       데이터셋
-                      <select required value={dataset} onChange={(e) => choose(e.target.value)}>
+                      <select required value={dataset} onChange={(e) => {
+                        choose(e.target.value)
+                        setMapping(propose(mapping.type))
+                      }}>
                         {Object.entries(lib.datasets).map(([k, v]) => (
                           <option key={k} value={k}>
                             {v.name || k}
@@ -435,27 +436,11 @@ export default function ResourceDialog({
                         ))}
                       </select>
                     </label>
-                    <label>
-                      차트 유형
-                      <select value={type} onChange={(e) => setType(e.target.value)}>
-                        {Object.entries(types).map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {type === 'scorecard' && (
-                      <label>
-                        지표
-                        <select name="metric" required>
-                          {Object.entries(ds?.metrics || {}).map(([k, v]) => (
-                            <option key={k} value={k}>
-                              {v.label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
+                    {ds && (
+                      <ChartGallery d={ds} value={mapping} change={(v) => {
+                        markChanged()
+                        setMapping(v)
+                      }} />
                     )}
                     <p>차트를 배치한 뒤 편집기에서 세부 속성을 변경할 수 있습니다.</p>
                   </>
