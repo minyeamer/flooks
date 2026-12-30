@@ -17,6 +17,7 @@ type Brief = {
   format: string
 }
 type Notice = {
+  thread?: string
   briefing?: Brief
   id: string
   kind: string
@@ -32,6 +33,11 @@ type Page = { items: Notice[]; next: string }
 type Rule = { scope: string; kind: string; threshold: number }
 type Settings = { options: Record<string, { title: string; type: string }>; rules: Rule[] }
 const kinds: Record<string, string> = {
+  comment: '새 차트 댓글',
+  mention: '차트 댓글에 언급됨',
+  reply: '차트 답글',
+  resolve: '차트 대화 해결',
+  reopen: '차트 대화 재개',
   briefing: '개인 브리핑',
   request: '권한 요청',
   approve: '권한 요청 승인',
@@ -87,6 +93,7 @@ function BriefBody({ b }: { b: Brief }) {
 function link(n: Notice) {
   if (!n.scope) return
   const [kind, id] = n.scope.split('/')
+  if (n.thread) return '?dashboard=' + encodeURIComponent(id) + '&discussion.thread=' + n.thread
   if (n.briefing) {
     const { day, filters } = n.briefing
     const p = new URLSearchParams({ dashboard: id, start: day, end: day })

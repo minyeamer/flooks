@@ -1,10 +1,22 @@
+import { useContext } from 'react'
+import { DiscussionContext } from './Discussion'
+import { MarkLineComponent, MarkAreaComponent } from 'echarts/components'
 import { useRef, useLayoutEffect, useState } from 'react'
 import { init, use, type EChartsCoreOption } from 'echarts/core'
 import { LineChart, BarChart } from 'echarts/charts'
 import { TooltipComponent, GridComponent, LegendComponent } from 'echarts/components'
 import { RangeButton, bindBrush, type Axis } from './Brush'
 import { SVGRenderer } from 'echarts/renderers'
-use([LineChart, BarChart, TooltipComponent, GridComponent, LegendComponent, SVGRenderer])
+use([
+  MarkLineComponent,
+  MarkAreaComponent,
+  LineChart,
+  BarChart,
+  TooltipComponent,
+  GridComponent,
+  LegendComponent,
+  SVGRenderer,
+])
 export default function Plot({
   title,
   options,
@@ -18,6 +30,20 @@ export default function Plot({
   inset?: number
   select?: (index: number, series: string) => void
 }) {
+  const discussion = useContext(DiscussionContext)
+  const labels = (options.xAxis as { data?: string[] }).data ?? []
+  const markers = (discussion?.threads ?? []).flatMap((t) => {
+    const indices = labels.flatMap((day, i) =>
+      typeof day === 'string' &&
+      /^\d{4}-\d\d-\d\d$/.test(day) &&
+      day >= t.start &&
+      day <= t.end
+        ? [i]
+        : [],
+    )
+    if (!indices.length) return []
+    return [{ ...t, first: indices[0], last: indices.at(-1)! }]
+  })
   const [dark, setDark] = useState(document.documentElement.dataset.theme === 'dark')
   useLayoutEffect(() => {
     const observer = new MutationObserver(() =>
@@ -53,6 +79,36 @@ export default function Plot({
       textStyle: { fontFamily: 'Pretendard Variable, sans-serif' },
       grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
       ...options,
+      ...(markers.length && Array.isArray(options.series)
+        ? {
+            series: options.series.map((s, i) =>
+              i
+                ? s
+                : {
+                    ...s,
+                    markArea: {
+                      silent: true,
+                      itemStyle: { color: 'rgba(238,164,46,.16)' },
+                      label: { show: false },
+                      data: markers
+                        .filter((m) => m.first !== m.last)
+                        .map((m) => [{ xAxis: m.first }, { xAxis: m.last }]),
+                    },
+                    markLine: {
+                      silent: true,
+                      symbol: 'none',
+                      label: { show: false },
+                      lineStyle: {
+                        color: dark ? '#ffc366' : '#bc6606',
+                        width: 2,
+                        type: 'dashed',
+                      },
+                      data: markers.map((m) => ({ xAxis: m.first })),
+                    },
+                  },
+            ),
+          }
+        : {}),
       ...(mobile &&
         legend && {
           grid: {
@@ -122,11 +178,26 @@ export default function Plot({
       brush?.dispose()
       chart.dispose()
     }
-  }, [options, select, axis, dark])
+  }, [options, select, axis, dark, discussion])
   return (
     <>
       <div className="plotHeading" style={{ marginRight: inset }}>
         <h3 tabIndex={title ? 0 : undefined}>{title}</h3>
+        {discussion && (
+          <button
+            className={'discussionBadge' + (markers.length ? ' marked' : '')}
+            aria-label={title + ' 차트 댓글'}
+            title={
+              markers.map((m) => m.tag + ' · ' + m.start + ' – ' + m.end).join('\n') ||
+              '차트 댓글'
+            }
+            onClick={() => discussion.open(markers.length === 1 ? markers[0].id : undefined)}
+          >
+            {markers.length
+              ? markers[0].tag + (markers.length > 1 ? ' +' + (markers.length - 1) : '')
+              : '댓글'}
+          </button>
+        )}
         {axis && <RangeButton axis={axis} title={title} />}
       </div>
       <div style={{ height: 'calc(100% - 25px)', position: 'relative' }}>

@@ -1,0 +1,105 @@
+.discussion {
+  display: grid;
+  gap: 12px;
+  overflow: auto;
+  font-size: 14px;
+}
+.discussion > * {
+  min-width: 0;
+}
+.discussionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.discussionRow input {
+  min-width: 0;
+  flex: 1;
+}
+.discussionView,
+.discussionPost,
+.discussionItem {
+  padding: 12px;
+  background: var(--raised, #f1f5fc);
+  border-radius: 9px;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.discussionPost p {
+  margin: 6px 0;
+  color: inherit;
+}
+.discussionPost strong,
+.discussionPost summary {
+  color: var(--accent, #3758ba);
+}
+.discussionPost summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.discussionDates {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1.4fr;
+  gap: 8px;
+}
+.discussionDates label {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+.discussionDates :is(input, select),
+.discussion textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.discussion textarea {
+  resize: vertical;
+  min-height: 76px;
+  margin-block: 10px;
+  background: var(--surface, white);
+  color: inherit;
+  border: 1px solid var(--border, #cdd6ea);
+  border-radius: 8px;
+  padding: 10px;
+  font: inherit;
+}
+.discussion form small {
+  margin-top: 8px;
+}
+.plotHeading .discussionBadge {
+  flex: none;
+  padding: 3px 7px;
+  font-size: 12px;
+  color: var(--accent, #3451ba);
+  background: var(--raised, #eff3ff);
+}
+.plotHeading .discussionBadge.marked {
+  color: #844206;
+  background: #ffedc6;
+}
+[data-theme='dark'] .plotHeading .discussionBadge.marked {
+  color: #ffcf79 !important;
+  background: #513c25 !important;
+}
+@media (max-width: 540px) {
+  .analysisDialog.discussion {
+    padding: 14px;
+    max-height: 90dvh;
+  }
+  .discussionDates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .discussionDates label:first-child {
+    grid-column: 1/-1;
+  }
+  .discussion :is(button, input, select) {
+    min-height: 42px;
+  }
+  .discussion textarea {
+    font-size: 16px;
+  }
+}

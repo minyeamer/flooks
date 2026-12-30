@@ -127,7 +127,7 @@ func (a *accounts) migrate(admin string) error {
  threshold double precision NOT NULL, triggered boolean NOT NULL DEFAULT false,
  PRIMARY KEY(recipient,scope,kind));
  CREATE TABLE IF NOT EXISTS access_policy(id int PRIMARY KEY CHECK(id=1), doc jsonb NOT NULL);
- LOCK TABLE access_policy IN EXCLUSIVE MODE;` + briefingSchema)
+ LOCK TABLE access_policy IN EXCLUSIVE MODE;` + briefingSchema + discussionSchema)
 	if e != nil {
 		return e
 	}

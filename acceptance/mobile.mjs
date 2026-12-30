@@ -92,7 +92,8 @@ async function run(engine, name, profile, theme) {
       checks: 0,
     }
     report.runs.push(run)
-    let scheduled
+    let thread, scheduled
+    const posts = []
     let catalogEditor = false,
       savedNotes,
       editing = false,
@@ -109,6 +110,21 @@ async function run(engine, name, profile, theme) {
           user: { email: 'mobile@example.test', role: editing ? 'editor' : 'viewer' },
           level: editing ? 2 : 1,
         })
+      if (path === 'notifications' && url.searchParams.has('discussion')) {
+        const { action, note } = request.postDataJSON() || {}
+        if (action === 'comment') {
+          const { chart, tag, start, end } = note
+          thread = { id: '1', chart, tag, start, end, manage: true, resolved: false }
+        }
+        if (action === 'reply' || action === 'comment') {
+          posts.push({ ...note, author: 'mobile@example.test', created: new Date() })
+          thread.count = posts.length
+        }
+        if (action === 'resolve') thread.resolved = true
+        const focus = action ? thread.id : url.searchParams.get('thread')
+        return send({ threads: thread && url.searchParams.get('discussion') === 'sales_summary' ? [thread] : [],
+          focus: focus || undefined, posts: focus ? posts : undefined })
+      }
       if (path === 'notifications' && url.searchParams.has('schedules')) {
         if (request.method() === 'POST') scheduled = request.postDataJSON().schedule
         return send({ options: { payment_amount: ['shop'] }, schedule: scheduled,
@@ -119,7 +135,8 @@ async function run(engine, name, profile, theme) {
           title: '가상 매출', createdAt: '2026-12-30T00:00:00Z',
           briefing: { day: '2026-12-29', label: '결제금액', value: 12000, previous: 11000,
             group: '쇼핑몰', changes: [{ label: '온라인몰', delta: 1000 }], filters: scheduled.filters },
-        }] : [], next: '', unread: 0,
+        }] : thread ? [{ id:'100', kind:'resolve', thread:thread.id, scope:'dashboard/sales_summary',
+          title:'가상 매출', createdAt:'2026-12-30T01:00:00Z' }] : [], next: '', unread: 0,
       })
       if (path === 'auth/tokens' || path === 'values') return send([])
       if (path === 'drill') {
@@ -420,6 +437,31 @@ async function run(engine, name, profile, theme) {
         assert.equal(p.url(), originalURL)
         await ready('[data-chart=compare_daily] svg text')
         await capture('trend')
+        const badge = '[data-chart=compare_daily] .discussionBadge'
+        await click(badge)
+        await p.locator('.discussion [name=start]').fill('2026-12-12')
+        await p.locator('.discussion [name=end]').fill('2026-12-16')
+        await p.getByLabel('댓글', { exact: true }).fill('기획전 시작')
+        await p.getByLabel('담당자 이메일').fill('sales@example.test')
+        await click('.discussion .primary')
+        await ready('.discussionPost')
+        assert.equal(thread.chart, 'compare_daily')
+        assert.equal(thread.start, '2026-12-12')
+        assert.equal(thread.end, '2026-12-16')
+        assert.equal(posts[0].mention, 'sales@example.test')
+        await click('.discussion .analysisHead button')
+        await ready(badge + '.marked')
+        await capture('annotation')
+        await click(badge)
+        await p.getByLabel('답글', { exact: true }).fill('확인했습니다')
+        await click('.discussion .primary')
+        await p.locator('.discussionPost').nth(1).waitFor()
+        assert.equal(await p.locator('dialog.discussion').evaluate(el => el.scrollWidth - el.clientWidth), 0)
+        await capture('discussion')
+        await click('.discussion button:has-text("해결")')
+        await ready('.discussion button:has-text("다시 열기")')
+        await click('.discussion .analysisHead button')
+        assert.equal(run.queries.length, queryCount)
         const comparison = p.locator('.crossBar select').first()
         if (await comparison.count()) {
           assert.equal(
@@ -751,6 +793,13 @@ async function run(engine, name, profile, theme) {
       await button('예약 해제').click()
       await p.getByText('예약을 해제했습니다.').waitFor()
       assert.equal(scheduled, undefined)
+      await p.keyboard.press('Escape')
+      await click('.bell')
+      await click('.inboxTarget:has-text("차트 대화 해결")')
+      await ready('.discussionPost')
+      await ready('.discussion button:has-text("다시 열기")')
+      assert.equal(await p.locator('.discussionPost').count(), 2)
+      await capture('discussion-desktop')
     }
     console.log(name, theme, run.checks, report.failures.slice(0, 5))
   } finally {

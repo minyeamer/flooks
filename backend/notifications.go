@@ -56,6 +56,12 @@ func localMailbox() bool {
 
 func (d directory) notify(tx *sql.Tx, event int64, key, action, subject string, before, after auditState) error {
 	if action == "delete" {
+		kind, resource, _ := strings.Cut(key, "/")
+		if kind == "dashboard" || kind == "chart" || kind == "dataset" {
+			if _, err := tx.Exec("DELETE FROM chart_threads WHERE "+kind+"=$1", resource); err != nil {
+				return err
+			}
+		}
 		if id, ok := strings.CutPrefix(key, "dashboard/"); ok {
 			if _, err := tx.Exec("DELETE FROM briefings WHERE dashboard=$1", id); err != nil {
 				return err
@@ -105,12 +111,13 @@ func (a *accounts) signupMail() {
 }
 
 type notificationInput struct {
-	Schedule  *schedule `json:"schedule"`
-	Action    string    `json:"action"`
-	ID        string    `json:"id"`
-	Scope     string    `json:"scope"`
-	Kind      string    `json:"kind"`
-	Threshold float64   `json:"threshold"`
+	Note      *noteInput `json:"note"`
+	Schedule  *schedule  `json:"schedule"`
+	Action    string     `json:"action"`
+	ID        string     `json:"id"`
+	Scope     string     `json:"scope"`
+	Kind      string     `json:"kind"`
+	Threshold float64    `json:"threshold"`
 }
 
 func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +177,19 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	levels := d.effective(c, user)
+	if id := r.URL.Query().Get("discussion"); id != "" {
+		result, err := discussion(db, c, d, user, id, r.URL.Query().Get("thread"), input)
+		if err == denied {
+			fail(403)
+			return
+		}
+		if err != nil {
+			fail(503)
+			return
+		}
+		send(result)
+		return
+	}
 	if id := r.URL.Query().Get("schedules"); id != "" {
 		result, err := scheduleSettings(db, c, user, id, levels, input)
 		if err == denied {
@@ -246,7 +266,11 @@ func (s *Server) notifications(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		item := Row{"id": strconv.FormatInt(id, 10), "kind": kind, "level": level, "createdAt": created, "readAt": read, "signup": key == everyone}
-		if title, ok := notificationTitle(c, levels, key); ok && (kind != "request" || d.role(key, user) >= max(level, d[key].Limits["approve"])) {
+		if dashboard, thread, ok := discussionTarget(c, levels, key); ok {
+			item["scope"] = "dashboard/" + dashboard
+			item["title"] = c.Dashboards[dashboard].Title
+			item["thread"] = thread
+		} else if title, ok := notificationTitle(c, levels, key); ok && (kind != "request" || d.role(key, user) >= max(level, d[key].Limits["approve"])) {
 			if kind == "briefing" {
 				var b briefing
 				if json.Unmarshal(brief, &b) == nil && levels["chart/"+b.Chart] > 0 && levels["dataset/"+b.Dataset] > 0 && c.Charts[b.Chart].Dataset == b.Dataset {

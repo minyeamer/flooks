@@ -1,3 +1,4 @@
+import { DiscussionContext, useDiscussion } from './Discussion'
 import { FreeReport } from './FreeReport'
 import type { PivotOrder } from '../utils/pivot'
 import { MobileFilters } from './MobileFilters'
@@ -186,7 +187,10 @@ export default function Dashboard({ config }: { config: Config }) {
         ? (d.mobileLayout ??
           suggestedLayout(
             [
-              ...periodBoxes(d).map(({ def }) => ({ period: def.id, ref: 'period:' + def.id })),
+              ...periodBoxes(d).map(({ def }) => ({
+                period: def.id,
+                ref: 'period:' + def.id,
+              })),
               ...(d.texts ?? []).map((t, i) => ({
                 note: true,
                 ref: 'texts:' + (t.mobileId || '@' + i),
@@ -340,7 +344,9 @@ export default function Dashboard({ config }: { config: Config }) {
           .map((step) => ({
             cross: step.cross.filter((p) => !datePick(p) || !changed(owner(p.source))),
             interval:
-              step.interval && changed(owner(step.interval.source)) ? undefined : step.interval,
+              step.interval && changed(owner(step.interval.source))
+                ? undefined
+                : step.interval,
           }))
           .filter((step) => step.cross.length || step.interval),
       )
@@ -393,7 +399,8 @@ export default function Dashboard({ config }: { config: Config }) {
     const ds = datasets[charts[chartId(p.source)].dataset]
     if (
       p.fields[ds.dateField]?.some(
-        (day) => day < active(p.source).dateRange.start || day > active(p.source).dateRange.end,
+        (day) =>
+          day < active(p.source).dateRange.start || day > active(p.source).dateRange.end,
       )
     ) {
       report('선택한 날짜가 조회 기간 밖에 있습니다. 기간을 먼저 변경하세요.')
@@ -442,7 +449,9 @@ export default function Dashboard({ config }: { config: Config }) {
   const effectiveChoice: Comparison = compareRange(analysis.dateRange, choice)
     ? choice
     : { mode: 'previous' }
-  const period = comparable.size ? compareRange(analysis.dateRange, effectiveChoice) : undefined
+  const period = comparable.size
+    ? compareRange(analysis.dateRange, effectiveChoice)
+    : undefined
   const [range, edit] = useState(sel.dateRange)
   useEffect(() => {
     const fn = () => resize(document.documentElement.clientWidth)
@@ -470,7 +479,7 @@ export default function Dashboard({ config }: { config: Config }) {
   const deferred = useComparisonPanels(config, keys, !!session, mobile, visible)
   const pending = (key: string) =>
     deferred(key) || (!!custom && !visible.has(panelRef(layout[key], keys.indexOf(key))))
-  const jobs: Job[] = rows.flatMap(({ index }) => {
+  const panelJobs = (index: number): Job[] => {
     const key = keys[index]
     const chart = chartId(key)
     const selection = active(key)
@@ -488,7 +497,10 @@ export default function Dashboard({ config }: { config: Config }) {
     return compare
       ? [main, { key: key + ':compare', chart, selection: active(key, compare) }]
       : [main]
-  })
+  }
+  const groups = d.panels.map((_, index) => panelJobs(index))
+  const jobs = rows.flatMap(({ index }) => groups[index])
+  const discussion = useDiscussion(config, groups.flat())
   const jobsByKey = new Map(jobs.map((job) => [job.key, job]))
   const ready = jobs.filter((j) => !pending(j.key.replace(/:compare$/, '')))
   const data = usePanelData(config, ready, refresh)
@@ -717,23 +729,25 @@ export default function Dashboard({ config }: { config: Config }) {
             },
           }}
         >
-          <ColumnSession>
-            {pending(key) ? (
-              <div className="loading">화면에 표시되면 조회합니다</div>
-            ) : other ? (
-              <PeriodComparison
-                additive={config.additive?.[p.chart]}
-                c={c}
-                d={datasets[c.dataset]}
-                a={data[key]}
-                b={data[key + ':compare']}
-                dates={[active(key).dateRange, active(key, other).dateRange]}
-                labels={[names[owner(key)], names[other]]}
-              />
-            ) : (
-              <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
-            )}
-          </ColumnSession>
+          <DiscussionContext.Provider value={discussion.context?.(key, p.chart) ?? null}>
+            <ColumnSession>
+              {pending(key) ? (
+                <div className="loading">화면에 표시되면 조회합니다</div>
+              ) : other ? (
+                <PeriodComparison
+                  additive={config.additive?.[p.chart]}
+                  c={c}
+                  d={datasets[c.dataset]}
+                  a={data[key]}
+                  b={data[key + ':compare']}
+                  dates={[active(key).dateRange, active(key, other).dateRange]}
+                  labels={[names[owner(key)], names[other]]}
+                />
+              ) : (
+                <Panel c={c} d={datasets[c.dataset]} result={data[key]} />
+              )}
+            </ColumnSession>
+          </DiscussionContext.Provider>
         </ExportContext.Provider>
       </section>
     )
@@ -754,6 +768,7 @@ export default function Dashboard({ config }: { config: Config }) {
   }
   return (
     <>
+      {discussion.dialog}
       {mobile && filters !== undefined && (
         <MobileFilters
           focus={filters}
@@ -853,6 +868,7 @@ export default function Dashboard({ config }: { config: Config }) {
             <option value="mobile">모바일 보기</option>
             <option value="desktop">데스크톱 보기</option>
           </select>
+          {discussion.button}
           <Views
             config={config}
             active={viewId}
@@ -945,8 +961,8 @@ export default function Dashboard({ config }: { config: Config }) {
             <>
               <button title="날짜 구간 해제" onClick={() => commit({ cross })}>
                 {defs.length ? names[owner(interval.source)] + ' · ' : ''}
-                {charts[chartId(interval.source)].title || interval.source} · {interval.start} –{' '}
-                {interval.end} ×
+                {charts[chartId(interval.source)].title || interval.source} · {interval.start}{' '}
+                – {interval.end} ×
               </button>
               {!!paused.length && <small>기간 충돌로 일시 중지 · {paused.join(', ')}</small>}
               {effectiveChoice !== choice && (
