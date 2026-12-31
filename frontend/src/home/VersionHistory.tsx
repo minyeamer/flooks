@@ -47,12 +47,14 @@ function differences(
 }
 
 export default function VersionHistory({
+  previewOnly,
   entry,
   token,
   entries,
   close,
 }: {
-  entry: Entry
+  previewOnly?: boolean
+  entry: Pick<Entry, 'id' | 'kind' | 'name'>
   token: string
   entries: Entry[]
   close: () => void
@@ -75,13 +77,14 @@ export default function VersionHistory({
       setHistory(data)
     }
     load().catch((e) => {
-      if (!controller.signal.aborted) fail(e.message)
+      if (!controller.signal.aborted)
+        fail(previewOnly ? '이력을 불러올 수 없습니다.' : e.message)
     })
     return () => controller.abort()
   }, [entry.kind, entry.id, token])
 
   async function restore() {
-    if (!history || !version || busy) return
+    if (previewOnly || !history || !version || busy) return
     wait(true)
     fail('')
     try {
@@ -160,7 +163,7 @@ export default function VersionHistory({
               </button>
             ))}
           </nav>
-          {history.affected.length > 0 && (
+          {!previewOnly && history.affected.length > 0 && (
             <p>
               영향받는 항목 ·{' '}
               {history.affected
@@ -186,9 +189,13 @@ export default function VersionHistory({
             {!rows.length && <p>표시할 차이가 없습니다.</p>}
           </div>
           <p>
-            {version.blocked ||
+            {(previewOnly && version.blocked
+              ? '현재 복원할 수 없는 버전입니다.'
+              : version.blocked) ||
               (preview
-                ? '선택한 항목만 새 버전으로 저장합니다. 권한과 소유자는 유지됩니다.'
+                ? previewOnly
+                  ? '초안을 보호하기 위해 복원은 홈의 변경 이력에서 실행하세요.'
+                  : '선택한 항목만 새 버전으로 저장합니다. 권한과 소유자는 유지됩니다.'
                 : '이 변경 직전의 설정으로 복원할 수 있습니다.')}
           </p>
         </>
@@ -207,13 +214,15 @@ export default function VersionHistory({
               변경 내역으로
             </button>
           )}
-          <button
-            disabled={busy}
-            className="primary"
-            onClick={() => (preview ? restore() : review(true))}
-          >
-            {busy ? '저장 중…' : preview ? '새 버전으로 복원' : '복원 미리보기'}
-          </button>
+          {!(previewOnly && preview) && (
+            <button
+              disabled={busy}
+              className="primary"
+              onClick={() => (preview ? restore() : review(true))}
+            >
+              {busy ? '저장 중…' : preview ? '새 버전으로 복원' : '복원 미리보기'}
+            </button>
+          )}
         </div>
       )}
     </Modal>

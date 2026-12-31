@@ -1,3 +1,5 @@
+import Preflight from './Preflight'
+import type { Finding } from './inspectDraft'
 import { SettingsSearch } from './StyleTools'
 import { DimensionColors } from '../components/DimensionColors'
 import { graphs } from '../utils/graph'
@@ -137,7 +139,10 @@ export default function Editor({
   const visible = (i: Item) => (free ? placed.has(i.key) : !i.box.mobileOnly)
   const { charts } = draft
   const items = draft.items.filter((i) => visible(i) || (mobile && !free))
-  const selected = expand(items, keys)
+  const [review, reviewing] = useState(false)
+  // A finding opens one chart even when its placement belongs to a selection group.
+  const [targetKeys, target] = useState<string[]>()
+  const selected = (keys === targetKeys ? keys : expand(items, keys))
     .map((k) => items.find((i) => i.key === k))
     .filter((i): i is Item => !!i)
   const item = selected.length === 1 ? selected[0] : undefined
@@ -268,6 +273,7 @@ export default function Editor({
         })),
       ) || JSON.stringify(sel.filters) !== JSON.stringify(selection.filters)
   function result(c: Definition, i: Item, other = false) {
+    if (fieldProblem(c, s.datasets[c.dataset])) return
     const id = (other ? i.box.compareTo : i.box.rangeId) || root
     const before = base.items.find((b) => b.key === i.key)?.box
     const was = other ? before?.compareTo : before?.rangeId || root
@@ -435,6 +441,26 @@ export default function Editor({
     )
     patch(item, { z: front ? Math.max(...levels, 2) + 1 : Math.min(...levels, 0) - 1 })
   }
+  function jump(f: Finding) {
+    reviewing(false)
+    previewMobile(f.mobile)
+    setRowsMode(false)
+    showPhoneLayers(false)
+    setTab(f.tab)
+    const ids = [f.key]
+    target(ids)
+    select(ids)
+    requestAnimationFrame(() => {
+      stage.current
+        ?.querySelector('[data-key="' + f.key + '"]')
+        ?.scrollIntoView({ block: 'center', inline: 'center' })
+      const button = document.querySelector<HTMLButtonElement>(
+        '.inspector .propertyTabs button[aria-pressed=true]',
+      )
+      button?.scrollIntoView({ block: 'nearest' })
+      button?.focus({ preventScroll: true })
+    })
+  }
   async function request() {
     if (busy) return
     active.current?.abort()
@@ -451,7 +477,7 @@ export default function Editor({
         throw Error(
           '외부에서 설정이 변경되었습니다. 초안을 유지했습니다. 변경 내용을 확인하고 다시 열어 주세요.',
         )
-      if (!response.ok) throw Error((await response.json()).error)
+      if (!response.ok) throw Error('저장할 수 없습니다. 변경 권한과 설정을 확인하세요.')
       window.onbeforeunload = null
       const url = new URL(location.href)
       if (JSON.stringify(defs) !== JSON.stringify(d.dateRanges ?? [])) {
@@ -471,6 +497,7 @@ export default function Editor({
       }
       location.replace(url)
     } catch (e) {
+      reviewing(false)
       report((e as Error).message)
     } finally {
       wait(false)
@@ -495,6 +522,7 @@ export default function Editor({
     function ignore(e: Event) {
       return (
         busy ||
+        review ||
         gallery !== undefined ||
         !!gesture.current ||
         tools ||
@@ -510,7 +538,7 @@ export default function Editor({
       if (mod && k === 'z') step(e.shiftKey)
       else if (mod && k === 'y') step(true)
       else if (mod && k === 's') {
-        if (dirty) void request()
+        if (dirty) reviewing(true)
       } else if (mobile && !free) return
       else if (mod && k === 'a') all()
       else if (k === 'escape') {
@@ -771,6 +799,16 @@ export default function Editor({
     filters: '필터',
     ...(!picker.single && !picker.parameter ? { period: '기간 필터' } : {}),
   }
+  const inspection = review && (
+    <Preflight
+      s={original}
+      draft={source}
+      busy={busy}
+      close={() => reviewing(false)}
+      save={request}
+      jump={jump}
+    />
+  )
   const toolbar = (
     <header>
       <a
@@ -868,7 +906,10 @@ export default function Editor({
         >
           취소
         </button>
-        <button className="primary" disabled={!dirty || busy} onClick={() => request()}>
+        <button disabled={busy} onClick={() => reviewing(true)}>
+          게시 전 검사
+        </button>
+        <button className="primary" disabled={!dirty || busy} onClick={() => reviewing(true)}>
           저장
         </button>
         <Profile />
@@ -878,6 +919,7 @@ export default function Editor({
   if (mobile && !free)
     return (
       <div className="studio mobileStudio">
+        {inspection}
         {toolbar}
         <DimensionColors.Provider value={draft.dimensionColors || {}}>
         <MobileEditor
@@ -998,6 +1040,7 @@ export default function Editor({
           }}
         />
       )}
+      {inspection}
       {toolbar}
       {layers && (
         <div className="layers">

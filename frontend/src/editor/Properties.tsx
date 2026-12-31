@@ -326,9 +326,26 @@ export function Properties({
   const line = c.type === 'line',
     bar = c.type === 'bar',
     card = c.type === 'scorecard'
+  const unused = [
+    ...new Set([...Object.keys(c.columnStyles || {}), ...Object.keys(c.heatmap || {})]),
+  ].filter((k) => !styleFields(c).includes(k) || (!d.metrics[k] && !d.dimensions[k]))
   if (tab === '스타일')
     return (
       <>
+        {unused.map((k) => (
+          <button
+            key={k}
+            onClick={() => {
+              const columnStyles = { ...c.columnStyles }
+              const heatmap = { ...c.heatmap }
+              delete columnStyles[k]
+              delete heatmap[k]
+              update({ columnStyles, heatmap })
+            }}
+          >
+            사용하지 않는 서식 제거 · {k}
+          </button>
+        ))}
         <div className="styleActions">
           <button onClick={() => copyStyleFrom(structuredClone(c))}>스타일 복사</button>
           <button

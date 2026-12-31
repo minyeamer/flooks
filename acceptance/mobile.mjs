@@ -93,6 +93,7 @@ async function run(engine, name, profile, theme) {
     }
     report.runs.push(run)
     let thread, scheduled, graph
+    let brokenDraft = false, denyCheck = false
     const drills = []
     const posts = []
     const previews = []
@@ -168,6 +169,9 @@ async function run(engine, name, profile, theme) {
       }
       if (path === 'validate') {
         const { preview, operations } = request.postDataJSON()
+        if (!preview && denyCheck)
+          return route.fulfill({status:403,json:{error:'비공개 보고서 제목'}})
+        if (!preview) return route.fulfill(await fixture('validate', request.postDataJSON()))
         assert.deepEqual(preview.charts, ['compare_daily'])
         const chart = operations.find(op => op.id === 'compare_daily').data
         previews.push(chart)
@@ -247,6 +251,8 @@ async function run(engine, name, profile, theme) {
       }
       if (request.method() === 'GET' && /^(charts|datasets|dashboards)(\/\w+)?$/.test(path)) {
         const response = await fixture(path + url.search)
+        if (brokenDraft && url.searchParams.get('view') === 'edit')
+          response.json.document.charts.compare_daily.y = 'deleted_metric'
         if (url.searchParams.get('view') === 'render') {
           response.json.editor = editing
           const charts = response.json.charts
@@ -346,6 +352,32 @@ async function run(engine, name, profile, theme) {
         fail(JSON.stringify({ name, id, width, state }))
       if (width <= 1024) for (const x of state.bad) fail('Small target ' + x)
       for (const x of state.clipped) fail('Clipped card ' + x)
+    }
+    async function checkedSave(history = false) {
+      const writes = run.writes.length
+      await p.getByRole('button', { name: '저장', exact: true }).click()
+      const dialog = p.locator('dialog.preflight')
+      await dialog.getByText('서버 검사 통과').waitFor()
+      assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth), true)
+      assert.equal(run.writes.length, writes)
+      const submit = dialog.getByRole('button', { name: '변경 사항 저장' })
+      const confirm = dialog.getByRole('checkbox')
+      if (await confirm.count()) {
+        assert.ok(await submit.isDisabled())
+        await confirm.check()
+      }
+      if (history) {
+        await dialog.getByText('대시보드 이력').click()
+        const versions = p.locator('dialog.versions')
+        await versions.getByText('복원 미리보기', {exact:true}).click()
+        await versions.getByText('복원 후', {exact:true}).waitFor()
+        assert.equal(await versions.getByText('새 버전으로 복원').count(), 0)
+        await p.keyboard.press('Escape')
+        await versions.waitFor({ state:'detached' })
+      }
+      assert.ok(await submit.evaluate(el => el.getBoundingClientRect().bottom <= el.closest('dialog').getBoundingClientRect().bottom))
+      await capture('preflight', false)
+      await Promise.all([p.waitForNavigation(), submit.click()])
     }
     async function capture(id, fullPage = true) {
       const file = name + '-' + theme + '-' + id + '.png'
@@ -711,10 +743,7 @@ async function run(engine, name, profile, theme) {
       await settings.evaluate((el) => (el.closest('.inspector').scrollTop = 0))
       await corner.scrollIntoViewIfNeeded()
       await capture('editor')
-      await Promise.all([
-        p.waitForNavigation(),
-        p.getByRole('button', { name: '저장', exact: true }).click(),
-      ])
+      await checkedSave()
       await p.getByText('모바일 핵심 지표', { exact: true }).waitFor()
       await p.reload()
       await p.getByText('모바일 핵심 지표', { exact: true }).waitFor()
@@ -746,6 +775,38 @@ async function run(engine, name, profile, theme) {
       assert.deepEqual(before.dashboard, after.dashboard)
       assert.deepEqual(before.charts, after.charts)
       run.persisted = true
+      if (name === 'chrome') {
+        brokenDraft = true
+        await p.setViewportSize({width:1440,height:900})
+        const button = name => p.getByRole('button', {name, exact:true})
+        await button('편집').click()
+        await button('게시 전 검사').click()
+        const review = p.locator('dialog.preflight')
+        assert.ok(await button('변경 사항 저장').isDisabled())
+        await review.locator('.finding').filter({hasText:'deleted_metric'}).press('Enter')
+        await p.locator('.object.panels[data-active=true][aria-label="일별 결제금액"]').waitFor()
+        await p.locator('.inspector [data-slot=metrics] .fieldChip select').first().selectOption('payment_amount')
+        await p.locator('.workspace').focus()
+        denyCheck = true
+        await p.keyboard.press('Control+s')
+        await review.getByText('변경 권한이 없는 항목이 있습니다.').waitFor()
+        assert.doesNotMatch(await review.innerText(), /비공개 보고서 제목/)
+        assert.ok(await button('변경 사항 저장').isDisabled())
+        denyCheck = false
+        await button('다시 검사').click()
+        await review.getByText('서버 검사 통과').waitFor()
+        await review.getByText(/공유 차트 변경/).first().waitFor()
+        assert.ok(await button('변경 사항 저장').isDisabled())
+        await review.getByRole('checkbox').check()
+        assert.ok(await button('변경 사항 저장').isEnabled())
+        await capture('preflight-shared',false)
+        await p.keyboard.press('Escape')
+        await review.waitFor({state:'detached'})
+        p.once('dialog', d => d.accept())
+        await button('취소').click()
+        brokenDraft = false
+        assert.deepEqual(run.writes,['batch'])
+      }
     }
     if (name === 'ios' && theme === 'dark') {
       await p.setViewportSize({ width: 1500, height: 900 })
@@ -922,7 +983,7 @@ async function run(engine, name, profile, theme) {
       await button('데스크톱').click()
       assert.equal(await p.getByText('자유 배치 주문', { exact: true }).count(), 0)
       await button('모바일').click()
-      await Promise.all([p.waitForNavigation(), button('저장').click()])
+      await checkedSave()
       await p.setViewportSize({ width: 360, height: 780 })
       await ready('.freeSheet')
       const title = p.getByText('자유 배치 주문', { exact: true })
@@ -981,7 +1042,7 @@ async function run(engine, name, profile, theme) {
       await inspector.locator('.tableSettings').getByLabel('ROI', { exact: true }).check()
       await inspector.getByLabel('주문일자 표시 개수').fill('10')
       await inspector.getByLabel('상세 분석 단계 추가').selectOption('shop')
-      await Promise.all([p.waitForNavigation(), button('저장').click()])
+      await checkedSave(true)
       const saved = (await fixture('dashboards/sales_summary?view=edit')).json.document
       const fork = saved.dashboard.panels.find(panel => panel.mobileId === 'compare_daily').chart
       assert.notEqual(fork, 'compare_daily')

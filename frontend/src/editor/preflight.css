@@ -1,0 +1,112 @@
+dialog.preflight {
+  width: min(660px, 94vw);
+  max-height: 90dvh;
+  border: 1px solid var(--border, #d9dfed);
+  border-radius: 16px;
+  color: var(--ink, #212d4a);
+  background: var(--surface, white);
+  padding: 0;
+  font-size: 14px;
+}
+.preflight[open] {
+  display: flex;
+  flex-direction: column;
+}
+.preflight::backdrop {
+  background: #09132a80;
+}
+.preflight :is(.checkHead, .checkActions, .checkResource) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.preflight :is(.checkHead, .checkActions) {
+  padding: 14px 20px;
+  flex-wrap: wrap;
+}
+.preflight h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.preflight h3 {
+  font-size: 15px;
+  margin: 24px 0 10px;
+}
+.checkBody {
+  padding: 18px 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--border, #dde3ef);
+  overflow-wrap: anywhere;
+}
+.checkBody p {
+  margin: 6px 0 14px;
+  color: var(--muted, #59647d);
+}
+.preflight button {
+  min-height: 36px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.preflight .finding {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  width: 100%;
+  margin: 6px 0;
+  line-height: 1.55;
+  background: var(--raised, #f2f5fb);
+  color: inherit;
+  padding: 12px;
+}
+.finding strong {
+  display: block;
+}
+.finding b {
+  color: var(--accent, #3855b8);
+}
+.finding[data-level='error'] b {
+  color: var(--increase, #b12036);
+}
+.finding[data-level='warning'] b {
+  color: var(--warning-ink, #935500);
+}
+[data-theme='dark'] .finding {
+  --warning-ink: #ffcc79;
+}
+.preflight .finding:hover {
+  outline: 1px solid var(--accent, #5476de);
+}
+.checkResource {
+  padding: 5px 0;
+}
+.preflight .checkActions {
+  justify-content: flex-end;
+}
+.preflight label {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 520px) {
+  .preflight label {
+    width: 100%;
+  }
+  .preflight button {
+    min-height: 44px;
+  }
+  .preflight .finding small {
+    grid-column: 2/-1;
+  }
+  .preflight .finding {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+}

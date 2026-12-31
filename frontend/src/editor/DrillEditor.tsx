@@ -16,7 +16,7 @@ export function DrillEditor({
   const [start, choose] = useState('')
   const fields = Object.keys(d.dimensions)
   const route = c.drillPath || [starts.includes(start) ? start : starts[0]]
-  const label = (id: string) => d.dimensions[id].label
+  const label = (id: string) => d.dimensions[id]?.label || id
   function save(next: string[]) {
     choose(next[0])
     change(next.length >= 2 ? next : undefined)
