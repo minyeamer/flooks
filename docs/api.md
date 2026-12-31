@@ -23,9 +23,11 @@ python3 examples/create_card.py --apply
 
 ## 리소스
 
+[리포트 API와 공유 예제](reports.md)에서 기존 대시보드 연결, 순서 변경, 사용자·그룹별 조회 권한 관리 방법을 확인할 수 있습니다.
+
 | 요청 | 결과 |
 |---|---|
-| GET /datasets, /charts, /dashboards | ID를 키로 하는 객체와 전체 설정의 ETag |
+| GET /datasets, /charts, /dashboards, /reports | ID를 키로 하는 객체와 전체 설정의 ETag |
 | GET /{종류}/{id} | 단일 정의와 ETag |
 | GET /dashboards/{id}?view=render | 보기용 배치, 참조 차트, 공개 필드와 경고 |
 | GET /dashboards/{id}?view=edit | 편집용 원문과 revision, 사용 횟수, 표시용 기본값, 미배치 차트(availableCharts) |

@@ -16,6 +16,7 @@ type Rule = {
 }
 export type AccessList = Record<string, Rule>
 const names: Record<string, string> = {
+  report: '리포트',
   dashboard: '대시보드',
   dataset: '데이터셋',
   chart: '차트',
@@ -196,7 +197,7 @@ export default function Access() {
           <fieldset disabled={busy} key={key}>
             <div className="accountCard">
               <h2>{title(key)}</h2>
-              {!group && rule && (
+              {!group && rule && !key.startsWith('report/') && (
                 <button
                   onClick={async () => {
                     const [kind, id] = key.split('/')

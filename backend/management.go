@@ -57,7 +57,21 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "POST" {
-		if e = d.change(tx, u.Email, x); e != nil {
+		if x.Action == "shareDashboards" {
+			if e = d.shareReport(c, u.Email, x); e == nil {
+				e = d.record(tx, u.Email, x.Key, x.Action, x.Subject, auditState{}, auditState{Role: viewer})
+			}
+		} else {
+			e = d.change(tx, u.Email, x)
+			if e == nil && x.Dashboards != nil {
+				if x.Action != "grant" {
+					e = denied
+				} else {
+					e = d.shareReport(c, u.Email, x)
+				}
+			}
+		}
+		if e != nil {
 			fail(403, "invalid target or insufficient permission")
 			return
 		}
@@ -81,6 +95,17 @@ func (s *Server) manage(w http.ResponseWriter, r *http.Request) {
 			out["force"] = v.Force
 			if level >= v.Limits["grant"] || level >= v.Limits["remove"] || level == owner {
 				out["members"] = v.Members
+				if len(v.ReportViews) > 0 && level >= manager {
+					visible := map[string][]string{}
+					for who, ids := range v.ReportViews {
+						for _, bid := range c.Reports[id].Dashboards {
+							if ids[bid] && levels["dashboard/"+bid] > 0 {
+								visible[who] = append(visible[who], bid)
+							}
+						}
+					}
+					out["reportViews"] = visible
+				}
 			}
 			if level >= v.Limits["approve"] {
 				out["requests"] = v.Requests
@@ -166,7 +191,7 @@ func (d directory) change(tx *sql.Tx, actor string, x decision) error {
 }
 
 // 파일 저장 실패 시 소유자 변경도 롤백한다.
-func (s *Server) persist(r *http.Request, ops []operation, save func() error) error {
+func (s *Server) persist(r *http.Request, ops []operation, next *Config, save func() error) error {
 	if s.accounts == nil {
 		return save()
 	}
@@ -213,6 +238,7 @@ func (s *Server) persist(r *http.Request, ops []operation, save func() error) er
 			return err
 		}
 	}
+	d.pruneReports(next, ops)
 	if e = d.write(tx); e != nil {
 		return e
 	}

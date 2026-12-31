@@ -1,0 +1,5 @@
+{
+  "id": "sales",
+  "title": "자사 매출",
+  "dashboards": ["sales_summary", "sales_comparison"]
+}

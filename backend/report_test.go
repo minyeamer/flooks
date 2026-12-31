@@ -1,0 +1,181 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func reportCall(t *testing.T, s *Server, actor, method, path, body string, status int) string {
+	t.Helper()
+	r := httptest.NewRequest(method, "http://localhost/api/v1/"+path, strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	if actor == "" {
+		r.Header.Set("Authorization", "Bearer test-only")
+		s.handle(w, r)
+	} else {
+		r.Header.Set("Origin", "http://localhost")
+		r = r.WithContext(context.WithValue(r.Context(), accountKey{}, identity{Email: actor}))
+		s.v1(w, r, path)
+	}
+	if w.Code != status || !json.Valid(w.Body.Bytes()) {
+		t.Fatalf("%s %s: expected %d, got %d %s", method, path, status, w.Code, w.Body.String())
+	}
+	return w.Body.String()
+}
+
+func TestReportResources(t *testing.T) {
+	_, _, _, board := resourceFixture(t)
+	s := &Server{editor: true}
+	call := func(method, path, body string, status int) string {
+		t.Helper()
+		return reportCall(t, s, "", method, path, body, status)
+	}
+	call("GET", "reports", "", 200)
+	call("POST", "dashboards", strings.Replace(board, `"b"`, `"other"`, 1), 201)
+	const data = `{"id":"sales","title":"매출","dashboards":["other","b"]}`
+	for _, bad := range []string{`["b","b"]`, `["missing"]`, `null`} {
+		call("POST", "reports", strings.Replace(data, `["other","b"]`, bad, 1), 400)
+	}
+	call("POST", "reports?dryRun=true", data, 200)
+	call("GET", "reports/sales", "", 404)
+	call("POST", "reports", data, 201)
+	call("POST", "reports", strings.Replace(data, "sales", "another", 1), 201)
+	if !strings.Contains(call("GET", "reports/sales?view=edit", "", 200), `["other","b"]`) {
+		t.Fatal("lost order")
+	}
+	call("PATCH", "reports/sales", `{"dashboards":["b","other"]}`, 200)
+	if !strings.Contains(call("GET", "reports/sales", "", 200), `["b","other"]`) {
+		t.Fatal("reordering failed")
+	}
+	call("DELETE", "dashboards/other", "", 400)
+	call("DELETE", "reports/sales", "", 200)
+	call("GET", "reports/another", "", 200)
+	call("DELETE", "reports/another", "", 200)
+	call("GET", "dashboards/other?view=render", "", 200)
+	call("DELETE", "dashboards/other", "", 200)
+}
+
+func TestReportViewSources(t *testing.T) {
+	c := sharingFixture()
+	c.Reports = map[string]Report{}
+	d := directory{everyone: owned("admin"), "group/team": owned("admin")}
+	d[everyone].Members["alice"] = viewer
+	d["group/team"].Members["alice"] = viewer
+	for _, id := range []string{"sales", "weekly"} {
+		if err := c.addReport(Report{id, id, []string{"first", "second"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.sync(c)
+	a := decision{Key: "report/sales", Subject: "group/team", Action: "grant", Level: viewer, Dashboards: []string{"first", "second"}}
+	b := decision{Key: "report/weekly", Subject: "alice", Action: "grant", Level: viewer, Dashboards: []string{"second"}}
+	if err := d.apply("admin", a); err != nil {
+		t.Fatal(err)
+	}
+	g := d.permissions(c, "alice")
+	v := g.visible(c)
+	if len(v.Reports) != 1 || len(v.Reports["sales"].Dashboards) != 0 || len(c.Reports["sales"].Dashboards) != 2 {
+		t.Fatal("unshared dashboard exposed or removed")
+	}
+	d["dashboard/second"].Owner = "other"
+	if d.shareReport(c, "admin", a) == nil || len(d[a.Key].ReportViews) != 0 {
+		t.Fatal("mixed permissions must fail atomically")
+	}
+	d["dashboard/second"].Owner = "admin"
+	if d.shareReport(c, "alice", a) == nil || d.shareReport(c, "admin", b) == nil {
+		t.Fatal("viewer or non-member allowed")
+	}
+	if d.apply("admin", b) != nil || d.shareReport(c, "admin", a) != nil || d.shareReport(c, "admin", b) != nil {
+		t.Fatal("share failed")
+	}
+	g = d.permissions(c, "alice")
+	if g["first"] != "view" || g["chart/a"] != "view" || g["dataset/one"] != "view" || !slices.Equal(g.visible(c).Reports["sales"].Dashboards, []string{"first", "second"}) {
+		t.Fatal(g)
+	}
+	d["dashboard/first"].Members["alice"] = editor
+	d.pruneReports(c, []operation{{Resource: "dashboard", ID: "second", Action: "delete"}})
+	if d.permissions(c, "alice")["second"] != "" {
+		t.Fatal("reused ID retained report grants")
+	}
+	if d.shareReport(c, "admin", a) != nil || d.shareReport(c, "admin", b) != nil {
+		t.Fatal("re-share failed")
+	}
+	a.Action = "remove"
+	if err := d.apply("admin", a); err != nil {
+		t.Fatal(err)
+	}
+	if g = d.permissions(c, "alice"); g["first"] != "edit" || g["second"] != "view" {
+		t.Fatal(g)
+	}
+	b.Action = "remove"
+	if err := d.apply("admin", b); err != nil {
+		t.Fatal(err)
+	}
+	if g = d.permissions(c, "alice"); g["first"] != "edit" || g["second"] != "" || g["chart/b"] != "" {
+		t.Fatal(g)
+	}
+}
+
+func TestReportAccessDB(t *testing.T) {
+	dsn := os.Getenv("FLOOKS_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set FLOOKS_TEST_DSN for PostgreSQL integration")
+	}
+	resourceFixture(t)
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(`CREATE TEMP TABLE accounts(email text primary key,active boolean,verified boolean);
+ INSERT INTO accounts VALUES('user@example.com',true,true);
+ CREATE TEMP TABLE access_policy(id int,doc jsonb);
+ CREATE TEMP TABLE access_events(id bigserial,actor text,scope text,action text,subject text,changes jsonb);
+ CREATE TEMP TABLE notifications(id bigserial,recipient text,scope text,kind text,created_at timestamptz DEFAULT now(),read_at timestamptz,level int DEFAULT 0,event_id bigint,mail_due timestamptz);
+ CREATE TEMP TABLE alert_rules(scope text);`); err != nil {
+		t.Fatal(err)
+	}
+	const admin, user = "admin@example.com", "user@example.com"
+	d := directory{everyone: owned(admin)}
+	d[everyone].Members[user] = viewer
+	raw, _ := json.Marshal(d)
+	if _, err = db.Exec("INSERT INTO access_policy VALUES(1,$1)", string(raw)); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{editor: true, accounts: &accounts{db: db}}
+	call := func(actor, method, path, body string, status int) string {
+		t.Helper()
+		return reportCall(t, s, actor, method, path, body, status)
+	}
+	call(admin, "POST", "reports", `{"id":"sales","title":"sales","dashboards":["b"]}`, 201)
+	const grant = `{"key":"report/sales","subject":"user@example.com","action":"grant","level":1}`
+	const share = `{"key":"report/sales","subject":"user@example.com","action":"shareDashboards","dashboards":["b"]}`
+	call(admin, "POST", "access", strings.Replace(grant, `}`, `,"dashboards":["bad"]}`, 1), 403)
+	call(user, "GET", "reports/sales", "", 404)
+	call(admin, "POST", "access", grant, 200)
+	call(user, "PATCH", "reports/sales", `{"title":"no"}`, 403)
+	call(user, "POST", "access", share, 403)
+	if !strings.Contains(call(user, "GET", "reports/sales", "", 200), `"dashboards":[]`) {
+		t.Fatal("exposed hidden dashboard")
+	}
+	call(admin, "POST", "access", share, 200)
+	call(user, "GET", "dashboards/b", "", 200)
+	call(admin, "PATCH", "reports/sales", `{"dashboards":[]}`, 200)
+	call(admin, "PATCH", "reports/sales", `{"dashboards":["b"]}`, 200)
+	call(user, "GET", "dashboards/b", "", 404)
+	call(admin, "POST", "access", share, 200)
+	call(admin, "POST", "access", strings.Replace(grant, "grant", "remove", 1), 200)
+	call(user, "GET", "dashboards/b", "", 404)
+	call(admin, "POST", "access", strings.Replace(grant, `}`, `,"dashboards":["b"]}`, 1), 200)
+	call(user, "GET", "dashboards/b", "", 200)
+	call(admin, "DELETE", "reports/sales", "", 200)
+	call(user, "GET", "dashboards/b", "", 404)
+}

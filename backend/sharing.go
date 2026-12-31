@@ -55,7 +55,12 @@ func (g grants) visible(c *Config) *Config {
 	if g == nil {
 		return c
 	}
-	v := &Config{map[string]Dataset{}, map[string]Chart{}, map[string]Dashboard{}}
+	v := emptyConfig()
+	for id, r := range c.Reports {
+		if g["report/"+id] != "" {
+			v.Reports[id] = r.visible(g)
+		}
+	}
 	for id := range g {
 		if key, ok := strings.CutPrefix(id, "chart/"); ok {
 			if a, ok := c.Charts[key]; ok {
@@ -89,6 +94,9 @@ func (g grants) visible(c *Config) *Config {
 }
 func (c *Config) includes(kind, id string) bool {
 	switch kind {
+	case "report":
+		_, ok := c.Reports[id]
+		return ok
 	case "dashboard":
 		_, ok := c.Dashboards[id]
 		return ok
@@ -245,6 +253,17 @@ func (g grants) links(old, next *Config, b batch) bool {
 			continue
 		}
 		switch kind {
+		case "report":
+			for _, bid := range old.Reports[id].Dashboards {
+				if g[bid] == "" {
+					return false
+				}
+			}
+			for _, bid := range next.Reports[id].Dashboards {
+				if g[bid] == "" && !added["dashboard/"+bid] {
+					return false
+				}
+			}
 		case "chart":
 			ds := next.Charts[id].Dataset
 			if !allowed("dataset/" + ds) {

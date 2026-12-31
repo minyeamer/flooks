@@ -25,6 +25,7 @@ const actions: Record<string, string> = {
   request: '권한 요청',
   reject: '거절',
   grant: '권한 부여',
+  shareDashboards: '리포트 대시보드 공유',
   remove: '권한 회수',
   approve: '승인',
   transfer: '소유권 양도',

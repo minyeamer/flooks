@@ -14,11 +14,12 @@ const manager = 3
 const owner = 4
 
 type rules struct {
-	Owner    string         `json:"owner"`
-	Members  map[string]int `json:"members"`
-	Requests map[string]int `json:"requests"`
-	Limits   map[string]int `json:"limits"`
-	Force    bool           `json:"force"`
+	ReportViews map[string]map[string]bool `json:"reportViews,omitempty"`
+	Owner       string                     `json:"owner"`
+	Members     map[string]int             `json:"members"`
+	Requests    map[string]int             `json:"requests"`
+	Limits      map[string]int             `json:"limits"`
+	Force       bool                       `json:"force"`
 }
 type directory map[string]*rules
 
@@ -56,7 +57,7 @@ func (d directory) forced(user string) bool {
 	return false
 }
 func (d directory) sync(c *Config) {
-	for kind, ids := range map[string][]string{"dashboard": keysOf(c.Dashboards), "chart": keysOf(c.Charts), "dataset": keysOf(c.Datasets)} {
+	for kind, ids := range map[string][]string{"report": keysOf(c.Reports), "dashboard": keysOf(c.Dashboards), "chart": keysOf(c.Charts), "dataset": keysOf(c.Datasets)} {
 		for _, id := range ids {
 			k := kind + "/" + id
 			if d[k] == nil {
@@ -79,6 +80,7 @@ func (d directory) effective(c *Config, user string) map[string]int {
 	for k := range d {
 		levels[k] = d.role(k, user)
 	}
+	d.reportLevels(c, user, levels)
 	inherit := func(k string, n int) { levels[k] = max(levels[k], min(n, editor)) }
 	for id, b := range c.Dashboards {
 		n := levels["dashboard/"+id]
@@ -221,6 +223,7 @@ func (d directory) write(tx *sql.Tx) error {
 }
 
 type decision struct {
+	Dashboards           []string `json:"dashboards,omitempty"`
 	Key, Action, Subject string
 	Level                int
 	Limits               map[string]int
@@ -278,6 +281,7 @@ func (d directory) apply(actor string, x decision) error {
 			return denied
 		}
 		r.Members[r.Owner] = manager
+		delete(r.ReportViews, target)
 		delete(r.Members, target)
 		delete(r.Requests, target)
 		r.Owner = target
@@ -311,10 +315,12 @@ func (d directory) apply(actor string, x decision) error {
 				}
 			}
 			for _, item := range d {
+				delete(item.ReportViews, target)
 				delete(item.Members, target)
 				delete(item.Requests, target)
 			}
 		}
+		delete(r.ReportViews, target)
 		delete(r.Members, target)
 		return nil
 	default:

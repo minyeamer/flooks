@@ -13,6 +13,7 @@ import (
 )
 
 type Config struct {
+	Reports    map[string]Report
 	Datasets   map[string]Dataset
 	Charts     map[string]Chart
 	Dashboards map[string]Dashboard
@@ -35,9 +36,18 @@ func decode(data []byte, dest any) error {
 	return nil
 }
 
+func emptyConfig() *Config {
+	return &Config{Reports: map[string]Report{}, Datasets: map[string]Dataset{}, Charts: map[string]Chart{}, Dashboards: map[string]Dashboard{}}
+}
+
 func load(root string) (*Config, error) {
-	c := &Config{map[string]Dataset{}, map[string]Chart{}, map[string]Dashboard{}}
-	for _, dir := range []string{"datasets", "charts", "dashboards"} {
+	c := emptyConfig()
+	for _, dir := range []string{"datasets", "charts", "dashboards", "reports"} {
+		if dir == "reports" {
+			if _, e := os.Stat(filepath.Join(root, dir)); os.IsNotExist(e) {
+				continue
+			}
+		}
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry os.DirEntry, e error) (err error) {
 			if e != nil {
 				return e
@@ -108,6 +118,12 @@ func load(root string) (*Config, error) {
 					}
 					c.Charts[a.Id] = a
 				}
+			case "reports":
+				var r Report
+				if e = decode(b, &r); e != nil {
+					return e
+				}
+				return c.addReport(r)
 			case "dashboards":
 				var d Dashboard
 				if e = decode(b, &d); e != nil {

@@ -33,7 +33,7 @@ func openAPI() Row {
 	array := func(v Row) Row { return Row{"type": "array", "items": v} }
 	content := func(schema Row) Row { return Row{"application/json": Row{"schema": schema}} }
 	models := Row{}
-	for _, kind := range []string{"dataset", "chart", "dashboard"} {
+	for _, kind := range []string{"dataset", "chart", "dashboard", "report"} {
 		raw, _ := schemas.ReadFile("schemas/" + kind + ".schema.json")
 		var schema Row
 		if err := json.Unmarshal(raw, &schema); err != nil {
@@ -52,7 +52,7 @@ func openAPI() Row {
 		"batch":        Row{"type": "integer"}, "dashboard": str, "charts": array(str), "dateRange": dateRange,
 		"filters": Row{"type": "object", "additionalProperties": array(str)}, "filter": str, "refresh": Row{"type": "boolean"}}}
 	models["operation"] = Row{"type": "object", "required": []string{"action"}, "properties": Row{
-		"resource": Row{"enum": []string{"chart", "dashboard", "dataset"}}, "action": Row{"enum": []string{"create", "replace", "patch", "delete", "addPanel", "restore"}}, "id": str, "dashboard": str, "data": Row{"type": "object"}}}
+		"resource": Row{"enum": []string{"chart", "dashboard", "dataset", "report"}}, "action": Row{"enum": []string{"create", "replace", "patch", "delete", "addPanel", "restore"}}, "id": str, "dashboard": str, "data": Row{"type": "object"}}}
 	models["batch"] = Row{"type": "object", "properties": Row{"revision": str, "operations": array(ref("operation")), "dryRun": Row{"type": "boolean"}, "preview": ref("request")}}
 	models["error"] = Row{"type": "object", "properties": Row{"error": str, "status": Row{"type": "integer"}}}
 	paths := Row{}
@@ -61,7 +61,7 @@ func openAPI() Row {
 			paths[path] = Row{}
 		}
 		code := "200"
-		if method == "post" && (path == "/charts" || path == "/datasets" || path == "/dashboards") {
+		if method == "post" && (path == "/charts" || path == "/datasets" || path == "/dashboards" || path == "/reports") {
 			code = "201"
 		}
 		op := Row{"summary": summary, "responses": Row{code: Row{"description": "Success", "content": content(result)}, "default": Row{"description": "Error", "content": content(ref("error"))}}}
@@ -77,7 +77,7 @@ func openAPI() Row {
 	match := Row{"name": "If-Match", "in": "header", "schema": str, "description": "ETag from a previous read"}
 	dry := Row{"name": "dryRun", "in": "query", "schema": Row{"type": "boolean"}}
 	obj := Row{"type": "object"}
-	for _, k := range []string{"dataset", "chart", "dashboard"} {
+	for _, k := range []string{"dataset", "chart", "dashboard", "report"} {
 		path := "/" + k + "s"
 		input := ref(k)
 		if k == "dataset" {
@@ -88,6 +88,9 @@ func openAPI() Row {
 		views := []string{"render", "history"}
 		if k != "chart" {
 			views = append(views, "edit")
+		}
+		if k == "report" {
+			views = []string{"edit"}
 		}
 		params := []Row{id, {"name": "view", "in": "query", "schema": Row{"enum": views}}}
 		add(path+"/{id}", "get", "Read "+k, nil, ref(k), params...)

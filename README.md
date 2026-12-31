@@ -51,6 +51,8 @@ docker compose up -d --build
 
 ### REST API
 
+[리포트](docs/reports.md)는 여러 대시보드를 원하는 순서로 연결합니다. 현재 REST API로 생성하고 공유할 수 있습니다.
+
 UI와 자동화 프로그램이 같은 [REST API](docs/api.md)를 사용합니다. [Swagger UI](http://localhost:5740/api/docs)에서 요청을 확인할 수 있습니다. 외부 프로그램에서 설정을 변경하려면 개인용 구성에서는 로컬 API 토큰을, 계정 모드에서는 개인 API 토큰을 사용하세요. [Python 예제](examples/create_card.py)는 기본적으로 저장 없이 검증만 합니다.
 
 ### JSON과 SQL 직접 편집

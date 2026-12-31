@@ -21,7 +21,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		log.Printf("Valid configuration: %d datasets, %d charts, %d dashboards", len(cfg.Datasets), len(cfg.Charts), len(cfg.Dashboards))
+		log.Printf("Valid configuration: %d datasets, %d charts, %d dashboards, %d reports", len(cfg.Datasets), len(cfg.Charts), len(cfg.Dashboards), len(cfg.Reports))
 		return
 	}
 	client, e := bq.NewClient(context.Background(), os.Getenv("BIGQUERY_PROJECT_ID"))

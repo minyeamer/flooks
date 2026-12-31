@@ -89,7 +89,7 @@ func (all files) change(op operation, allowDataset bool) error {
 		}
 	}
 	switch op.Resource {
-	case "chart", "dashboard":
+	case "chart", "dashboard", "report":
 	case "dataset":
 		if !allowDataset {
 			return forbidden

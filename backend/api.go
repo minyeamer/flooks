@@ -48,7 +48,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	name, id, detail := strings.Cut(path, "/")
-	kind := map[string]string{"datasets": "dataset", "charts": "chart", "dashboards": "dashboard"}[name]
+	kind := map[string]string{"datasets": "dataset", "charts": "chart", "dashboards": "dashboard", "reports": "report"}[name]
 	preview := path == "dataset-preview"
 	multi := path == "batch" || path == "validate"
 	if !preview && !multi && kind == "" || detail && !validID.MatchString(id) {
@@ -196,6 +196,23 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		}
 		if edit && g != nil && (!detail || !g.writes(kind+"/"+id)) {
 			fail(403, "dashboard edit denied")
+			return
+		}
+		if kind == "report" {
+			if r.URL.Query().Get("view") == "history" {
+				fail(400, "unsupported report view")
+				return
+			}
+			if detail {
+				report := cfg.Reports[id]
+				if edit && len(report.Dashboards) != len(original.Reports[id].Dashboards) {
+					fail(403, "report contains inaccessible dashboards")
+					return
+				}
+				send(200, report)
+			} else {
+				send(200, cfg.Reports)
+			}
 			return
 		}
 		if detail && r.URL.Query().Get("view") == "history" {
@@ -374,6 +391,10 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		return
 	}
 	if err != nil {
+		if g != nil && strings.HasPrefix(err.Error(), "reports/") {
+			fail(400, "invalid report or dashboard reference")
+			return
+		}
 		fail(400, err.Error())
 		return
 	}
@@ -410,7 +431,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	changes := difference(before, all)
 	code := 200
 	if !b.DryRun {
-		if err = s.persist(r, b.Operations, func() error { return saveFiles("config", rev, changes, author(r), restored) }); err != nil {
+		if err = s.persist(r, b.Operations, cfg, func() error { return saveFiles("config", rev, changes, author(r), restored) }); err != nil {
 			if errors.Is(err, denied) {
 				fail(403, err.Error())
 				return

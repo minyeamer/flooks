@@ -20,7 +20,12 @@ type files map[string][]byte
 func snapshot(root string) (files, string, error) {
 	all := files{}
 	hash := sha256.New()
-	for _, dir := range []string{"datasets", "charts", "dashboards"} {
+	for _, dir := range []string{"datasets", "charts", "dashboards", "reports"} {
+		if dir == "reports" {
+			if _, e := os.Stat(filepath.Join(root, dir)); os.IsNotExist(e) {
+				continue
+			}
+		}
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -61,7 +66,7 @@ func (all files) validate() (*Config, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	for _, name := range []string{"datasets", "charts", "dashboards"} {
+	for _, name := range []string{"datasets", "charts", "dashboards", "reports"} {
 		if err = os.Mkdir(filepath.Join(dir, name), 0700); err != nil {
 			return nil, err
 		}
@@ -142,7 +147,7 @@ func recoverSave(root string) error {
 			continue
 		}
 		dataset := strings.HasPrefix(k, "datasets/")
-		doc := dataset || strings.HasPrefix(k, "charts/") || strings.HasPrefix(k, "dashboards/")
+		doc := dataset || strings.HasPrefix(k, "reports/") || strings.HasPrefix(k, "charts/") || strings.HasPrefix(k, "dashboards/")
 		if !fs.ValidPath(k) || !doc || (filepath.Ext(k) != ".json" && !(dataset && filepath.Ext(k) == ".sql")) {
 			return errors.New("invalid rollback path")
 		}
@@ -173,6 +178,19 @@ func saveFiles(root, revision string, changes files, actor, restored string) err
 	}
 	if len(changes) == 0 {
 		return nil
+	}
+	for k := range changes {
+		if strings.HasPrefix(k, "reports/") {
+			dir := filepath.Join(root, "reports")
+			if e := os.Mkdir(dir, 0700); e != nil && !os.IsExist(e) {
+				return e
+			}
+			info, e := os.Lstat(dir)
+			if e != nil || !info.IsDir() {
+				return errors.New("invalid reports directory")
+			}
+			break
+		}
 	}
 	changes, err = recordChanges(root, old, changes, actor, restored)
 	if err != nil {
