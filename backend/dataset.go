@@ -78,6 +78,7 @@ type ColumnStyle struct {
 	Rules       []CellRule `json:"rules,omitempty"`
 }
 type Chart struct {
+	TargetLine     *TargetLine            `json:"targetLine,omitempty"`
 	SeriesColors   map[string]string      `json:"seriesColors,omitempty"`
 	RowHeight      int                    `json:"rowHeight,omitempty"`
 	Preset         string                 `json:"preset,omitempty"`
@@ -138,6 +139,13 @@ type Sort struct {
 type Window struct {
 	Mode string `json:"mode"`
 	Days int    `json:"days"`
+}
+
+type TargetLine struct {
+	Enabled bool    `json:"enabled"`
+	Value   float64 `json:"value"`
+	Label   string  `json:"label,omitempty"`
+	Color   string  `json:"color,omitempty"`
 }
 
 type Legend struct {
@@ -218,18 +226,19 @@ type Picker struct {
 	Options   []BatchOption `json:"options,omitempty"`
 }
 type Dashboard struct {
-	MobileLayout     *MobileLayout    `json:"mobileLayout,omitempty"`
-	DateRanges       []DateRangeDef   `json:"dateRanges,omitempty"`
-	Presets          map[string]Style `json:"presets,omitempty"`
-	Id               string           `json:"id"`
-	Title            string           `json:"title"`
-	Canvas           Canvas           `json:"canvas"`
-	Timezone         string           `json:"timezone"`
-	DefaultDateRange string           `json:"defaultDateRange"`
-	DatePicker       Picker           `json:"datePicker"`
-	Filters          []Filter         `json:"filters"`
-	Texts            []Text           `json:"texts"`
-	Panels           []Panel          `json:"panels"`
+	MobileLayout     *MobileLayout                `json:"mobileLayout,omitempty"`
+	DateRanges       []DateRangeDef               `json:"dateRanges,omitempty"`
+	DimensionColors  map[string]map[string]string `json:"dimensionColors,omitempty"`
+	Presets          map[string]Style             `json:"presets,omitempty"`
+	Id               string                       `json:"id"`
+	Title            string                       `json:"title"`
+	Canvas           Canvas                       `json:"canvas"`
+	Timezone         string                       `json:"timezone"`
+	DefaultDateRange string                       `json:"defaultDateRange"`
+	DatePicker       Picker                       `json:"datePicker"`
+	Filters          []Filter                     `json:"filters"`
+	Texts            []Text                       `json:"texts"`
+	Panels           []Panel                      `json:"panels"`
 }
 
 type Request struct {

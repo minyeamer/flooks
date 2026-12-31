@@ -38,6 +38,7 @@ func (s MobileStyle) valid() bool {
 }
 
 type MobileFormat struct {
+	TargetLine    *TargetLine            `json:"targetLine,omitempty"`
 	SeriesColors  map[string]string      `json:"seriesColors,omitempty"`
 	ColumnStyles  map[string]ColumnStyle `json:"columnStyles,omitempty"`
 	Heatmap       map[string]string      `json:"heatmap,omitempty"`

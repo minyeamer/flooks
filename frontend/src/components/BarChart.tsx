@@ -1,3 +1,5 @@
+import { DimensionColors } from './DimensionColors'
+import { dimensionPalette, targetBounds } from '../utils/plotStyle'
 import { seriesPalette } from '../utils/chart'
 import { graphData } from '../utils/graph'
 import CsvExport from './CsvExport'
@@ -12,6 +14,7 @@ export default function BarChart({ c, d, rows }: Props) {
   const brush = useContext(BrushContext)
   const pick = useContext(ExploreContext)
   const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[c.x]
+  const palette = useContext(DimensionColors)
   const bottom = c.legend?.position === 'bottom'
   const { data, fields, values, warning, display, horizontal, pie, pct, axes, second } =
     graphData(c, d, rows)
@@ -35,6 +38,7 @@ export default function BarChart({ c, d, rows }: Props) {
     type: 'value',
     max: pct ? 1 : undefined,
     min: pct ? 0 : undefined,
+    ...(!pct && index === 0 ? targetBounds(c.targetLine) : {}),
     splitNumber: 4,
     splitLine: { show: index === 0 },
     axisLabel: {
@@ -74,6 +78,10 @@ export default function BarChart({ c, d, rows }: Props) {
             ? { labels: data.map((r) => String(r[c.x])), apply: (v) => brush.apply(c.id, v) }
             : undefined
         }
+        position={c.legend?.position}
+        target={pie ? undefined : c.targetLine}
+        percent={pct}
+        horizontal={horizontal}
         title={c.title}
         select={
           pick
@@ -85,7 +93,7 @@ export default function BarChart({ c, d, rows }: Props) {
             : undefined
         }
         options={{
-          color: seriesPalette(c, pie ? labels : fields),
+          color: pie ? dimensionPalette(c, palette, labels) : seriesPalette(c, fields),
           legend: {
             type: 'scroll',
             left: 8,
@@ -145,12 +153,19 @@ export default function BarChart({ c, d, rows }: Props) {
                       pct || c.graph === 'stacked' || c.graph === 'horizontalStacked'
                         ? 'total'
                         : undefined,
-                    data: selected
-                      ? values[i].map((value, j) => ({
-                          value,
-                          itemStyle: { opacity: selected.includes(labels[j]) ? 1 : 0.25 },
-                        }))
-                      : values[i],
+                    data:
+                      selected || (!line && fields.length === 1 && palette[c.x])
+                        ? values[i].map((value, j) => ({
+                            value,
+                            itemStyle: {
+                              color:
+                                fields.length === 1 && !line
+                                  ? palette[c.x]?.[labels[j]]
+                                  : undefined,
+                              opacity: !selected || selected.includes(labels[j]) ? 1 : 0.25,
+                            },
+                          }))
+                        : values[i],
                     itemStyle: line ? undefined : { borderColor: '#fff', borderWidth: 0.6 },
                   }
                 }),

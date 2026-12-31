@@ -1,3 +1,5 @@
+import { DimensionColors } from './DimensionColors'
+import { targetBounds } from '../utils/plotStyle'
 import { useTableView } from './TableSettings'
 import { CellContext, mobileAppearance } from './mobileAppearance'
 import { seriesColor, cellStyle, rowRule } from '../utils/chart'
@@ -23,6 +25,7 @@ type Props = {
   dates: Dates[]
 }
 export default function PeriodComparison({ c, d, a, b, labels, dates, additive }: Props) {
+  const colors = useContext(DimensionColors)
   const cell = useContext(CellContext)
   c = mobileAppearance(c, cell)
   const [detail, show] = useState<{ metric: string; row?: Row }>()
@@ -60,7 +63,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
         )
         return {
           type: 'line',
-          itemStyle: { color: seriesColor(c, key || labels[i]) },
+          itemStyle: { color: colors[c.series]?.[key] || seriesColor(c, key || labels[i]) },
           name: labels[i] + (series.length > 1 ? ' · ' + key : ''),
           data: axis.map((_, n) => values.get(days[i][n]) ?? null),
           symbolSize: 6,
@@ -89,6 +92,8 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
           note={c.topN ? '상위 ' + c.topN + '개 시리즈' : undefined}
         />
         <Plot
+          position={c.legend?.position}
+          target={c.targetLine}
           title={c.title}
           options={{
             color: ['#355bd2', '#e88934', '#27a190', '#9368d1'],
@@ -125,6 +130,7 @@ export default function PeriodComparison({ c, d, a, b, labels, dates, additive }
             xAxis: { type: 'category', data: axis, boundaryGap: false },
             yAxis: {
               type: 'value',
+              ...targetBounds(c.targetLine),
               axisLabel: {
                 formatter: (v: number) =>
                   format(v, c.yFormat || 'compact_ko', c.decimals, c.columnStyles?.[c.y]),

@@ -34,6 +34,16 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 			return fmt.Errorf("invalid texts[%d] position", i)
 		}
 	}
+	for field, colors := range d.DimensionColors {
+		if !validID.MatchString(field) {
+			return fmt.Errorf("invalid color dimension")
+		}
+		for key, color := range colors {
+			if strings.TrimSpace(key) == "" || !cellColor.MatchString(color) {
+				return fmt.Errorf("invalid dimension color")
+			}
+		}
+	}
 	for name, style := range d.Presets {
 		if strings.TrimSpace(name) == "" || !style.valid() {
 			return fmt.Errorf("invalid preset %q", name)
@@ -130,6 +140,10 @@ func (c *Config) checkDashboard(d *Dashboard) error {
 					a := charts[cell.Ref]
 					a.ColumnStyles = f.ColumnStyles
 					a.SeriesColors = f.SeriesColors
+					a.TargetLine = f.TargetLine
+					if f.Legend != nil {
+						a.Legend = *f.Legend
+					}
 					if f.RowHeight != nil {
 						a.RowHeight = *f.RowHeight
 					}
@@ -328,6 +342,12 @@ func (a Chart) fields() ([]string, []string) {
 }
 
 func checkDisplay(a Chart, d Dataset) error {
+	if !slices.Contains([]string{"", "top", "bottom", "left", "right", "hidden"}, a.Legend.Position) {
+		return fmt.Errorf("invalid legend position")
+	}
+	if t := a.TargetLine; t != nil && (math.IsNaN(t.Value) || math.IsInf(t.Value, 0) || t.Color != "" && !cellColor.MatchString(t.Color) || len([]rune(t.Label)) > 40) {
+		return fmt.Errorf("invalid target line")
+	}
 	if a.RowHeight < 0 {
 		return fmt.Errorf("invalid rowHeight")
 	}

@@ -1,3 +1,4 @@
+import { DimensionColors } from './DimensionColors'
 import { TableContext } from './TableSettings'
 import type { TableOptions } from '../types'
 import { DiscussionContext, useDiscussion } from './Discussion'
@@ -1013,6 +1014,7 @@ export default function Dashboard({ config }: { config: Config }) {
           )}
         </div>
       )}
+      <DimensionColors.Provider value={d.dimensionColors || {}}>
       <main
         className={mobile ? 'phoneMain' : undefined}
         style={
@@ -1122,6 +1124,7 @@ export default function Dashboard({ config }: { config: Config }) {
           </TableContext.Provider>
         </article>
       </main>
+      </DimensionColors.Provider>
     </>
   )
 }

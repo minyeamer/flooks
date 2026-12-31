@@ -1,3 +1,4 @@
+import { Goal, ColorPins, colorField } from './StyleTools'
 import { TableSettings } from '../components/TableSettings'
 import { circular, graphs, normalized } from '../utils/graph'
 import { useState } from 'react'
@@ -186,6 +187,9 @@ function values(label: string, current: string[], update: (v: string[]) => void)
   )
 }
 type Props = {
+  copiedStyle?: Definition
+  copyStyleFrom: (value:Definition)=>void
+  rows: import('../types').Row[]
   dragging: (active: boolean) => void
   gallery: (count: number) => void
   tab: string
@@ -196,7 +200,20 @@ type Props = {
   patch: (v: Partial<Item['box']>) => void
   chart: (v: Definition) => void
 }
-export function Properties({ dragging, gallery, session: s, draft, item, patch, chart, tab, commit }: Props) {
+export function Properties({
+  copiedStyle,
+  copyStyleFrom,
+  rows,
+  dragging,
+  gallery,
+  session: s,
+  draft,
+  item,
+  patch,
+  chart,
+  tab,
+  commit,
+}: Props) {
   const b = item.box
   const sets = Object.fromEntries(Object.entries(s.datasets).map(([k, d]) => [k, d.name || k]))
   const panels = draft.items.filter((i) => i.box.chart)
@@ -311,6 +328,21 @@ export function Properties({ dragging, gallery, session: s, draft, item, patch, 
   if (tab === '스타일')
     return (
       <>
+        <div className="styleActions">
+          <button onClick={() => copyStyleFrom(structuredClone(c))}>스타일 복사</button>
+          <button
+            disabled={!copiedStyle || copiedStyle.type !== c.type}
+            onClick={() => copiedStyle && chart(copyStyle(copiedStyle, c))}
+          >
+            스타일 붙여넣기
+          </button>
+          {copiedStyle && (
+            <small role="status">
+              복사됨 · {copiedStyle.title || copiedStyle.id}
+              {copiedStyle.type !== c.type ? ' · 같은 유형에만 붙여넣을 수 있습니다.' : ''}
+            </small>
+          )}
+        </div>
         {pick(
           '서식 가져오기',
           '',
@@ -328,6 +360,16 @@ export function Properties({ dragging, gallery, session: s, draft, item, patch, 
         )}
         <p>데이터 연결을 유지하고 같은 이름의 필드에 서식을 복사합니다.</p>
         <Appearance key={c.id} {...{ draft, c, commit, chart }} />
+        {colorField(c) && (
+          <ColorPins
+            key={c.id + colorField(c)}
+            c={c}
+            draft={draft}
+            commit={commit}
+            rows={rows}
+            label={dims[colorField(c)]}
+          />
+        )}
         {(line || bar) && <Series key={c.id} {...{ c, update, metrics }} />}
         {c.type === 'table' &&
           field(
@@ -341,9 +383,11 @@ export function Properties({ dragging, gallery, session: s, draft, item, patch, 
           pick(
             '범례 위치',
             c.legend?.position || 'top',
-            { top: '위', bottom: '아래' },
+            { top: '위', bottom: '아래', left: '왼쪽', right: '오른쪽', hidden: '숨김' },
             (position) => update({ legend: { position } }),
           )}
+        {(line || bar) && <small>좁은 차트에서는 좌우 범례가 위로 이동합니다.</small>}
+        {(line || bar) && !circular(c.graph) && <Goal key={c.id} c={c} update={update} />}
         {line && (
           <>
             {pick('세로축 형식', c.yFormat, formats, (yFormat) => update({ yFormat }))}

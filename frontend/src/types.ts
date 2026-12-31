@@ -91,6 +91,7 @@ export type Definition = {
   xFormat: string
   yFormat: string
   tooltipFormat: string
+  targetLine?: { enabled: boolean; value: number; label?: string; color?: string }
   legend: { position: string }
   inset: number
   denominator: string
@@ -111,7 +112,7 @@ export type NamedRange = {
 }
 export type MobileFormat = Partial<Pick<Definition,
   'seriesColors' | 'columnStyles' | 'heatmap' | 'rowHeight' | 'format' | 'decimals' |
-  'xFormat' | 'yFormat' | 'tooltipFormat' | 'legend' | 'preset'>>
+  'xFormat' | 'yFormat' | 'tooltipFormat' | 'targetLine' | 'legend' | 'preset'>>
 export type MobileCell = {
   frame?: Box
   text?: { text: string; size: number; color: string }
@@ -166,6 +167,7 @@ export type Config = {
     dateRanges?: NamedRange[]
     texts: (Box & { mobileId?: string; text: string; color: string; size: number })[]
     datePicker: Picker
+    dimensionColors?: Record<string, Record<string,string>>
     presets?: Presets
   }
 }

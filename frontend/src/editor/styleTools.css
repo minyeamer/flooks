@@ -1,0 +1,51 @@
+.inspector .settingsResults {
+  display: grid;
+  gap: 3px;
+  max-height: 196px;
+  overflow: auto;
+  padding-block: 5px;
+}
+.inspector .settingsResults button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+}
+.inspector .settingsResults small {
+  opacity: 0.72;
+}
+.inspector .scopeTag {
+  font-size: 12px;
+  line-height: 1.6;
+  border-inline-start: 3px solid #7187ed;
+  padding: 4px 10px;
+  margin: 0;
+}
+.inspector .scopeTag[data-mobile='true'] {
+  border-color: #28b795;
+}
+.inspector :is(.goalSettings, .colorPins) {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #dae0ef);
+}
+.inspector .colorPins h4,
+.inspector .colorPins p {
+  margin: 0;
+}
+.inspector .goalFields,
+.inspector .styleActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px;
+  gap: 6px;
+}
+.inspector .styleActions {
+  grid-template-columns: 1fr 1fr;
+}
+.inspector .styleActions small {
+  grid-column: 1/-1;
+  overflow-wrap: anywhere;
+}

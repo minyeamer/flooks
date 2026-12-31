@@ -157,6 +157,7 @@ export function buildChart(m: Mapping, dataset: string, id: string, c?: Definiti
         (type !== 'line' || c.series === next.series)
       )
         next.seriesColors = c.seriesColors
+      if (c.targetLine && !circular(m.graph)) next.targetLine = c.targetLine
       if (c.topN) next.topN = c.topN
       if (type === 'line')
         Object.assign(next, {
@@ -195,6 +196,7 @@ export function excluded(c: Definition, next: Definition, d: Dataset) {
     heatmap: '히트맵',
     seriesColors: '시리즈 색상',
     showTotals: '합계',
+    targetLine: '목표선',
     legend: '범례',
     denominator: '비중 분모',
     format: '숫자 형식',

@@ -1,3 +1,5 @@
+import { SettingsSearch } from './StyleTools'
+import { DimensionColors } from '../components/DimensionColors'
 import { graphs } from '../utils/graph'
 import { mobileAttributes, mobileVars, CellContext } from '../components/mobileAppearance'
 import { cells, freeLayout, project, projectCharts, storeFree } from './freeLayout'
@@ -117,6 +119,7 @@ export default function Editor({
   const [rowsMode, setRowsMode] = useState(false)
   const free = mobile && (!rowsMode || !!source.mobileLayout?.canvas)
   const [gallery, showGallery] = useState<number>()
+  const [copiedStyle, copyStyleFrom] = useState<Definition>()
   const [tab, setTab] = useState('데이터')
   const [keys, select] = useState<string[]>([])
   const layout = useMemo(
@@ -139,9 +142,12 @@ export default function Editor({
     .filter((i): i is Item => !!i)
   const item = selected.length === 1 ? selected[0] : undefined
   const locked = selected.some((i) => i.box.locked)
-  const [layers, showLayers] = useState(innerWidth > 820)
+  const [wideLayers, showWideLayers] = useState(true)
+  const [phoneLayers, showPhoneLayers] = useState(false)
   const [zoom, setZoom] = useState(0),
     [width, resize] = useState(innerWidth)
+  const layers = width <= 820 ? phoneLayers : wideLayers
+  const showLayers = width <= 820 ? showPhoneLayers : showWideLayers
   const [snap, setSnap] = useState(true)
   const [multi, setMulti] = useState(false)
   const [pan, setPan] = useState(false)
@@ -873,6 +879,7 @@ export default function Editor({
     return (
       <div className="studio mobileStudio">
         {toolbar}
+        <DimensionColors.Provider value={draft.dimensionColors || {}}>
         <MobileEditor
           {...{ draft, commit, label, message, busy }}
           boardId={d.id}
@@ -942,6 +949,7 @@ export default function Editor({
             )
           }}
         />
+        </DimensionColors.Provider>
       </div>
     )
   return (
@@ -1014,6 +1022,7 @@ export default function Editor({
                     title={label(i)}
                     onClick={(e) => {
                       choose(i, e.shiftKey || multi)
+                      if (width <= 820 && !multi) showPhoneLayers(false)
                       stage.current?.focus({ preventScroll: true })
                       stage.current
                         ?.querySelector('[data-key="' + i.key + '"]')
@@ -1050,6 +1059,7 @@ export default function Editor({
         onPointerUp={() => finish()}
         onPointerCancel={() => finish(true)}
       >
+        <DimensionColors.Provider value={draft.dimensionColors || {}}>
         <main
           className={free ? 'mobileGrid editSheet' : undefined}
           style={{ width: d.canvas.width * scale, height: d.canvas.height * scale }}
@@ -1136,6 +1146,7 @@ export default function Editor({
             )}
           </article>
         </main>
+        </DimensionColors.Provider>
       </div>
       <div className="inspector">
         {message && (
@@ -1318,13 +1329,29 @@ export default function Editor({
                 </button>
               </div>
               {c && (
-                <div className="propertyTabs">
-                  {['데이터', '스타일', '배치'].map((t) => (
-                    <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
-                      {t}
-                    </button>
-                  ))}
-                </div>
+                <>
+                  <SettingsSearch key={item.key} c={c} switchTab={setTab} />
+                  <div className="propertyTabs">
+                    {['데이터', '스타일', '배치'].map((t) => (
+                      <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="scopeTag" data-mobile={free}>
+                    {tab === '배치'
+                      ? free
+                        ? '모바일 전용 배치'
+                        : '데스크톱 배치'
+                      : tab === '스타일'
+                        ? free
+                          ? '모바일 전용 · 이 배치에 적용'
+                          : '공통 스타일 · 모바일 개별 설정이 우선합니다'
+                        : free
+                          ? '데이터는 공통 · 제목은 모바일 전용'
+                          : '데스크톱과 모바일 공통 데이터'}
+                  </p>
+                </>
               )}
               {(!c || tab === '배치') && (
                 <div className="geometry">
@@ -1375,6 +1402,9 @@ export default function Editor({
                 !(item.kind === 'datePicker' && defs.length > 0) &&
                 (!c || tab !== '배치') && (
                   <Properties
+                    copiedStyle={copiedStyle}
+                    copyStyleFrom={copyStyleFrom}
+                    rows={c && tab === '스타일' ? result(c, item)?.rows || [] : []}
                     dragging={setFieldDrag}
                     gallery={showGallery}
                     tab={tab}

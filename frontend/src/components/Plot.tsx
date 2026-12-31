@@ -1,3 +1,5 @@
+import { legendLayout } from '../utils/plotStyle'
+import type { Definition } from '../types'
 import { useContext } from 'react'
 import { DiscussionContext } from './Discussion'
 import { MarkLineComponent, MarkAreaComponent } from 'echarts/components'
@@ -21,6 +23,10 @@ use([
 export default function Plot({
   title,
   options,
+  position,
+  target,
+  horizontal,
+  percent,
   inset = 0,
   select,
   axis,
@@ -28,9 +34,21 @@ export default function Plot({
   axis?: Axis
   title: string
   options: EChartsCoreOption
+  position?: string
+  target?: Definition['targetLine']
+  horizontal?: boolean
+  percent?: boolean
   inset?: number
   select?: (index: number, series: string) => void
 }) {
+  const goalLabel = target?.enabled
+    ? (target.label || '목표') +
+      ' ' +
+      target.value.toLocaleString('ko-KR', {
+        style: percent ? 'percent' : 'decimal',
+        maximumFractionDigits: 10,
+      })
+    : ''
   const discussion = useContext(DiscussionContext)
   const labels = (options.xAxis as { data?: string[] })?.data ?? []
   const markers = (discussion?.threads ?? []).flatMap((t) => {
@@ -63,106 +81,128 @@ export default function Plot({
       if (
         surface.clientWidth !== chart.getWidth() ||
         surface.clientHeight !== chart.getHeight()
-      )
+      ) {
         chart.resize()
+        render()
+      }
     })
     observer.observe(surface)
     // 범례 종류와 위치를 한 번에 지정해 스크롤 전환 시 축 위로 이동하지 않게 한다.
     const legend = options.legend as { bottom?: number; textStyle?: object } | undefined
     const xAxis = options.xAxis as { axisLabel?: object }
-    const bottom = legend?.bottom != null
-    chart.setOption({
-      animation: false,
-      backgroundColor: 'transparent',
-      textStyle: { fontFamily: 'Pretendard Variable, sans-serif' },
-      grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
-      ...options,
-      ...(markers.length && Array.isArray(options.series)
-        ? {
-            series: options.series.map((s, i) =>
-              i
-                ? s
-                : {
-                    ...s,
-                    markArea: {
-                      silent: true,
-                      itemStyle: { color: 'rgba(238,164,46,.16)' },
-                      label: { show: false },
-                      data: markers
-                        .filter((m) => m.first !== m.last)
-                        .map((m) => [{ xAxis: m.first }, { xAxis: m.last }]),
-                    },
-                    markLine: {
-                      silent: true,
-                      symbol: 'none',
-                      label: { show: false },
-                      lineStyle: {
-                        color: dark ? '#ffc366' : '#bc6606',
-                        width: 2,
-                        type: 'dashed',
+    function render() {
+      const {
+        offsets,
+        legend: placement,
+        textStyle,
+      } = legendLayout(
+        position || (legend?.bottom != null ? 'bottom' : 'top'),
+        surface.clientWidth,
+        !!mobile,
+      )
+      const series = Array.isArray(options.series)
+        ? options.series.map((s) => (s.type === 'pie' ? { ...s, ...offsets } : s))
+        : []
+      const goal = target?.enabled
+        ? [
+            {
+              [horizontal ? 'xAxis' : 'yAxis']: target.value,
+              lineStyle: { color: target.color || '#e05463', type: 'dashed', width: 2 },
+            },
+          ]
+        : []
+      chart.setOption(
+        {
+          animation: false,
+          backgroundColor: 'transparent',
+          textStyle: { fontFamily: 'Pretendard Variable, sans-serif' },
+          grid: { top: 52, left: 8, right: 14, bottom: 8, containLabel: true },
+          ...options,
+          ...(series.length ? { series } : {}),
+          ...((markers.length || goal.length) && series.length
+            ? {
+                series: series.map((s, i) =>
+                  i
+                    ? s
+                    : {
+                        ...s,
+                        markArea: {
+                          silent: true,
+                          itemStyle: { color: 'rgba(238,164,46,.16)' },
+                          label: { show: false },
+                          data: markers
+                            .filter((m) => m.first !== m.last)
+                            .map((m) => [{ xAxis: m.first }, { xAxis: m.last }]),
+                        },
+                        markLine: {
+                          silent: true,
+                          symbol: 'none',
+                          label: { show: false },
+                          lineStyle: {
+                            color: dark ? '#ffc366' : '#bc6606',
+                            width: 2,
+                            type: 'dashed',
+                          },
+                          data: [...markers.map((m) => ({ xAxis: m.first })), ...goal],
+                        },
                       },
-                      data: markers.map((m) => ({ xAxis: m.first })),
-                    },
-                  },
-            ),
-          }
-        : {}),
-      ...(mobile &&
-        legend && {
-          grid: {
-            ...(options.grid as object),
-            containLabel: true,
-            top: bottom ? 10 : 38,
-            bottom: bottom ? 38 : 10,
+                ),
+              }
+            : {}),
+          ...(legend && {
+            ...(xAxis && {
+              grid: {
+                ...(options.grid as object),
+                containLabel: true,
+                top: offsets.top + 8,
+                bottom: offsets.bottom + 8,
+                left: offsets.left + 8,
+                right: offsets.right + 14,
+              },
+              xAxis: { ...xAxis, axisLabel: { ...xAxis.axisLabel, hideOverlap: true } },
+            }),
+            legend: {
+              ...legend,
+              ...placement,
+              textStyle: { ...legend.textStyle, ...textStyle },
+            },
+          }),
+        },
+        true,
+      )
+      if (mobile) chart.setOption({ tooltip: { triggerOn: 'mousemove|click', confine: true } })
+      if (dark) {
+        chart.setOption({
+          tooltip: {
+            backgroundColor: '#252f44',
+            borderColor: '#526483',
+            textStyle: { color: '#e4eaf8' },
           },
           legend: {
-            ...legend,
-            type: 'scroll',
-            left: 6,
-            right: 6,
-            width: undefined,
-            [bottom ? 'bottom' : 'top']: 4,
-            pageIconSize: 11,
-            pageButtonItemGap: 5,
-            pageButtonGap: 8,
-            textStyle: { ...legend.textStyle, fontSize: 11, width: 64, overflow: 'truncate' },
+            textStyle: { color: '#d2dbee' },
+            inactiveColor: '#8491ab',
+            pageIconColor: '#a7bbff',
+            pageTextStyle: { color: '#d2dbee' },
           },
           ...(xAxis && {
-            xAxis: { ...xAxis, axisLabel: { ...xAxis.axisLabel, hideOverlap: true } },
+            xAxis: {
+              axisLine: { lineStyle: { color: '#72809a' } },
+              axisLabel: { color: '#c5d0e6' },
+            },
+            yAxis: (Array.isArray(options.yAxis) ? options.yAxis : [options.yAxis]).map(() => ({
+              splitLine: { lineStyle: { color: '#37435c' } },
+              axisLabel: { color: '#c5d0e6' },
+            })),
           }),
-        }),
-    })
-    if (mobile) chart.setOption({ tooltip: { triggerOn: 'mousemove|click', confine: true } })
-    if (dark) {
-      chart.setOption({
-        tooltip: {
-          backgroundColor: '#252f44',
-          borderColor: '#526483',
-          textStyle: { color: '#e4eaf8' },
-        },
-        legend: {
-          textStyle: { color: '#d2dbee' },
-          inactiveColor: '#8491ab',
-          pageIconColor: '#a7bbff',
-          pageTextStyle: { color: '#d2dbee' },
-        },
-        ...(xAxis && {
-          xAxis: {
-            axisLine: { lineStyle: { color: '#72809a' } },
-            axisLabel: { color: '#c5d0e6' },
-          },
-          yAxis: (Array.isArray(options.yAxis) ? options.yAxis : [options.yAxis]).map(() => ({
-            splitLine: { lineStyle: { color: '#37435c' } },
-            axisLabel: { color: '#c5d0e6' },
-          })),
-        }),
-        ...(Array.isArray(options.series) && {
-          series: options.series.map((s) =>
-            s.type === 'bar' ? { itemStyle: { borderColor: '#1b2334' } } : {},
-          ),
-        }),
-      })
+          ...(Array.isArray(options.series) && {
+            series: options.series.map((s) =>
+              s.type === 'bar' ? { itemStyle: { borderColor: '#1b2334' } } : {},
+            ),
+          }),
+        })
+      }
     }
+    render()
     const brush = axis && shade.current ? bindBrush(chart, axis, shade.current) : undefined
     let touch = false
     surface.addEventListener('pointerdown', mark, { capture: true })
@@ -180,11 +220,17 @@ export default function Plot({
       brush?.dispose()
       chart.dispose()
     }
-  }, [options, select, axis, dark, discussion])
+  }, [options, select, axis, dark, discussion, position, target, horizontal])
   return (
     <>
       <div className="plotHeading" style={{ marginRight: inset }}>
         <h3 tabIndex={title ? 0 : undefined}>{title}</h3>
+        {goalLabel && (
+          <span className="goalKey" title={goalLabel}>
+            <span aria-hidden style={{ borderColor: target?.color || '#e05463' }} />
+            {goalLabel}
+          </span>
+        )}
         {discussion && (
           <button
             className={'discussionBadge' + (markers.length ? ' marked' : '')}

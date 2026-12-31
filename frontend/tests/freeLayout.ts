@@ -71,3 +71,22 @@ test('adding a chart from the mobile canvas creates a mobile-only panel', () => 
   assert.equal(cells(saved.mobileLayout).at(-1)?.ref, saved.items.at(-1)?.key)
   assert.equal(cells(saved.mobileLayout).at(-1)?.frame?.x, next.items.at(-1)?.box.x)
 })
+
+test('mobile goal and legend round-trip without changing the shared chart or another placement', () => {
+  const { session, source, view, keys, canvas } = setup()
+  const targetLine = { enabled: true, value: 56, label: '목표' }
+  const chart = { ...view.charts.a, targetLine, legend: { position: 'bottom' } }
+  const next = { ...view, charts: { a: chart }, dimensionColors: { brand: { A: '#123456' } } }
+  const saved = storeFree(source, view, next, keys, canvas)
+  const document = JSON.parse(JSON.stringify(serialize(session, saved)))
+  assert.deepEqual(document.charts, session.document.charts)
+  const restored = begin({ ...session, document })
+  assert.deepEqual(restored.dimensionColors, next.dimensionColors)
+  const local = projectCharts(restored, restored.mobileLayout, [restored.items[1].key]).a
+  assert.deepEqual(local.targetLine, targetLine)
+  assert.equal(local.legend.position, 'bottom')
+  assert.equal(
+    projectCharts(restored, restored.mobileLayout, [restored.items[2].key]).a.targetLine,
+    undefined,
+  )
+})

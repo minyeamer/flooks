@@ -143,6 +143,7 @@ export function copyStyle(source: Definition, target: Definition): Definition {
   const compatible = <T>(values?: Record<string, T>) =>
     values && Object.fromEntries(Object.entries(values).filter(([k]) => keys.includes(k)))
   const {
+    targetLine,
     preset,
     style,
     decimals,
@@ -156,6 +157,7 @@ export function copyStyle(source: Definition, target: Definition): Definition {
   } = source
   return {
     ...target,
+    targetLine,
     preset,
     style,
     decimals,

@@ -95,10 +95,18 @@
     "xFormat": { "type": "string" },
     "yFormat": { "type": "string" },
     "tooltipFormat": { "type": "string" },
+    "targetLine": {
+      "type": "object", "additionalProperties": false, "required": ["enabled", "value"],
+      "properties": {
+        "enabled": { "type": "boolean" }, "value": { "type": "number" },
+        "label": { "type": "string", "maxLength": 40 },
+        "color": { "type": "string", "pattern": "^#[a-fA-F0-9]{6}$" }
+      }
+    },
     "legend": {
       "type": "object",
       "additionalProperties": false,
-      "properties": { "position": { "enum": ["top", "bottom"] } }
+      "properties": { "position": { "enum": ["top", "bottom", "left", "right", "hidden", ""] } }
     },
     "inset": { "type": "integer" },
     "graph": { "enum": ["grouped", "stacked", "percent", "horizontal", "horizontalStacked", "horizontalPercent", "trend", "combo", "pie", "donut", "area"] },

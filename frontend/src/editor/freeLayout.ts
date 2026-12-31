@@ -12,6 +12,7 @@ const formatKeys = [
   'xFormat',
   'yFormat',
   'tooltipFormat',
+  'targetLine',
   'legend',
   'preset',
 ] as const

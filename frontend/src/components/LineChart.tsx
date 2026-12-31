@@ -1,5 +1,6 @@
 import { numberValue } from '../utils/graph'
-import { seriesPalette } from '../utils/chart'
+import { DimensionColors } from './DimensionColors'
+import { dimensionPalette, targetBounds } from '../utils/plotStyle'
 import CsvExport, { metricCell } from './CsvExport'
 import { useContext } from 'react'
 import { ExploreContext } from './Explore'
@@ -36,6 +37,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
   const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[
     c.series
   ]
+  const palette = useContext(DimensionColors)
   const bottom = c.legend?.position === 'bottom'
   const dayLabel = (s: string) =>
     format(s, c.xFormat === 'MM/DD' ? 'md' : 'text', null, c.columnStyles?.[c.x])
@@ -77,6 +79,8 @@ export default function LineChart({ c, d, rows, end }: Props) {
               }
             : undefined
         }
+        position={c.legend?.position}
+        target={c.targetLine}
         title={c.title}
         select={
           pick
@@ -93,7 +97,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
         }
         inset={c.inset}
         options={{
-          color: seriesPalette(c, [...series.keys()]),
+          color: dimensionPalette(c, palette, [...series.keys()]),
           grid: {
             top: bottom ? 6 : c.inset ? 54 : 46,
             bottom: bottom ? 54 : 6,
@@ -132,6 +136,7 @@ export default function LineChart({ c, d, rows, end }: Props) {
           },
           yAxis: {
             type: 'value',
+            ...targetBounds(c.targetLine),
             splitNumber: 4,
             axisLabel: {
               formatter: (n: number) => format(n, c.yFormat, c.decimals, c.columnStyles?.[c.y]),
@@ -141,7 +146,9 @@ export default function LineChart({ c, d, rows, end }: Props) {
             name,
             type: 'line',
             areaStyle: c.graph === 'area' ? { opacity: 0.23 } : undefined,
-            showSymbol: false,
+            // A single observation has no connecting segment. Keep its point visible.
+            showSymbol: days.filter((day) => v.has(day)).length === 1,
+            symbolSize: 6,
             lineStyle: {
               width: selected?.includes(name) ? 3 : 1.7,
               opacity: !selected || selected.includes(name) ? 1 : 0.25,

@@ -22,6 +22,7 @@ export type Item = {
 export type Draft = {
   mobileLayout?: Board['mobileLayout']
   dateRanges?: Board['dateRanges']
+  dimensionColors?: Board['dimensionColors']
   presets?: Board['presets']
   items: Item[]
   charts: Config['charts']
@@ -45,6 +46,7 @@ export function begin(s: Session): Draft {
     items,
     ...(d.mobileLayout ? { mobileLayout: remap(d.mobileLayout, items, true) } : {}),
     dateRanges: d.dateRanges,
+    dimensionColors: d.dimensionColors,
     presets: d.presets,
     charts: { ...s.availableCharts, ...charts },
   }
@@ -74,6 +76,7 @@ export function serialize(s: Session, draft: Draft) {
       const { id, ...box } = item.box
       return { ...r, box }
     })
+  if (draft.dimensionColors) dashboard.dimensionColors = draft.dimensionColors
   if (draft.presets) dashboard.presets = draft.presets
   const items = draft.mobileLayout ? draft.items.map(identify) : draft.items
   if (draft.mobileLayout) dashboard.mobileLayout = remap(draft.mobileLayout, items)

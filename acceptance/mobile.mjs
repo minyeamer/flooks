@@ -237,7 +237,11 @@ async function run(engine, name, profile, theme) {
           response.json.editor = editing
           const charts = response.json.charts
           if (charts.compare_daily)
-            Object.assign(charts.compare_daily, { series: 'shop', timeRange: { days: 0 } })
+            Object.assign(charts.compare_daily, {
+              series: 'shop', timeRange: { days: 0 }, legend: { position: 'right' },
+              targetLine: { enabled: true, value: 500000, color: '#bd317a' },
+            })
+          response.json.dashboard.dimensionColors = { shop: { 제주점: '#008899' } }
           if (graph && charts.compare_daily)
             Object.assign(charts.compare_daily, {
               type: 'bar', graph, x: 'order_date', series: '',
@@ -470,6 +474,12 @@ async function run(engine, name, profile, theme) {
         assert.equal(run.queries.length, queryCount)
         assert.equal(p.url(), originalURL)
         await ready('[data-chart=compare_daily] svg text')
+        await size(360, 800, id)
+        const chart43 = p.locator('[data-chart=compare_daily]').first()
+        await chart43.locator('.goalKey').waitFor()
+        await chart43.locator('svg [stroke="#bd317a" i]').first().waitFor({ state: 'attached' })
+        await chart43.locator('svg [stroke="#008899" i]').first().waitFor({ state: 'attached' })
+        await chart43.screenshot({ path: output + '/' + name + '-' + theme + '-goal.png' })
         await capture('trend')
         const badge = '[data-chart=compare_daily] .discussionBadge'
         await click(badge)
@@ -715,6 +725,21 @@ async function run(engine, name, profile, theme) {
       assert.ok(await button('변경 적용').isEnabled())
       await gallery.getByRole('button', {name:'취소'}).click()
       assert.ok(await button('↶ 실행 취소').isDisabled())
+      const findSetting = inspector.getByLabel('설정 검색')
+      await findSetting.fill('목표선')
+      await findSetting.press('Enter')
+      await inspector.getByLabel('목표선 표시').check()
+      await inspector.getByLabel('목표값').fill('320000')
+      await inspector.getByLabel('목표값').blur()
+      await daily.locator('.goalKey').waitFor()
+      await button('스타일 복사').click()
+      await button('↶ 실행 취소').click()
+      await button('↶ 실행 취소').click()
+      assert.equal(await daily.locator('.goalKey').count(), 0)
+      await button('스타일 붙여넣기').click()
+      assert.match(await daily.locator('.goalKey').innerText(), /320,000/)
+      await button('↶ 실행 취소').click()
+      await button('데이터').click()
       await convert()
       await daily.locator('table').first().waitFor()
       assert.equal(previews.length, 0)
@@ -773,6 +798,20 @@ async function run(engine, name, profile, theme) {
       assert.match(await changeType.innerText(), /선 그래프/)
       await button('모바일').click()
       await ready('.canvasStudio[data-free=true]')
+      const goalPanel = p.locator('.object.panels[aria-label="일별 결제금액"]')
+      await goalPanel.click()
+      await button('스타일').click()
+      await button('스타일 붙여넣기').click()
+      await goalPanel.locator('.goalKey').waitFor()
+      await inspector.getByLabel('범례 위치').selectOption('bottom')
+      assert.match(await inspector.locator('.scopeTag').innerText(), /모바일 전용/)
+      await p.setViewportSize({ width: 360, height: 780 })
+      await settle()
+      assert.equal(await p.locator('.canvasStudio .layers').count(), 0)
+      assert.equal(await goalPanel.locator('.goalKey i').count(), 0)
+      await goalPanel.screenshot({ path: output + '/mobile-style-preview.png' })
+      await p.setViewportSize({ width: 1440, height: 900 })
+      await settle()
       const order = p.locator('.object.panels').nth(2)
       await order.click()
       await button('배치').click()
@@ -840,6 +879,15 @@ async function run(engine, name, profile, theme) {
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360)
       const after = (await fixture('dashboards/sales_summary?view=edit')).json.document
       assert.equal(after.dashboard.mobileLayout.canvas.width, 390)
+      const goalFormat = after.dashboard.mobileLayout.sections
+        .flatMap((s) => s.rows.flat())
+        .find((c) => c.format?.targetLine)?.format
+      assert.equal(goalFormat?.targetLine.value, 320000)
+      assert.equal(goalFormat?.legend.position, 'bottom')
+      await p.locator('.freeSheet .goalKey').filter({ hasText: '320,000' }).first().waitFor()
+      await p.locator('.freeSheet [data-chart=compare_daily]').first().screenshot({
+        path: output + '/mobile-style-saved.png',
+      })
       delete before.dashboard.mobileLayout
       delete after.dashboard.mobileLayout
       assert.deepEqual(after.dashboard, before.dashboard)
