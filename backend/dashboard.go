@@ -250,6 +250,20 @@ func (c *Config) check(a Chart) error {
 		}
 	}
 	dims, ms := a.fields()
+	if path := a.DrillPath; len(path) > 0 {
+		starts := dims
+		if a.Type == "pivot" && len(a.Columns) != 1 {
+			starts = a.Rows
+		}
+		if len(path) < 2 || len(path) > 9 || !slices.Contains(starts, path[0]) {
+			return fmt.Errorf("invalid drillPath start or length")
+		}
+		for i, k := range path {
+			if d.Dimensions[k].Label == "" || slices.Contains(path[:i], k) {
+				return fmt.Errorf("invalid drillPath dimension %q", k)
+			}
+		}
+	}
 	switch a.Type {
 	case "scorecard":
 		if a.ComparisonMode != "" && a.ComparisonMode != "points" {

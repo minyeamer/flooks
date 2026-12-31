@@ -34,9 +34,8 @@ export default function LineChart({ c, d, rows, end }: Props) {
   }
   const brush = useContext(BrushContext)
   const pick = useContext(ExploreContext)
-  const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[
-    c.series
-  ]
+  const cross = useContext(CrossContext)
+  const selected = cross?.active.find((s) => s.source === c.id)?.fields[c.series]
   const palette = useContext(DimensionColors)
   const bottom = c.legend?.position === 'bottom'
   const dayLabel = (s: string) =>
@@ -82,9 +81,14 @@ export default function LineChart({ c, d, rows, end }: Props) {
         position={c.legend?.position}
         target={c.targetLine}
         title={c.title}
+        touchSelect={cross?.drill}
         select={
           pick
-            ? (_, name) => {
+            ? (index, name) => {
+                if (cross?.drill && (c.drillPath?.[0] === c.x || !c.series)) {
+                  if (days[index]) pick({ chart: c, step: { field: c.x, value: days[index] } })
+                  return
+                }
                 if (
                   name &&
                   keys.includes(name) &&
@@ -147,7 +151,9 @@ export default function LineChart({ c, d, rows, end }: Props) {
             type: 'line',
             areaStyle: c.graph === 'area' ? { opacity: 0.23 } : undefined,
             // A single observation has no connecting segment. Keep its point visible.
-            showSymbol: days.filter((day) => v.has(day)).length === 1,
+            showSymbol:
+              (cross?.drill && (c.drillPath?.[0] === c.x || !c.series)) ||
+              days.filter((day) => v.has(day)).length === 1,
             symbolSize: 6,
             lineStyle: {
               width: selected?.includes(name) ? 3 : 1.7,

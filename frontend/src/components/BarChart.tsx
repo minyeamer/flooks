@@ -13,7 +13,8 @@ import { CrossContext } from './Cross'
 export default function BarChart({ c, d, rows }: Props) {
   const brush = useContext(BrushContext)
   const pick = useContext(ExploreContext)
-  const selected = useContext(CrossContext)?.active.find((s) => s.source === c.id)?.fields[c.x]
+  const cross = useContext(CrossContext)
+  const selected = cross?.active.find((s) => s.source === c.id)?.fields[c.x]
   const palette = useContext(DimensionColors)
   const bottom = c.legend?.position === 'bottom'
   const { data, fields, values, warning, display, horizontal, pie, pct, axes, second } =
@@ -83,6 +84,7 @@ export default function BarChart({ c, d, rows }: Props) {
         percent={pct}
         horizontal={horizontal}
         title={c.title}
+        touchSelect={cross?.drill}
         select={
           pick
             ? (i) => {

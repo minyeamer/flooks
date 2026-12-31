@@ -84,3 +84,74 @@ func TestComparisonBreakdown(t *testing.T) {
 		t.Fatal("not a comparison panel")
 	}
 }
+
+func TestGuidedDrill(t *testing.T) {
+	c := propertyConfig()
+	d := c.Datasets["sales"]
+	d.source = "SELECT @start_date, @end_date"
+	for _, k := range []string{"brand", "shop", "product", "team", "secret"} {
+		d.Dimensions[k] = Field{Type: "string", Label: k}
+	}
+	d.Metrics["roi"] = Field{Label: "ROI", Expression: "SAFE_DIVIDE(SUM(profit), SUM(cost))"}
+	c.Datasets["sales"] = d
+	a := Chart{Id: "orders", Dataset: "sales", Type: "table", Rows: []string{"brand"}, Metrics: []string{"payment_amount"}, Filters: []Condition{{"team", "eq", []string{"direct"}}}, DrillPath: []string{"brand", "shop", "product"}, TableOptions: &TableOptions{OptionalMetrics: []string{"roi"}}}
+	if err := c.check(a); err != nil {
+		t.Fatal(err)
+	}
+	c.Charts[a.Id] = a
+	c.Charts["source"] = Chart{Id: "source", Dataset: a.Dataset, Type: "table", Rows: []string{"team"}}
+	c.Dashboards["demo"] = Dashboard{Panels: []Panel{{Chart: a.Id}, {Chart: "source"}}, Filters: []Filter{{Id: "f", Field: "team", Operator: "in"}}}
+	for _, bad := range [][]string{{"brand"}, {"shop", "brand"}, {"brand", "missing"}, {"brand", "shop", "brand"}} {
+		copy := a
+		copy.DrillPath = bad
+		if c.check(copy) == nil {
+			t.Fatalf("accepted invalid hierarchy %v", bad)
+		}
+	}
+	var in drillInput
+	if err := decode([]byte(`{"dashboard":"demo","charts":["orders"],"dateRange":{"start":"2026-01-01","end":"2026-01-02"},"filters":{"f":["test"]},"cross":[{"source":"source","fields":{"team":["partner"]}}],"path":[{"field":"brand","value":"A'B"},{"field":"shop","value":"online"}],"group":"product","optionalMetrics":["roi"]}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.validate(c); err != nil {
+		t.Fatal(err)
+	}
+	q, err := c.drill(in)
+	if err != nil || !strings.Contains(q.SQL, "GROUP BY `product`") || !strings.Contains(q.SQL, "SAFE_DIVIDE") || strings.Contains(q.SQL, "A'B") || len(q.Params) != 7 {
+		t.Fatalf("%v %+v", err, q)
+	}
+	reject := func(v drillInput) {
+		t.Helper()
+		if _, err := c.drill(v); err == nil {
+			t.Errorf("accepted invalid request %+v", v)
+		}
+	}
+	bad := in
+	bad.OptionalMetrics = []string{"payment_amount"}
+	reject(bad)
+	bad.OptionalMetrics = []string{"unknown"}
+	reject(bad)
+	bad.OptionalMetrics = []string{"roi", "roi"}
+	reject(bad)
+	bad = in
+	bad.Group = "secret"
+	reject(bad)
+	bad = in
+	bad.Path = bad.Path[:1]
+	reject(bad)
+	bad.Group = "shop"
+	bad.OptionalMetrics = nil
+	q, err = c.drill(bad)
+	if err != nil || strings.Contains(q.SQL, "SAFE_DIVIDE") || !strings.Contains(q.SQL, "GROUP BY `shop`") {
+		t.Fatalf("%v %+v", err, q)
+	}
+	bad.Dashboard = "other"
+	reject(bad)
+	if bad.validate(c) == nil {
+		t.Fatal("foreign dashboard")
+	}
+	in.Path[1].Field = "team"
+	reject(in)
+	if len(c.Charts[a.Id].Metrics) != 1 || len(c.Charts[a.Id].Filters) != 1 {
+		t.Fatal("source mutated")
+	}
+}

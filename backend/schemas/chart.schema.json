@@ -95,6 +95,10 @@
     "xFormat": { "type": "string" },
     "yFormat": { "type": "string" },
     "tooltipFormat": { "type": "string" },
+    "drillPath": {
+      "type": "array", "minItems": 2, "maxItems": 9, "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "targetLine": {
       "type": "object", "additionalProperties": false, "required": ["enabled", "value"],
       "properties": {

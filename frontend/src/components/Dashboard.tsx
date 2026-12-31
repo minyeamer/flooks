@@ -910,7 +910,10 @@ export default function Dashboard({ config }: { config: Config }) {
           <button
             aria-pressed={drill}
             title="표와 그래프를 클릭했을 때의 동작 변경"
-            onClick={() => drilling(!drill)}
+            onClick={() => {
+              drilling(!drill)
+              showMenu(false)
+            }}
           >
             {drill ? '클릭 동작 · 드릴다운' : '클릭 동작 · 교차 필터'}
           </button>
@@ -931,6 +934,12 @@ export default function Dashboard({ config }: { config: Config }) {
           start={analysis.dateRange.start}
           apply={compare}
         />
+      )}
+      {drill && (
+        <div className="drillMode">
+          <span>드릴다운 · 항목을 선택해 상세 분석</span>
+          <button onClick={() => drilling(false)}>교차 필터로 전환</button>
+        </div>
       )}
       {trend && (
         <Trend

@@ -183,6 +183,7 @@ export function SettingsSearch({
       '제목',
       '데이터셋',
       '고정 조건',
+      ...(!card ? ['상세 분석 경로'] : []),
       '데이터 미리보기',
       '자동 미리보기',
       ...slots(readFields(c)).map((group) => group.label),
@@ -225,6 +226,7 @@ export function SettingsSearch({
     '목표선 표시': '목표값 기준선',
     '조건부 서식': '규칙',
     '고정 조건': '필터',
+    '상세 분석 경로': '드릴다운 하위 단계',
   }
   const term = query.trim().replaceAll(' ', '').toLowerCase()
   const matches = Object.entries(groups)

@@ -34,6 +34,7 @@ export function fieldUsage(dataset: string, charts: Chart[], boards: Dashboard[]
       c.sort?.field,
       ...(c.metrics ?? []),
       ...(c.tableOptions?.optionalMetrics ?? []),
+      ...(c.drillPath ?? []),
       ...(c.rows ?? []),
       ...(c.columns ?? []),
       ...(c.filters ?? []).map((f) => f.field),

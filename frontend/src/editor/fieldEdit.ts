@@ -1,3 +1,4 @@
+import { drillStarts } from '../utils/explore.ts'
 import { cleanOptions } from '../utils/tableOptions.ts'
 import type { Dataset, Definition, Field } from '../types'
 import {
@@ -124,6 +125,10 @@ export function applyFields(c: Definition, m: Mapping) {
   }
   if (c.tableOptions) next.tableOptions = cleanOptions(next, c.tableOptions)
   const effects: string[] = []
+  if (c.drillPath && !drillStarts(next).includes(c.drillPath[0])) {
+    delete next.drillPath
+    effects.push('상세 분석 경로')
+  }
   if (c.sort?.field && removed.includes(c.sort.field)) {
     next.sort = { field: '', direction: '' }
     effects.push('정렬 기준')

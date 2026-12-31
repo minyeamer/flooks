@@ -1,3 +1,4 @@
+import { DrillEditor } from './DrillEditor'
 import { Goal, ColorPins, colorField } from './StyleTools'
 import { TableSettings } from '../components/TableSettings'
 import { circular, graphs, normalized } from '../utils/graph'
@@ -548,6 +549,7 @@ export function Properties({
           />
         </>
       )}
+      {!card && <DrillEditor c={c} d={d} change={(drillPath) => update({ drillPath })} />}
       <h4>고정 조건</h4>
       {conditions.map((f, i) => {
         const change = (v: Partial<typeof f>) =>

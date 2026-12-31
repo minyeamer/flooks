@@ -57,6 +57,7 @@ export type TableOptions = {
   levels?: Record<string, PivotLevel>
 }
 export type Definition = {
+  drillPath?: string[]
   tableOptions?: TableOptions
   graph?: import('./utils/graph').Graph
   seriesColors?: Record<string, string>

@@ -1,3 +1,4 @@
+import { drillStarts } from '../utils/explore.ts'
 import { cleanOptions } from '../utils/tableOptions.ts'
 import { circular, graphProblem, normalized, type Graph } from '../utils/graph.ts'
 import type { Dataset, Definition } from '../types'
@@ -174,6 +175,8 @@ export function buildChart(m: Mapping, dataset: string, id: string, c?: Definiti
   }
   if (type === 'scorecard' && (m.preset === 'previous' || (!c && !m.preset)))
     next.comparison = 'previous_period'
+  if (c?.drillPath && c.dataset === dataset && drillStarts(next).includes(c.drillPath[0]))
+    next.drillPath = c.drillPath
   return next
 }
 
@@ -185,6 +188,7 @@ export function excluded(c: Definition, next: Definition, d: Dataset) {
     .filter((k) => !keep.includes(k))
     .map((k) => d.dimensions[k]?.label || d.metrics[k]?.label || k)
   const options: Partial<Record<keyof Definition, string>> = {
+    drillPath: '상세 분석 경로',
     tableOptions: '조회 설정',
     sort: '정렬',
     topN: '상위 개수',

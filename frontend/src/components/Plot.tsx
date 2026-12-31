@@ -29,6 +29,7 @@ export default function Plot({
   percent,
   inset = 0,
   select,
+  touchSelect,
   axis,
 }: {
   axis?: Axis
@@ -39,6 +40,7 @@ export default function Plot({
   horizontal?: boolean
   percent?: boolean
   inset?: number
+  touchSelect?: boolean
   select?: (index: number, series: string) => void
 }) {
   const goalLabel = target?.enabled
@@ -211,7 +213,7 @@ export default function Plot({
     }
     if (select)
       chart.on('click', (event) => {
-        if (!touch && !brush?.blocked() && event.componentType === 'series')
+        if ((!touch || touchSelect) && !brush?.blocked() && event.componentType === 'series')
           select(event.dataIndex, event.seriesName || '')
       })
     return () => {
@@ -220,7 +222,7 @@ export default function Plot({
       brush?.dispose()
       chart.dispose()
     }
-  }, [options, select, axis, dark, discussion, position, target, horizontal])
+  }, [options, select, touchSelect, axis, dark, discussion, position, target, horizontal])
   return (
     <>
       <div className="plotHeading" style={{ marginRight: inset }}>

@@ -6,6 +6,7 @@ import (
 )
 
 type drillInput struct {
+	OptionalMetrics []string `json:"optionalMetrics,omitempty"`
 	Request
 	Breakdown bool   `json:"breakdown,omitempty"`
 	Group     string `json:"group"`
@@ -15,10 +16,13 @@ type drillInput struct {
 	} `json:"path"`
 }
 
-// 보고서에 배치된 차원의 교집합 안에서만 원래 차트의 지표를 재집계한다.
+// 보고서에 표시된 차원 또는 편집자가 명시한 순서에 한해 원래 차트의 지표를 재집계한다.
 func (c *Config) drill(in drillInput) (Query, error) {
 	invalid := errors.New("invalid drill path or group")
 	if len(in.Charts) != 1 || !in.Breakdown && len(in.Path) == 0 || len(in.Path) > 8 {
+		return Query{}, invalid
+	}
+	if !slices.ContainsFunc(c.Dashboards[in.Dashboard].Panels, func(p Panel) bool { return p.Chart == in.Charts[0] }) {
 		return Query{}, invalid
 	}
 	a := c.Charts[in.Charts[0]]
@@ -39,6 +43,32 @@ func (c *Config) drill(in drillInput) (Query, error) {
 		fields, _ := other.fields()
 		for _, k := range fields {
 			allowed[k] = true
+		}
+	}
+	// Unplaced dimensions are available only on the exact configured prefix.
+	if !in.Breakdown && len(a.DrillPath) > 0 && in.Path[0].Field == a.DrillPath[0] {
+		n := len(in.Path)
+		if n >= len(a.DrillPath) || a.DrillPath[n] != in.Group {
+			return Query{}, invalid
+		}
+		for i, step := range in.Path {
+			if a.DrillPath[i] != step.Field {
+				return Query{}, invalid
+			}
+			allowed[step.Field] = true
+		}
+		allowed[in.Group] = true
+	}
+	if len(in.OptionalMetrics) > 0 {
+		if in.Breakdown || a.TableOptions == nil || (a.Type != "table" && a.Type != "pivot") {
+			return Query{}, invalid
+		}
+		a.Metrics = slices.Clone(a.Metrics)
+		for _, k := range in.OptionalMetrics {
+			if !slices.Contains(a.TableOptions.OptionalMetrics, k) || slices.Contains(a.Metrics, k) {
+				return Query{}, invalid
+			}
+			a.Metrics = append(a.Metrics, k)
 		}
 	}
 	a.Filters = slices.Clone(a.Filters)

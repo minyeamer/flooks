@@ -78,6 +78,7 @@ type ColumnStyle struct {
 	Rules       []CellRule `json:"rules,omitempty"`
 }
 type Chart struct {
+	DrillPath      []string               `json:"drillPath,omitempty"`
 	TargetLine     *TargetLine            `json:"targetLine,omitempty"`
 	SeriesColors   map[string]string      `json:"seriesColors,omitempty"`
 	RowHeight      int                    `json:"rowHeight,omitempty"`

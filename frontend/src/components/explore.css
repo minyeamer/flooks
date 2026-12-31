@@ -100,3 +100,84 @@ th button.exploreValue {
   top: 0;
   z-index: 10;
 }
+.explore .drillActions,
+.explore h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 8px;
+}
+.explore h3 {
+  margin-top: 22px;
+  font-size: 16px;
+}
+.explore small {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted, #63718a);
+}
+.explore .explorePath {
+  gap: 6px;
+  margin: 14px 0;
+}
+.explorePath span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.explorePath button {
+  max-width: 100%;
+  white-space: normal;
+}
+.explore .exploreHead h2 {
+  overflow-wrap: anywhere;
+}
+.explore .scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.explore th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--raised, #eef1ff);
+  color: inherit;
+}
+@media (max-width: 600px) {
+  dialog.explore {
+    padding: 16px;
+    max-height: 92dvh;
+  }
+  .explore .scroll {
+    max-height: 38dvh;
+  }
+  .explore button {
+    min-height: 40px;
+  }
+}
+.drillMode {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--raised, #eaf0ff);
+  color: inherit;
+  font-size: 13px;
+  padding: 6px 16px;
+  gap: 6px;
+}
+.drillMode button {
+  font-size: 12px;
+  min-height: 34px;
+}
+.explore .scroll td:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface, white);
+  max-width: 42vw;
+}
+.explore .scroll th:first-child {
+  left: 0;
+  z-index: 2;
+}

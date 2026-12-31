@@ -93,6 +93,7 @@ async function run(engine, name, profile, theme) {
     }
     report.runs.push(run)
     let thread, scheduled, graph
+    const drills = []
     const posts = []
     const previews = []
     const delayed = Promise.withResolvers()
@@ -144,6 +145,19 @@ async function run(engine, name, profile, theme) {
       if (path === 'auth/tokens' || path === 'values') return send([])
       if (path === 'drill') {
         const q = request.postDataJSON()
+        if (!q.breakdown) {
+          assert.deepEqual(q.charts, ['payment_by_shop'])
+          assert.deepEqual(q.optionalMetrics, ['roi'])
+          const [date, shop] = q.path
+          assert.equal(date.field, 'order_date')
+          if (shop) assert.deepEqual(shop, { field: 'shop', value: '서울점' })
+          assert.equal(q.group, shop ? 'product' : 'shop')
+          drills.push(q)
+          return send({ rows: [{
+            [q.group]: shop ? '상품 A' : '서울점', payment_amount: 345000,
+            profit: 12000, orders: 3, roi: 0.55,
+          }], more: false })
+        }
         assert.equal(q.breakdown, true)
         assert.deepEqual(q.charts, ['compare_shop'])
         assert.equal(q.group, 'order_date')
@@ -249,10 +263,13 @@ async function run(engine, name, profile, theme) {
               legend: { position: 'bottom' },
             })
           if (charts.payment_by_shop)
+            response.json.datasets[charts.payment_by_shop.dataset].dimensions.product = { label: '상품', type: 'string' }
+          if (charts.payment_by_shop)
             Object.assign(charts.payment_by_shop, {
               type: 'pivot',
               rows: ['order_date', 'shop'],
               columns: ['shop'],
+              drillPath: ['order_date', 'shop', 'product'],
               tableOptions: { optionalMetrics: ['roi'] },
             })
           if (edge) {
@@ -585,6 +602,44 @@ async function run(engine, name, profile, theme) {
           assert.match(lines[1], /총 합계.*0.35/)
           assert.match(lines[2], /2026-12-10/)
         }
+        const beforeDrill = p.url()
+        await click('[aria-controls=reportTools]')
+        await p.getByRole('button', { name: '클릭 동작 · 교차 필터', exact: true }).click()
+        const modal = p.locator('dialog.explore')
+        await viewport.locator('tbody .exploreValue').first().click()
+        const city = modal.locator('tbody .exploreValue').first()
+        await city.waitFor()
+        await city.click()
+        await modal.getByText('상품 A', { exact: true }).waitFor()
+        assert.match(await modal.locator('tbody').innerText(), /55/)
+        assert.equal(await modal.evaluate(el => el.scrollWidth <= el.clientWidth), true)
+        await capture('drill-path', false)
+        if (name === 'chrome' && theme === 'light') {
+          await modal.locator('.csvInline').click()
+          const [download] = await Promise.all([
+            p.waitForEvent('download'), p.locator('.csvOptions button.primary').click(),
+          ])
+          const csv = await readFile(await download.path(), 'utf8')
+          assert.match(csv, /주문일자.*쇼핑몰.*상품.*ROI/)
+          assert.match(csv, /서울점.*상품 A.*0.55/)
+        }
+        await p.goBack()
+        await city.waitFor()
+        await city.click()
+        await modal.getByText('상품 A', { exact: true }).waitFor()
+        await modal.locator('.explorePath button').nth(1).click()
+        await city.waitFor()
+        await p.goBack()
+        await modal.waitFor({ state: 'detached' })
+        assert.equal(p.url(), beforeDrill)
+        assert.equal(drills.length, 5)
+        for (const query of drills) {
+          assert.deepEqual(query.filters, drills[0].filters)
+          assert.deepEqual(query.dateRange, drills[0].dateRange)
+          assert.deepEqual(query.cross, drills[0].cross)
+        }
+        await p.getByRole('button', { name: '교차 필터로 전환', exact: true }).click()
+        assert.equal(initialQueries, run.queries.length)
         await openTable.click()
         await settings.getByText('기본값 복원').click()
         assert.doesNotMatch(await viewport.locator('thead').innerText(), /ROI/)
@@ -925,6 +980,7 @@ async function run(engine, name, profile, theme) {
       await button('변경 적용').click()
       await inspector.locator('.tableSettings').getByLabel('ROI', { exact: true }).check()
       await inspector.getByLabel('주문일자 표시 개수').fill('10')
+      await inspector.getByLabel('상세 분석 단계 추가').selectOption('shop')
       await Promise.all([p.waitForNavigation(), button('저장').click()])
       const saved = (await fixture('dashboards/sales_summary?view=edit')).json.document
       const fork = saved.dashboard.panels.find(panel => panel.mobileId === 'compare_daily').chart
@@ -933,6 +989,7 @@ async function run(engine, name, profile, theme) {
       assert.deepEqual(saved.charts[fork].tableOptions.optionalMetrics, ['roi'])
       assert.equal(saved.charts[fork].tableOptions.levels.order_date.limit, 10)
       assert.deepEqual(saved.charts[fork].columns, ['shop'])
+      assert.deepEqual(saved.charts[fork].drillPath, ['order_date','shop'])
       const other = (await fixture('dashboards/sales_comparison?view=edit')).json.document
       assert.deepEqual(other.charts.compare_daily, before.charts.compare_daily)
     }
