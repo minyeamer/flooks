@@ -90,10 +90,15 @@ func openAPI() Row {
 			views = append(views, "edit")
 		}
 		if k == "report" {
-			views = []string{"edit"}
+			views = []string{"edit", "navigation"}
 		}
 		params := []Row{id, {"name": "view", "in": "query", "schema": Row{"enum": views}}}
-		add(path+"/{id}", "get", "Read "+k, nil, ref(k), params...)
+		response := ref(k)
+		if k == "report" {
+			item := Row{"type": "object", "properties": Row{"id": str, "title": str}}
+			response = Row{"anyOf": []Row{ref(k), {"type": "object", "properties": Row{"id": str, "title": str, "dashboards": array(item)}}}}
+		}
+		add(path+"/{id}", "get", "Read "+k, nil, response, params...)
 		add(path+"/{id}", "patch", "Merge "+k+" fields", obj, obj, id, dry, match)
 		add(path+"/{id}", "delete", "Delete "+k, nil, obj, id, dry, match)
 	}

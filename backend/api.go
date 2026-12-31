@@ -199,6 +199,15 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 			return
 		}
 		if kind == "report" {
+			if r.URL.Query().Get("view") == "navigation" && detail {
+				report := cfg.Reports[id]
+				items := make([]Row, 0, len(report.Dashboards))
+				for _, bid := range report.Dashboards {
+					items = append(items, Row{"id": bid, "title": cfg.Dashboards[bid].Title})
+				}
+				send(200, Row{"id": id, "title": report.Title, "dashboards": items})
+				return
+			}
 			if r.URL.Query().Get("view") == "history" {
 				fail(400, "unsupported report view")
 				return

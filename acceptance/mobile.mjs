@@ -94,6 +94,7 @@ async function run(engine, name, profile, theme) {
     report.runs.push(run)
     let thread, scheduled, graph
     let brokenDraft = false, denyCheck = false
+    const reportRequests = []
     const drills = []
     const posts = []
     const previews = []
@@ -109,6 +110,8 @@ async function run(engine, name, profile, theme) {
         url = new URL(request.url()),
         path = url.pathname.split('/api/v1/')[1]
       const send = (json) => route.fulfill({ json })
+      if (path === 'reports/sales') return route.fulfill(await fixture(path + url.search))
+      if (url.searchParams.get('view') === 'render') reportRequests.push(path)
       if (path === 'auth/session')
         return send({
           enabled: true,
@@ -188,6 +191,7 @@ async function run(engine, name, profile, theme) {
       if (path === 'exports') return send({ allowed: true })
       if (path === 'query') {
         const q = request.postDataJSON()
+        reportRequests.push(q.dashboard)
         run.queries.push(q.charts)
         const data = results(q)
         if (q.dashboard === 'inventory')
@@ -401,6 +405,48 @@ async function run(engine, name, profile, theme) {
       assert.ok(await doc.evaluate((original) => original === document))
       await doc.dispose()
     }
+    // Verify report routes using the actual filtered navigation endpoint.
+    const initialSize = p.viewportSize()
+    await p.setViewportSize({ width: profile.hasTouch ? 360 : 1100, height: 800 })
+    await p.goto(origin + '/?report=sales&dashboard=inventory')
+    await ready('.notice:has-text("열 수 없습니다")')
+    assert.deepEqual(reportRequests, [])
+    await p.goto(origin + '/?report=sales')
+    await ready('main article')
+    await settle()
+    assert.equal(new URL(p.url()).searchParams.get('dashboard'), 'sales_summary')
+    const active = '.reportContents a[aria-current="page"]'
+    const menu = '.navToggle[aria-label="리포트 탐색"]'
+    if (profile.hasTouch) {
+      await size(360, 800, 'sales_summary')
+      await click(menu)
+      await ready('dialog.navigationSheet[open]')
+      assert.ok((await p.locator(active).boundingBox()).height >= 44)
+    } else {
+      await size(1100, 800, 'sales_summary')
+      const before = await p.locator('main').boundingBox()
+      assert.ok(before.x >= 240 && before.x + before.width <= 1100)
+      await click('.reportToggle')
+      await p.locator('#reportSidebar').waitFor({ state: 'hidden' })
+      assert.ok((await p.locator('main').boundingBox()).width > before.width)
+      await click('.reportToggle')
+    }
+    assert.match(await p.locator(active).getAttribute('href'), /sales_summary/)
+    await capture('report-navigation', false)
+    assert.ok(reportRequests.includes('sales_summary'))
+    assert.ok(reportRequests.every(x => x === 'sales_summary' || x === 'dashboards/sales_summary'))
+    await Promise.all([p.waitForNavigation(), click('.reportContents a[href*="sales_comparison"]')])
+    await ready('main article')
+    await settle()
+    assert.match(await p.locator(active).getAttribute('href'), /sales_comparison/)
+    assert.equal(new URL(p.url()).searchParams.get('report'), 'sales')
+    await p.reload()
+    await ready('main article')
+    assert.match(await p.locator(active).getAttribute('href'), /sales_comparison/)
+    await p.goBack()
+    await ready('main article')
+    assert.match(await p.locator(active).getAttribute('href'), /sales_summary/)
+    await p.setViewportSize(initialSize)
     await p.goto(origin)
     await ready('.cards .resource')
     run.asset = await p.locator('script[src]').first().getAttribute('src')

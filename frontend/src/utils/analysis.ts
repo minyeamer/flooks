@@ -43,8 +43,14 @@ export function viewSchema({ dashboard: d, charts }: Config) {
     }),
   ])
 }
-export function dashboardLink(id: string, view?: string) {
+// A dashboard may already use "report" as a filter ID.
+export function filterParam(id: string) {
+  return id === 'report' ? 'filter.report' : id
+}
+
+export function dashboardLink(id: string, view?: string, report?: string) {
   const params = new URLSearchParams({ dashboard: id })
+  if (report) params.set('report', report)
   if (view) params.set('view.local', view)
   return '?' + params
 }

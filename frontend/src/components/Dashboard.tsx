@@ -9,6 +9,7 @@ import { ReportContext, panelRef, metricDifference } from './MobileReport'
 import { suggestedLayout } from '../utils/mobilePreset'
 import MobileCanvas from './MobileCanvas'
 import type { ReactNode } from 'react'
+import { useReportNavigation, type ReportIndex } from './ReportNavigation'
 import { Navigation } from '../home/Navigation'
 import { mobileRows, reportLayout } from '../utils/mobile'
 import './mobile.css'
@@ -17,7 +18,7 @@ import { ColumnSession } from './ColumnWidths'
 import { Profile } from '../Profile'
 import { useComparisonPanels } from './useComparisonPanels'
 import { Views, saved, SortContext } from './Views'
-import { restorePeriod, viewSchema, dashboardLink, type Sorts } from '../utils/analysis'
+import { restorePeriod, viewSchema, dashboardLink, filterParam, type Sorts } from '../utils/analysis'
 import { yesterday } from '../utils/date'
 import { PanelInfo } from './PanelInfo'
 import { useState, useEffect, memo, useMemo, useRef } from 'react'
@@ -85,12 +86,12 @@ function initial({ dashboard: d }: Config): Selection {
     filters: Object.fromEntries(
       d.filters.map((f) => [
         f.id,
-        p.has(f.id) ? p.getAll(f.id).filter(Boolean) : f.default || [],
+        p.has(filterParam(f.id)) ? p.getAll(filterParam(f.id)).filter(Boolean) : f.default || [],
       ]),
     ),
   }
 }
-export default function Dashboard({ config }: { config: Config }) {
+export default function Dashboard({ config, report }: { config: Config; report?: ReportIndex }) {
   const { dashboard: d, charts, datasets } = config
   const root = d.datePicker.rangeId || 'primary'
   const defs = d.dateRanges ?? []
@@ -135,9 +136,10 @@ export default function Dashboard({ config }: { config: Config }) {
     [config],
   )
   const [sel, set] = useState(() => view?.sel ?? initial(config)),
-    [width, resize] = useState(() => document.documentElement.clientWidth),
+    [viewport, resize] = useState(() => document.documentElement.clientWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
+  const { width, sidebar, trigger } = useReportNavigation(report, d.id, viewport)
   const [session, open] = useState<Session>()
   const [mode, setMode] = useState(() => {
     try {
@@ -320,7 +322,7 @@ export default function Dashboard({ config }: { config: Config }) {
     : []
   function replaceSteps(next: Frame[]) {
     remember(next)
-    report('')
+    setMessage('')
   }
   function updateRange(id: string, v: Override) {
     const next = { ...overrides, [id]: v }
@@ -328,7 +330,7 @@ export default function Dashboard({ config }: { config: Config }) {
     try {
       resolved = resolveRanges(defs, sel.dateRange, next, d.timezone, root)
     } catch {
-      report('연결된 기간을 계산할 수 없습니다.')
+      setMessage('연결된 기간을 계산할 수 없습니다.')
       return
     }
     override(next)
@@ -354,7 +356,7 @@ export default function Dashboard({ config }: { config: Config }) {
           }))
           .filter((step) => step.cross.length || step.interval),
       )
-    report('')
+    setMessage('')
   }
   function commit(next: Frame) {
     replaceSteps([...steps.slice(-39), next])
@@ -367,7 +369,7 @@ export default function Dashboard({ config }: { config: Config }) {
     if (chart.type === 'bar') {
       const pick = { source, fields: { [chart.x]: labels } }
       if (labels.length > 500 || !targets(pick).length) {
-        report('적용 가능한 대상이 없거나 선택한 범주가 500개를 넘습니다.')
+        setMessage('적용 가능한 대상이 없거나 선택한 범주가 500개를 넘습니다.')
         return
       }
       commit({
@@ -379,7 +381,7 @@ export default function Dashboard({ config }: { config: Config }) {
     const start = labels[0],
       end = labels.at(-1)!
     if (Date.parse(end) - Date.parse(start) >= 90 * 86400000) {
-      report('90일 이내의 구간을 선택하세요.')
+      setMessage('90일 이내의 구간을 선택하세요.')
       return
     }
     const next = { source, start, end }
@@ -393,7 +395,7 @@ export default function Dashboard({ config }: { config: Config }) {
             !charts[chartId(id)].timeRange?.mode,
         )
     ) {
-      report('기본 기간을 사용하는 다른 차트가 없습니다.')
+      setMessage('기본 기간을 사용하는 다른 차트가 없습니다.')
       return
     }
     commit({ cross, interval: next })
@@ -407,12 +409,12 @@ export default function Dashboard({ config }: { config: Config }) {
           day < active(p.source).dateRange.start || day > active(p.source).dateRange.end,
       )
     ) {
-      report('선택한 날짜가 조회 기간 밖에 있습니다. 기간을 먼저 변경하세요.')
+      setMessage('선택한 날짜가 조회 기간 밖에 있습니다. 기간을 먼저 변경하세요.')
       return
     }
     if (!targets(p).length) {
       const labels = Object.keys(p.fields).map((k) => ds.dimensions[k].label)
-      report(labels.join(' + ') + ' 조건을 함께 적용할 수 있는 다른 차트가 없습니다.')
+      setMessage(labels.join(' + ') + ' 조건을 함께 적용할 수 있는 다른 차트가 없습니다.')
       return
     }
     const next = toggleCross(
@@ -421,7 +423,7 @@ export default function Dashboard({ config }: { config: Config }) {
       add,
     )
     if (next.some((item) => Object.values(item.fields).some((v) => v.length > 500))) {
-      report('한 차원에서 최대 500개까지 선택할 수 있습니다.')
+      setMessage('한 차원에서 최대 500개까지 선택할 수 있습니다.')
       return
     }
     push(next)
@@ -464,10 +466,11 @@ export default function Dashboard({ config }: { config: Config }) {
   }, [])
   useEffect(() => {
     if (viewId !== undefined) {
-      history.replaceState(null, '', dashboardLink(d.id, viewId))
+      history.replaceState(null, '', dashboardLink(d.id, viewId, report?.id))
       return
     }
     const p = new URLSearchParams({ dashboard: d.id, ...dates[root] })
+    if (report) p.set('report', report.id)
     if (comparable.size && choice.mode !== 'previous') {
       p.set('_compare', choice.mode)
       if (choice.mode === 'custom') p.set('_from', choice.custom!)
@@ -475,11 +478,11 @@ export default function Dashboard({ config }: { config: Config }) {
     if (sel.batch !== undefined) p.set('_batch', String(sel.batch))
     for (const [k, v] of Object.entries(sel.filters))
       if (v.length || d.filters.find((f) => f.id === k)?.default?.length)
-        for (const s of v.length ? v : ['']) p.append(k, s)
+        for (const s of v.length ? v : ['']) p.append(filterParam(k), s)
     for (const [id, value] of Object.entries(overrides))
       p.set('range.' + id, typeof value === 'string' ? value : value.start + ',' + value.end)
     history.replaceState(null, '', '?' + p)
-  }, [sel, choice, overrides, dates, viewId])
+  }, [sel, choice, overrides, dates, viewId, report])
   const deferred = useComparisonPanels(config, keys, !!session, mobile, visible)
   const pending = (key: string) =>
     deferred(key) || (!!custom && !visible.has(panelRef(layout[key], keys.indexOf(key))))
@@ -518,14 +521,14 @@ export default function Dashboard({ config }: { config: Config }) {
     !!session,
     selections,
   )
-  const [message, report] = useState('')
+  const [message, setMessage] = useState('')
   async function start() {
-    report('편집 설정을 불러오는 중…')
+    setMessage('편집 설정을 불러오는 중…')
     try {
       open(await api<Session>('dashboards/' + d.id + '?view=edit'))
-      report('')
+      setMessage('')
     } catch (e) {
-      report(String(e))
+      setMessage(String(e))
     }
   }
   const failed = ready.map((j) => j.key).filter((k) => data[k]?.error)
@@ -583,7 +586,7 @@ export default function Dashboard({ config }: { config: Config }) {
                 },
               )
             } catch {
-              report('연결된 기간을 계산할 수 없습니다.')
+              setMessage('연결된 기간을 계산할 수 없습니다.')
             }
           }
         }}
@@ -646,7 +649,7 @@ export default function Dashboard({ config }: { config: Config }) {
                 if (!compareRange(v, choice)) compare({ mode: 'previous' })
                 updateDates(next, { ...sel, dateRange: v })
               } catch {
-                report('연결된 기간을 계산할 수 없습니다.')
+                setMessage('연결된 기간을 계산할 수 없습니다.')
               }
             }}
           />
@@ -772,6 +775,8 @@ export default function Dashboard({ config }: { config: Config }) {
   }
   return (
     <>
+      {sidebar}
+      <div style={sidebar ? { marginLeft: viewport - width } : undefined}>
       {discussion.dialog}
       {mobile && filters !== undefined && (
         <MobileFilters
@@ -788,7 +793,7 @@ export default function Dashboard({ config }: { config: Config }) {
         />
       )}
       <header className={compact ? 'phoneHeader' : 'reportHeader'}>
-        {compact ? (
+        {trigger ?? (compact ? (
           <Navigation />
         ) : (
           <a href="/" aria-label="홈" style={{ textDecoration: 'none' }}>
@@ -796,7 +801,7 @@ export default function Dashboard({ config }: { config: Config }) {
               <i>F</i> flooks
             </b>
           </a>
-        )}
+        ))}
         <span title={d.title}>{d.title}</span>
         {compact && <Profile />}
         {compact && (
@@ -874,6 +879,7 @@ export default function Dashboard({ config }: { config: Config }) {
           </select>
           {discussion.button}
           <Views
+            report={report?.id}
             config={config}
             active={viewId}
             protect={protect}
@@ -921,7 +927,7 @@ export default function Dashboard({ config }: { config: Config }) {
           {!mobile && (
             <button onClick={() => toggle(!fit)}>{fit ? '원본 크기' : '너비 맞춤'}</button>
           )}
-          <button onClick={() => location.assign('?dashboard=' + d.id)}>초기화</button>
+          <button onClick={() => location.assign(dashboardLink(d.id, undefined, report?.id))}>초기화</button>
           {!compact && refreshButton}
           {!compact && <Profile />}
         </nav>
@@ -1134,6 +1140,7 @@ export default function Dashboard({ config }: { config: Config }) {
         </article>
       </main>
       </DimensionColors.Provider>
+      </div>
     </>
   )
 }

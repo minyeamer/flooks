@@ -22,7 +22,7 @@ func reportCall(t *testing.T, s *Server, actor, method, path, body string, statu
 	} else {
 		r.Header.Set("Origin", "http://localhost")
 		r = r.WithContext(context.WithValue(r.Context(), accountKey{}, identity{Email: actor}))
-		s.v1(w, r, path)
+		s.v1(w, r, strings.TrimPrefix(r.URL.Path, "/api/v1/"))
 	}
 	if w.Code != status || !json.Valid(w.Body.Bytes()) {
 		t.Fatalf("%s %s: expected %d, got %d %s", method, path, status, w.Code, w.Body.String())
@@ -49,6 +49,10 @@ func TestReportResources(t *testing.T) {
 	call("POST", "reports", strings.Replace(data, "sales", "another", 1), 201)
 	if !strings.Contains(call("GET", "reports/sales?view=edit", "", 200), `["other","b"]`) {
 		t.Fatal("lost order")
+	}
+	nav := call("GET", "reports/sales?view=navigation", "", 200)
+	if !strings.Contains(nav, `"dashboards":[{"id":"other","title":""},{"id":"b","title":""}]`) || strings.Contains(nav, "panels") {
+		t.Fatal(nav)
 	}
 	call("PATCH", "reports/sales", `{"dashboards":["b","other"]}`, 200)
 	if !strings.Contains(call("GET", "reports/sales", "", 200), `["b","other"]`) {
@@ -166,7 +170,13 @@ func TestReportAccessDB(t *testing.T) {
 	if !strings.Contains(call(user, "GET", "reports/sales", "", 200), `"dashboards":[]`) {
 		t.Fatal("exposed hidden dashboard")
 	}
+	if nav := call(user, "GET", "reports/sales?view=navigation", "", 200); !strings.Contains(nav, `"dashboards":[]`) {
+		t.Fatal(nav)
+	}
 	call(admin, "POST", "access", share, 200)
+	if nav := call(user, "GET", "reports/sales?view=navigation", "", 200); !strings.Contains(nav, `"id":"b"`) || strings.Contains(nav, "panels") {
+		t.Fatal(nav)
+	}
 	call(user, "GET", "dashboards/b", "", 200)
 	call(admin, "PATCH", "reports/sales", `{"dashboards":[]}`, 200)
 	call(admin, "PATCH", "reports/sales", `{"dashboards":["b"]}`, 200)

@@ -1,0 +1,72 @@
+#reportSidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 20;
+  background: var(--surface, white);
+  border-right: 1px solid var(--border, #dce2ee);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.reportContents {
+  padding: 22px 12px;
+  color: var(--ink, #283351);
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+.reportContents > strong {
+  display: block;
+  font-size: 19px;
+  line-height: 1.4;
+  padding: 0 10px;
+}
+.reportCount {
+  margin: 28px 10px 10px;
+  color: var(--muted, #66728b);
+  font-size: 13px;
+  font-weight: 600;
+}
+.reportCount span {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.reportContents nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.reportContents a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  min-height: 46px;
+  line-height: 1.5;
+  color: inherit;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: 9px;
+}
+.reportContents svg {
+  flex: none;
+}
+.reportContents a:hover {
+  background: var(--raised, #f3f5fc);
+}
+.reportContents a[aria-current] {
+  background: color-mix(in srgb, var(--accent, #445ecc) 15%, transparent);
+  color: var(--accent, #324ab6);
+  font-weight: 750;
+}
+.reportContents .reportHome {
+  margin-top: 20px;
+  color: var(--muted, #586680);
+}
+.reportToggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}

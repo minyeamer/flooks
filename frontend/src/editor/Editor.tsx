@@ -13,7 +13,7 @@ import { itemRef } from './layout'
 import { detach } from './layout'
 import MobileEditor from './MobileEditor'
 import { Profile } from '../Profile'
-import { impact } from '../utils/analysis'
+import { filterParam, impact } from '../utils/analysis'
 import { memo, useMemo, useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { Box, Definition, Result, Selection } from '../types'
 import { pickerSelection, resolvedChart } from '../utils/chart'
@@ -493,7 +493,7 @@ export default function Editor({
           after.field !== f.field ||
           JSON.stringify(after.default || []) !== JSON.stringify(f.default || [])
         )
-          url.searchParams.delete(f.id)
+          url.searchParams.delete(filterParam(f.id))
       }
       location.replace(url)
     } catch (e) {

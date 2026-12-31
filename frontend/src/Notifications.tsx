@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { filterParam } from './utils/analysis'
 import { api } from './api'
 import Modal from './components/Modal'
 import './notifications.css'
@@ -98,11 +99,12 @@ function link(n: Notice) {
     const { day, filters } = n.briefing
     const p = new URLSearchParams({ dashboard: id, start: day, end: day })
     for (const [k, values] of Object.entries(filters))
-      for (const v of values.length ? values : ['']) p.append(k, v)
+      for (const v of values.length ? values : ['']) p.append(filterParam(k), v)
     return '?' + p
   }
   if (n.kind === 'request' || kind === 'group')
     return '?home=access&target=' + encodeURIComponent(n.scope)
+  if (kind === 'report') return '?report=' + encodeURIComponent(id)
   return kind === 'dashboard'
     ? '?dashboard=' + encodeURIComponent(id)
     : '?home=' + kind + '&id=' + encodeURIComponent(id)

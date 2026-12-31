@@ -197,12 +197,17 @@ export default function Access() {
           <fieldset disabled={busy} key={key}>
             <div className="accountCard">
               <h2>{title(key)}</h2>
-              {!group && rule && !key.startsWith('report/') && (
+              {rule && key.startsWith('report/') && (
+                <a href={'?report=' + encodeURIComponent(key.slice(7))}>리포트 열기</a>
+              )}
+              {!group && rule && (
                 <button
                   onClick={async () => {
                     const [kind, id] = key.split('/')
                     const path =
-                      kind === 'dashboard' ? '?dashboard=' + id : '?home=' + kind + '&id=' + id
+                      kind === 'dashboard' || kind === 'report'
+                        ? '?' + kind + '=' + id
+                        : '?home=' + kind + '&id=' + id
                     try {
                       await navigator.clipboard.writeText(new URL(path, location.href).href)
                       say('링크를 복사했습니다.')

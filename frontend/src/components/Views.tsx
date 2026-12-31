@@ -35,11 +35,13 @@ export function Views({
   config,
   state,
   active,
+  report,
   protect,
 }: {
   config: Config
   state: ViewState
   active?: string
+  report?: string
   protect: (id: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -154,7 +156,7 @@ export function Views({
             </div>
             <button
               disabled={v.schema !== schema}
-              onClick={() => location.assign(dashboardLink(d.id, v.id))}
+              onClick={() => location.assign(dashboardLink(d.id, v.id, report))}
             >
               적용
             </button>
@@ -177,7 +179,7 @@ export function Views({
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(
-                new URL(dashboardLink(d.id), location.href).href,
+                new URL(dashboardLink(d.id, undefined, report), location.href).href,
               )
               notify('보고서 링크를 복사했습니다.')
             } catch {

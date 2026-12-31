@@ -5,6 +5,7 @@ import {
   restorePeriod,
   impact,
   dashboardLink,
+  filterParam,
   viewSchema,
   type SavedView,
 } from '../src/utils/analysis.ts'
@@ -131,4 +132,11 @@ test('상위 밖 선택과 0원 신규 항목도 각 기간의 나머지에서 �
   assert.equal(v.remaining, 1)
   assert.equal(v.expandable, false)
   assert.equal(contribution(pairs, 'm', { m: 125 }, { m: 58 })!.unmatched, true)
+})
+
+test('리포트의 저장된 보기와 단독 대시보드 링크를 구분한다', () => {
+  assert.equal(dashboardLink('summary', 'week', 'sales'), '?dashboard=summary&report=sales&view.local=week')
+  assert.equal(dashboardLink('summary', undefined, 'sales'), '?dashboard=summary&report=sales')
+  assert.equal(filterParam('report'), 'filter.report')
+  assert.equal(dashboardLink('summary'), '?dashboard=summary')
 })
