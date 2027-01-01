@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import ReportBindings, { conditionBoards, bindingErrors } from './ReportBindings'
 import Modal from '../components/Modal'
 import { api } from '../api'
 import { Icon } from './Navigation'
@@ -40,6 +41,9 @@ export default function ReportEditor({
   const [rows, set] = useState<Row[]>(
     () => original?.dashboards.map((id) => ({ id, ...original.items?.[id] })) || [],
   )
+  const [bindings, bind] = useState(original?.bindings || [])
+  const targets = conditionBoards(lib, rows)
+  const errors = bindingErrors(targets, bindings)
   const boards = lib.entries.filter((e) => e.kind === 'dashboard')
   const names = new Map(boards.map((e) => [e.id, e.name]))
   const removed =
@@ -92,7 +96,7 @@ export default function ReportEditor({
         },
       ]),
     )
-    const data = { id, title: title.trim(), dashboards: rows.map((r) => r.id), items }
+    const data = { id, title: title.trim(), dashboards: rows.map((r) => r.id), items, bindings }
     const shares = Object.fromEntries(
       recipients.flatMap((who) => {
         const ids = rows.filter((r) => r.recipients?.includes(who)).map((r) => r.id)
@@ -282,7 +286,19 @@ export default function ReportEditor({
                         </button>
                         <button
                           aria-label={name + ' 연결 해제'}
-                          onClick={() => set(rows.filter((r) => r.id !== key))}
+                          onClick={() => {
+                            set(rows.filter((r) => r.id !== key))
+                            bind(
+                              bindings.flatMap((b) => {
+                                if (!b.targets[key]) return [b]
+                                const targets = { ...b.targets }
+                                delete targets[key]
+                                return Object.keys(targets).length < 2
+                                  ? []
+                                  : [{ ...b, targets }]
+                              }),
+                            )
+                          }}
                         >
                           ✕
                         </button>
@@ -367,6 +383,13 @@ export default function ReportEditor({
             ))}
           </div>
         </div>
+        <ReportBindings
+          boards={targets}
+          bindings={bindings}
+          set={bind}
+          errors={errors}
+          editable={editable}
+        />
       </fieldset>
       {error && <p role="alert">{error}</p>}
       <div className="reActions">
@@ -379,7 +402,11 @@ export default function ReportEditor({
           {editable ? '취소' : '닫기'}
         </button>
         {editable && (
-          <button className="primary" disabled={!ready || busy} onClick={() => save()}>
+          <button
+            className="primary"
+            disabled={!ready || busy || errors.some(Boolean)}
+            onClick={() => save()}
+          >
             {busy ? '저장 중…' : '저장'}
           </button>
         )}

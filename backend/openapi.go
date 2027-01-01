@@ -96,7 +96,7 @@ func openAPI() Row {
 		response := ref(k)
 		if k == "report" {
 			item := Row{"type": "object", "properties": Row{"id": str, "title": str, "icon": str, "section": str}}
-			response = Row{"anyOf": []Row{ref(k), {"type": "object", "properties": Row{"id": str, "title": str, "dashboards": array(item)}}}}
+			response = Row{"anyOf": []Row{ref(k), {"type": "object", "properties": Row{"id": str, "title": str, "dashboards": array(item), "bindings": array(Row{"type": "object", "properties": Row{"label": str, "targets": Row{"type": "object", "additionalProperties": str}}})}}}}
 		}
 		add(path+"/{id}", "get", "Read "+k, nil, response, params...)
 		add(path+"/{id}", "patch", "Merge "+k+" fields", obj, obj, id, dry, match)

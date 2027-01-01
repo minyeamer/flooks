@@ -14,6 +14,7 @@ type ReportItem struct {
 
 // A report owns the navigation order, never the dashboards themselves.
 type Report struct {
+	Bindings   []ReportBinding       `json:"bindings,omitempty"`
 	Id         string                `json:"id"`
 	Title      string                `json:"title"`
 	Dashboards []string              `json:"dashboards"`
@@ -36,6 +37,9 @@ func (c *Config) addReport(r Report) error {
 			return errors.New("invalid report item")
 		}
 	}
+	if err := c.checkBindings(r, seen); err != nil {
+		return err
+	}
 	c.Reports[r.Id] = r
 	return nil
 }
@@ -52,6 +56,19 @@ func (r Report) visible(g grants) Report {
 		}
 	}
 	r.Items = items
+	var bindings []ReportBinding
+	for _, binding := range r.Bindings {
+		targets := map[string]string{}
+		for id, field := range binding.Targets {
+			if g[id] != "" {
+				targets[id] = field
+			}
+		}
+		if len(targets) > 1 {
+			bindings = append(bindings, ReportBinding{Label: binding.Label, Targets: targets})
+		}
+	}
+	r.Bindings = bindings
 	return r
 }
 

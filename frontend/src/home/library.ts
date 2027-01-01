@@ -25,7 +25,9 @@ export const reportIcons = {
   report: '문서',
 }
 export type ReportItem = { label?: string; section?: string; icon?: keyof typeof reportIcons }
+export type ReportBinding = { label: string; targets: Record<string, string> }
 export type Report = {
+  bindings?: ReportBinding[]
   id: string
   title: string
   dashboards: string[]
@@ -169,4 +171,20 @@ export async function loadLibrary(token: string): Promise<Library> {
 let storagePrefix = 'flooks.'
 export function setAccountStorage(email: string) {
   storagePrefix = 'flooks.' + email + '.'
+}
+
+// Transfer personal view selections within this tab without publishing them in links.
+export function localConditions(
+  report: string,
+  board: string,
+  token: string,
+  params?: URLSearchParams,
+) {
+  const key = storagePrefix + 'report.' + report + '.' + board + '.' + token
+  try {
+    if (params) sessionStorage.setItem(key, params.toString())
+    return new URLSearchParams(sessionStorage.getItem(key) || '')
+  } catch {
+    return new URLSearchParams()
+  }
 }

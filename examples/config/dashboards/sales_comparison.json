@@ -33,7 +33,9 @@
       }
     }
   ],
-  "filters": [],
+  "filters": [
+    {"id": "comparison_shop", "field": "shop", "dataset": "sales", "type": "multiSelect", "x": 984, "y": 18, "width": 340, "height": 40}
+  ],
   "panels": [
     {
       "id": "shop_difference",

@@ -181,18 +181,22 @@ func (all files) change(op operation, allowDataset bool) error {
 		value = merge(old.value, op.Data)
 		// Legacy callers replace only the ordered ID list. Drop presentation
 		// metadata for detached dashboards, but validate explicit items as sent.
-		if op.Resource == "report" && data["dashboards"] != nil && data["items"] == nil {
+		if op.Resource == "report" && data["dashboards"] != nil {
 			var r Report
 			if err := decode(value, &r); err != nil {
 				return err
 			}
-			keep := map[string]ReportItem{}
+			keep := grants{}
 			for _, id := range r.Dashboards {
-				if item, ok := r.Items[id]; ok {
-					keep[id] = item
-				}
+				keep[id] = "view"
 			}
-			r.Items = keep
+			remaining := r.visible(keep)
+			if data["items"] == nil {
+				r.Items = remaining.Items
+			}
+			if data["bindings"] == nil {
+				r.Bindings = remaining.Bindings
+			}
 			value = pretty(r)
 		}
 	case "delete":

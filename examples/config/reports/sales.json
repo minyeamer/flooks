@@ -1,5 +1,24 @@
 {
   "id": "sales",
   "title": "자사 매출",
-  "dashboards": ["sales_summary", "sales_comparison"]
+  "dashboards": [
+    "sales_summary",
+    "sales_comparison"
+  ],
+  "bindings": [
+    {
+      "label": "조회 기간",
+      "targets": {
+        "sales_summary": "period",
+        "sales_comparison": "period"
+      }
+    },
+    {
+      "label": "쇼핑몰",
+      "targets": {
+        "sales_summary": "filter:shop",
+        "sales_comparison": "filter:comparison_shop"
+      }
+    }
+  ]
 }

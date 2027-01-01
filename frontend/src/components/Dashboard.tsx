@@ -9,6 +9,7 @@ import { ReportContext, panelRef, metricDifference } from './MobileReport'
 import { suggestedLayout } from '../utils/mobilePreset'
 import MobileCanvas from './MobileCanvas'
 import type { ReactNode } from 'react'
+import { localConditions } from '../home/library'
 import { useReportNavigation, type ReportIndex } from './ReportNavigation'
 import { Navigation } from '../home/Navigation'
 import { mobileRows, reportLayout } from '../utils/mobile'
@@ -58,8 +59,10 @@ import {
 const Panel = memo(Chart)
 const empty: Frame = { cross: [] }
 
-function initial({ dashboard: d }: Config): Selection {
-  const p = new URLSearchParams(location.search)
+function initial({ dashboard: d }: Config, report?: ReportIndex): Selection {
+  const query = new URLSearchParams(location.search)
+  const token = query.get('report.local')
+  const p = report && token ? localConditions(report.id, d.id, token) : query
   let input = initialRange(p, d.timezone)
   const fallback = defaultRange(
     d.dateRanges?.find((r) => r.id === (d.datePicker.rangeId || 'primary')),
@@ -125,7 +128,7 @@ export default function Dashboard({ config, report }: { config: Config; report?:
     if (view) return view.overrides
     const requested = readOverrides(defs, new URLSearchParams(location.search))
     try {
-      resolveRanges(defs, initial(config).dateRange, requested, d.timezone, root)
+      resolveRanges(defs, initial(config, report).dateRange, requested, d.timezone, root)
       return requested
     } catch {
       return {} as typeof requested
@@ -135,11 +138,14 @@ export default function Dashboard({ config, report }: { config: Config; report?:
     () => d.panels.map((p) => resolvedChart(charts[p.chart], d.presets)),
     [config],
   )
-  const [sel, set] = useState(() => view?.sel ?? initial(config)),
+  const [sel, set] = useState(() => view?.sel ?? initial(config, report)),
     [viewport, resize] = useState(() => document.documentElement.clientWidth),
     [fit, toggle] = useState(true),
     [refresh, reload] = useState<{ retry?: string[]; force?: boolean }>({})
-  const { width, sidebar, trigger } = useReportNavigation(report, d.id, viewport)
+  const [personal] = useState(() => !!report && new URLSearchParams(location.search).has('report.local'))
+  const { width, sidebar, trigger } = useReportNavigation(
+    report, d.id, viewport, sel, personal || viewId !== undefined,
+  )
   const [session, open] = useState<Session>()
   const [mode, setMode] = useState(() => {
     try {
@@ -469,6 +475,7 @@ export default function Dashboard({ config, report }: { config: Config; report?:
       history.replaceState(null, '', dashboardLink(d.id, viewId, report?.id))
       return
     }
+    if (personal) return
     const p = new URLSearchParams({ dashboard: d.id, ...dates[root] })
     if (report) p.set('report', report.id)
     if (comparable.size && choice.mode !== 'previous') {

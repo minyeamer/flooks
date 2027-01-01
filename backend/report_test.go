@@ -50,8 +50,10 @@ func TestReportResources(t *testing.T) {
 	if !strings.Contains(call("GET", "reports/sales?view=edit", "", 200), `["other","b"]`) {
 		t.Fatal("lost order")
 	}
+	call("PATCH", "reports/sales", `{"bindings":[{"label":"기간","targets":{"b":"period","other":"filter:no"}}]}`, 400)
+	call("PATCH", "reports/sales", `{"bindings":[{"label":"기간","targets":{"b":"period","other":"period"}}]}`, 200)
 	nav := call("GET", "reports/sales?view=navigation", "", 200)
-	if !strings.Contains(nav, `"dashboards":[{"id":"other","title":""},{"id":"b","title":""}]`) || strings.Contains(nav, "panels") {
+	if !strings.Contains(nav, `"dashboards":[{"id":"other","title":""},{"id":"b","title":""}]`) || !strings.Contains(nav, "기간") || strings.Contains(nav, "panels") {
 		t.Fatal(nav)
 	}
 	call("PATCH", "reports/sales", `{"dashboards":["b","other"]}`, 200)
@@ -71,7 +73,7 @@ func TestReportResources(t *testing.T) {
 		}
 	}
 	call("PATCH", "reports/sales", `{"dashboards":["other"]}`, 200)
-	if strings.Contains(call("GET", "reports/sales", "", 200), "별칭") {
+	if got := call("GET", "reports/sales", "", 200); strings.Contains(got, "별칭") || strings.Contains(got, "bindings") {
 		t.Fatal("orphan metadata")
 	}
 	call("DELETE", "dashboards/other", "", 400)
@@ -217,4 +219,44 @@ func TestReportAccessDB(t *testing.T) {
 	call(user, "GET", "dashboards/b", "", 200)
 	call(admin, "DELETE", "reports/sales", "", 200)
 	call(user, "GET", "dashboards/b", "", 404)
+}
+
+func TestReportBindingCompatibility(t *testing.T) {
+	c := emptyConfig()
+	c.Datasets["sales"] = Dataset{Dimensions: map[string]Field{"shop": {Type: "string"}, "count": {Type: "number"}}}
+	filter := Filter{Id: "shop", Type: "multiSelect", Operator: "in", Field: "shop", Dataset: "sales"}
+	c.Dashboards["a"] = Dashboard{Filters: []Filter{filter}}
+	filter.Id = "market"
+	b := Dashboard{Filters: []Filter{filter}}
+	c.Dashboards["b"] = b
+	r := Report{Id: "sales", Title: "Sales", Dashboards: []string{"a", "b"}, Bindings: []ReportBinding{
+		{"Period", map[string]string{"a": "period", "b": "period"}},
+		{"Shop", map[string]string{"a": "filter:shop", "b": "filter:market"}},
+	}}
+	boards := map[string]bool{"a": true, "b": true}
+	if err := c.checkBindings(r, boards); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.visible(grants{"a": "view"}).Bindings) != 0 || len(r.Bindings[0].Targets) != 2 {
+		t.Fatal("hidden target or source mutation")
+	}
+	b.DatePicker.Single = true
+	c.Dashboards["b"] = b
+	if c.checkBindings(r, boards) == nil {
+		t.Fatal("mixed periods")
+	}
+	b.DatePicker.Single = false
+	for _, change := range []func(*Filter){
+		func(f *Filter) { f.Field = "count" },
+		func(f *Filter) { f.Operator = "eq" },
+		func(f *Filter) { f.Type = "text" },
+	} {
+		altered := filter
+		change(&altered)
+		b.Filters = []Filter{altered}
+		c.Dashboards["b"] = b
+		if c.checkBindings(r, boards) == nil {
+			t.Fatal("incompatible filter", altered)
+		}
+	}
 }

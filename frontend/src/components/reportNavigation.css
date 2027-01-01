@@ -76,3 +76,35 @@
   color: var(--muted, #586680);
   font-size: 13px;
 }
+.reportConditions {
+  border-top: 1px solid var(--border, #dce2ee);
+  margin: 22px 10px 0;
+  padding-top: 18px;
+  font-size: 13px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+}
+.reportConditions small {
+  display: block;
+  color: var(--muted, #65728e);
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.reportConditions small:empty {
+  display: none;
+}
+.reportConditions div[title] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reportConditions button {
+  min-height: 40px;
+  border-radius: 8px;
+  background: var(--raised, #f3f5fc);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}

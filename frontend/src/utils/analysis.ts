@@ -45,7 +45,7 @@ export function viewSchema({ dashboard: d, charts }: Config) {
 }
 // A dashboard may already use "report" as a filter ID.
 export function filterParam(id: string) {
-  return id === 'report' ? 'filter.report' : id
+  return ['report', 'dashboard', 'start', 'end', '_compare', '_from'].includes(id) ? 'filter.' + id : id
 }
 
 export function dashboardLink(id: string, view?: string, report?: string) {

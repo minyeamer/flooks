@@ -35,7 +35,7 @@ export function metricDifference(
   const kind = style?.format || c.format || config.datasets[c.dataset].metrics[c.metric].format
   return (
     <div className="mobileDiff">
-      증감 ({names.join(' − ')})　
+      증감 ({names.join(' − ')})
       <b>
         {diff == null
           ? '—'

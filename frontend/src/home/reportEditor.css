@@ -221,3 +221,35 @@ button.reLabel {
     grid-column: 1 / -1;
   }
 }
+.reBindings {
+  border-top: 1px solid var(--border, #dfe5f0);
+  margin-top: 22px;
+  padding-top: 18px;
+}
+.reBinding,
+.reTargets {
+  display: grid;
+  gap: 12px;
+}
+.reBinding {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  border: 1px solid var(--border, #dfe5f0);
+  padding: 14px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.reTargets,
+.reBinding small {
+  grid-column: 1/-1;
+}
+.reTargets {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+}
+.reBinding small[role='alert'] {
+  color: var(--increase, #b62337);
+}
+.reBindings .reLine {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}

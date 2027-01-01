@@ -216,7 +216,11 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 					}
 					items = append(items, row)
 				}
-				send(200, Row{"id": id, "title": report.Title, "dashboards": items})
+				out := Row{"id": id, "title": report.Title, "dashboards": items}
+				if len(report.Bindings) > 0 {
+					out["bindings"] = report.Bindings
+				}
+				send(200, out)
 				return
 			}
 			if r.URL.Query().Get("view") == "history" {

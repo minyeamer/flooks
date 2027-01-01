@@ -33,6 +33,12 @@ dialog.phoneSheet {
   margin: 6px 0;
   flex-wrap: wrap;
 }
+.activeConditions {
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--surface, white);
+  border-bottom: 1px solid var(--border, #dce2ee);
+}
 .sheetActions {
   justify-content: flex-end;
 }
@@ -85,6 +91,9 @@ dialog.phoneSheet {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+.mobileDiff b {
+  margin-inline-start: 8px;
 }
 .mobileDiff {
   grid-column: 1/-1;
