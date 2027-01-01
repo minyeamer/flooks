@@ -53,7 +53,7 @@ func openAPI() Row {
 		"filters": Row{"type": "object", "additionalProperties": array(str)}, "filter": str, "refresh": Row{"type": "boolean"}}}
 	models["operation"] = Row{"type": "object", "required": []string{"action"}, "properties": Row{
 		"resource": Row{"enum": []string{"chart", "dashboard", "dataset", "report"}}, "action": Row{"enum": []string{"create", "replace", "patch", "delete", "addPanel", "restore"}}, "id": str, "dashboard": str, "data": Row{"type": "object"}}}
-	models["batch"] = Row{"type": "object", "properties": Row{"revision": str, "operations": array(ref("operation")), "dryRun": Row{"type": "boolean"}, "preview": ref("request")}}
+	models["batch"] = Row{"type": "object", "properties": Row{"reportShares": Row{"type": "object", "additionalProperties": array(str)}, "revision": str, "operations": array(ref("operation")), "dryRun": Row{"type": "boolean"}, "preview": ref("request")}}
 	models["error"] = Row{"type": "object", "properties": Row{"error": str, "status": Row{"type": "integer"}}}
 	paths := Row{}
 	add := func(path, method, summary string, body, result Row, params ...Row) {
@@ -95,7 +95,7 @@ func openAPI() Row {
 		params := []Row{id, {"name": "view", "in": "query", "schema": Row{"enum": views}}}
 		response := ref(k)
 		if k == "report" {
-			item := Row{"type": "object", "properties": Row{"id": str, "title": str}}
+			item := Row{"type": "object", "properties": Row{"id": str, "title": str, "icon": str, "section": str}}
 			response = Row{"anyOf": []Row{ref(k), {"type": "object", "properties": Row{"id": str, "title": str, "dashboards": array(item)}}}}
 		}
 		add(path+"/{id}", "get", "Read "+k, nil, response, params...)

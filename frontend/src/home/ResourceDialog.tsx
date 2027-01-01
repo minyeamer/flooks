@@ -80,6 +80,7 @@ export default function ResourceDialog({
   const references = entry
     ? lib.entries.filter((r) => {
         const v = r.data
+        if ('dashboards' in v) return kind === 'dashboard' && v.dashboards.includes(entry.id)
         if ('panels' in v)
           return kind === 'chart'
             ? v.panels.some((p) => p.chart === entry.id)

@@ -18,10 +18,11 @@ type operation struct {
 }
 
 type batch struct {
-	Revision   string      `json:"revision"`
-	Operations []operation `json:"operations"`
-	DryRun     bool        `json:"dryRun"`
-	Preview    *Request    `json:"preview"`
+	ReportShares map[string][]string `json:"reportShares,omitempty"`
+	Revision     string              `json:"revision"`
+	Operations   []operation         `json:"operations"`
+	DryRun       bool                `json:"dryRun"`
+	Preview      *Request            `json:"preview"`
 }
 
 var notFound = errors.New("resource not found")
@@ -178,6 +179,22 @@ func (all files) change(op operation, allowDataset bool) error {
 	case "create", "replace":
 	case "patch":
 		value = merge(old.value, op.Data)
+		// Legacy callers replace only the ordered ID list. Drop presentation
+		// metadata for detached dashboards, but validate explicit items as sent.
+		if op.Resource == "report" && data["dashboards"] != nil && data["items"] == nil {
+			var r Report
+			if err := decode(value, &r); err != nil {
+				return err
+			}
+			keep := map[string]ReportItem{}
+			for _, id := range r.Dashboards {
+				if item, ok := r.Items[id]; ok {
+					keep[id] = item
+				}
+			}
+			r.Items = keep
+			value = pretty(r)
+		}
 	case "delete":
 	case "addPanel":
 		var obj object

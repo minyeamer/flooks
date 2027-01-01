@@ -4,6 +4,7 @@ import Modal from '../components/Modal'
 import { labels } from './library'
 
 const icons = {
+  report: 'M5 2h10l5 5v15H5z M14 2v6h6 M9 12h7 M9 16h5',
   dashboard: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z',
   chart: 'M4 3v17h17 M9 15v-4 M14 15V5 M19 15V8',
   dataset: 'M3 6c0-5 18-5 18 0s-18 5-18 0v12c0 5 18 5 18 0V6 M3 12c0 5 18 5 18 0',

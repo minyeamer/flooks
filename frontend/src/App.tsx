@@ -50,6 +50,7 @@ function Viewer() {
       const c = await get<Config>('dashboards/' + encodeURIComponent(id) + '?view=render')
       document.title = c.dashboard.title + ' · ' + title + 'Flooks'
       visit('dashboard/' + c.dashboard.id)
+      if (reportId) visit('report/' + reportId)
       set(c)
     }
     load().catch((e) => {

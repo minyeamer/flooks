@@ -191,7 +191,8 @@ func (d directory) change(tx *sql.Tx, actor string, x decision) error {
 }
 
 // 파일 저장 실패 시 소유자 변경도 롤백한다.
-func (s *Server) persist(r *http.Request, ops []operation, next *Config, save func() error) error {
+func (s *Server) persist(r *http.Request, b batch, old, next *Config, save func() error) error {
+	ops := b.Operations
 	if s.accounts == nil {
 		return save()
 	}
@@ -205,6 +206,17 @@ func (s *Server) persist(r *http.Request, ops []operation, next *Config, save fu
 		return e
 	}
 	actor := current(r).Email
+	if len(b.ReportShares) > 0 {
+		d.sync(old)
+		if err := d.addedShares(old, next, actor, b); err != nil {
+			return err
+		}
+		for who := range b.ReportShares {
+			if err := d.record(tx, actor, target(ops[0]), "shareDashboards", who, auditState{}, auditState{Role: viewer}); err != nil {
+				return err
+			}
+		}
+	}
 	by, err := url.PathUnescape(r.Header.Get("X-Flooks-Owner"))
 	if err != nil {
 		return denied

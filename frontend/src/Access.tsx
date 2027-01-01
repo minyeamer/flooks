@@ -12,9 +12,78 @@ type Rule = {
   limits?: Record<string, number>
   requests?: Record<string, number>
   members?: Record<string, number>
+  reportViews?: Record<string, string[]>
   requested?: number
 }
 export type AccessList = Record<string, Rule>
+export function canShareBoard(list: AccessList, id: string) {
+  const rule = list['dashboard/' + id]
+  return !!rule && rule.direct >= (rule.limits?.grant ?? 5)
+}
+
+function ReportGrant({ id, list }: { id: string; list: AccessList }) {
+  const [items, set] = useState<{ id: string; title: string }[]>()
+  const [error, fail] = useState(false)
+  useEffect(() => {
+    api<{ dashboards: { id: string; title: string }[] }>('reports/' + id + '?view=navigation')
+      .then((index) => set(index.dashboards))
+      .catch(() => fail(true))
+  }, [id])
+  const [selected, select] = useState<string[]>([])
+  const allowed =
+    items?.filter((item) => canShareBoard(list, item.id)).map((item) => item.id) || []
+  return (
+    <div className="reportGrant">
+      <strong>원본 대시보드 조회 권한도 부여</strong>
+      <p>
+        기본값은 리포트만 공유합니다. 기존 수신자에게 대시보드를 추가 공유하면 리포트 역할은
+        유지됩니다. 리포트 공유 해제 시 이 경로의 권한만 회수됩니다.
+      </p>
+      {error ? (
+        <p role="alert">목록을 불러오지 못했습니다.</p>
+      ) : !items ? (
+        '불러오는 중…'
+      ) : (
+        <>
+          <button
+            type="button"
+            disabled={!allowed.length}
+            onClick={() => select(selected.length === allowed.length ? [] : allowed)}
+          >
+            {allowed.length && selected.length === allowed.length
+              ? '선택 해제'
+              : '공유 가능한 항목 전체 선택'}
+          </button>{' '}
+          · {selected.length}개 선택
+          {items.map((item) => (
+            <label key={item.id}>
+              <input
+                type="checkbox"
+                name="dashboards"
+                value={item.id}
+                disabled={!allowed.includes(item.id)}
+                checked={selected.includes(item.id)}
+                onChange={(e) =>
+                  select(
+                    e.target.checked
+                      ? [...selected, item.id]
+                      : selected.filter((k) => k !== item.id),
+                  )
+                }
+              />
+              {item.title || item.id}{' '}
+              <small>
+                {item.id}
+                {!allowed.includes(item.id) && ' · 공유 권한 없음'}
+              </small>
+            </label>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+
 const names: Record<string, string> = {
   report: '리포트',
   dashboard: '대시보드',
@@ -266,34 +335,75 @@ export default function Access() {
                 <>
                   <h3>권한 부여</h3>
                   <form
-                    className="accountRow"
+                    key={JSON.stringify(rule.members) + JSON.stringify(rule.reportViews)}
                     onSubmit={(e) => {
                       e.preventDefault()
                       const { field, level } = submit(e.currentTarget)
-                      run('grant', field('who'), level)
+                      const who = field('who')
+                      const dashboards = new FormData(e.currentTarget)
+                        .getAll('dashboards')
+                        .map(String)
+                      if (key.startsWith('report/')) {
+                        const existing =
+                          rule.members?.[who.startsWith('group/') ? who : who.toLowerCase()]
+                        if (existing && dashboards.length) {
+                          if (
+                            confirm(
+                              who +
+                                ' · 기존 역할 유지 (' +
+                                roles[existing] +
+                                ')\n조회 추가 · ' +
+                                dashboards.join(', ') +
+                                '\n선택한 대시보드를 추가 공유할까요?',
+                            )
+                          )
+                            run('shareDashboards', who, 0, { dashboards })
+                          return
+                        }
+                        const affected = dashboards.length
+                          ? '조회 추가 · ' + dashboards.join(', ')
+                          : '원본 접근 권한 유지'
+                        if (
+                          !confirm(
+                            who +
+                              ' · ' +
+                              roles[level] +
+                              '\n' +
+                              affected +
+                              '\n공유 설정을 적용할까요?',
+                          )
+                        )
+                          return
+                      }
+                      run('grant', who, level, dashboards.length ? { dashboards } : {})
                     }}
                   >
-                    <input
-                      required
-                      list="groupNames"
-                      name="who"
-                      placeholder={group ? '가입 이메일' : '가입 이메일 또는 그룹 선택'}
-                      aria-label="대상 사용자 또는 그룹"
-                    />
-                    <datalist id="groupNames">
-                      {!group &&
-                        Object.keys(list)
-                          .filter((k) => k.startsWith('group/'))
-                          .map((k) => (
-                            <option key={k} value={k}>
-                              {title(k)}
-                            </option>
-                          ))}
-                    </datalist>
-                    <select name="level" aria-label="부여 역할">
-                      {levels(Math.min(3, me))}
-                    </select>
-                    <button className="action">부여</button>
+                    {key.startsWith('report/') && me >= 3 && (
+                      <ReportGrant id={key.slice(7)} list={list} />
+                    )}
+                    <div className="accountRow">
+                      <input
+                        required
+                        list="groupNames"
+                        name="who"
+                        placeholder={group ? '가입 이메일' : '가입 이메일 또는 그룹 선택'}
+                        aria-label="대상 사용자 또는 그룹"
+                      />
+                      <datalist id="groupNames">
+                        {!group &&
+                          Object.keys(list)
+                            .filter((k) => k.startsWith('group/'))
+                            .map((k) => (
+                              <option key={k} value={k}>
+                                {title(k)}
+                              </option>
+                            ))}
+                      </datalist>
+                      <select name="level" aria-label="부여 역할">
+                        {levels(Math.min(3, me))}
+                      </select>
+                      <button className="action">부여</button>
+                    </div>
                   </form>
                 </>
               )}
@@ -302,11 +412,21 @@ export default function Access() {
                   <div className="accountRow entry" key={who}>
                     <span>
                       {who} · {roles[n]}
+                      {rule.reportViews?.[who]?.length && (
+                        <small> · 조회 공유 {rule.reportViews[who].join(', ')}</small>
+                      )}
                     </span>
                     {who !== user.email && n <= me && can('remove') && (
                       <button
                         onClick={() =>
-                          confirm(who + ' 권한을 회수할까요?') && run('remove', who)
+                          confirm(
+                            who +
+                              ' 권한을 회수할까요?' +
+                              (rule.reportViews?.[who]
+                                ? '\n이 리포트를 통한 조회 권한 회수 · ' +
+                                  rule.reportViews[who].join(', ')
+                                : ''),
+                          ) && run('remove', who)
                         }
                       >
                         회수

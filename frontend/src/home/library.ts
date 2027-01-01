@@ -2,7 +2,12 @@ import { graphs } from '../utils/graph.ts'
 import { api } from '../api.ts'
 import type { Config, Dataset, Definition } from '../types'
 
-export const labels = { dashboard: '대시보드', chart: '차트', dataset: '데이터셋' }
+export const labels = {
+  report: '리포트',
+  dashboard: '대시보드',
+  chart: '차트',
+  dataset: '데이터셋',
+}
 export type Kind = keyof typeof labels
 export const types: Record<string, string> = {
   scorecard: '스코어카드',
@@ -12,7 +17,21 @@ export const types: Record<string, string> = {
   pivot: '피벗 표',
 }
 export type Board = Config['dashboard']
-export type Resource = Board | Definition | (Dataset & { id: string })
+export const reportIcons = {
+  dashboard: '대시보드',
+  chart: '차트',
+  dataset: '데이터',
+  favorites: '별',
+  report: '문서',
+}
+export type ReportItem = { label?: string; section?: string; icon?: keyof typeof reportIcons }
+export type Report = {
+  id: string
+  title: string
+  dashboards: string[]
+  items?: Record<string, ReportItem>
+}
+export type Resource = Report | Board | Definition | (Dataset & { id: string })
 export type Entry = {
   kind: Kind
   id: string
@@ -48,8 +67,8 @@ export function visit(key: string) {
   storeList('recent', [key, ...readList('recent').filter((v) => v !== key)].slice(0, 20))
 }
 export function link(kind: Kind, id: string) {
-  return kind === 'dashboard'
-    ? '?dashboard=' + encodeURIComponent(id)
+  return kind === 'dashboard' || kind === 'report'
+    ? '?' + kind + '=' + encodeURIComponent(id)
     : '?home=' + kind + '&id=' + encodeURIComponent(id)
 }
 export function matches(entry: Entry, query: string) {
@@ -80,17 +99,17 @@ export function imported(kind: Kind, input: unknown) {
 
 export async function loadLibrary(token: string): Promise<Library> {
   const responses = await Promise.all(
-    ['dashboards', 'charts', 'datasets'].map((path) =>
+    ['dashboards', 'charts', 'datasets', 'reports'].map((path) =>
       fetch('/api/v1/' + path, { headers: token ? { Authorization: 'Bearer ' + token } : {} }),
     ),
   )
-  const [boards, charts, datasets] = (await Promise.all(
+  const [boards, charts, datasets, reports] = (await Promise.all(
     responses.map(async (r) => {
       const value = await r.json()
       if (!r.ok) throw Error(value.error)
       return value
     }),
-  )) as [Record<string, Board>, Config['charts'], Config['datasets']]
+  )) as [Record<string, Board>, Config['charts'], Config['datasets'], Record<string, Report>]
   const headers = responses[0].headers
   const tag = headers.get('ETag')
   if (!tag || responses.some((r) => r.headers.get('ETag') !== tag))
@@ -108,6 +127,8 @@ export async function loadLibrary(token: string): Promise<Library> {
       info,
     })
   }
+  for (const r of Object.values(reports))
+    append('report', r, r.title, `대시보드 ${r.dashboards.length}개`)
   for (const d of Object.values(boards))
     append(
       'dashboard',

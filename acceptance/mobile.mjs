@@ -95,6 +95,8 @@ async function run(engine, name, profile, theme) {
     let thread, scheduled, graph
     let brokenDraft = false, denyCheck = false
     const reportRequests = []
+    let reportEditing = false
+    let reportGrant
     const drills = []
     const posts = []
     const previews = []
@@ -110,7 +112,17 @@ async function run(engine, name, profile, theme) {
         url = new URL(request.url()),
         path = url.pathname.split('/api/v1/')[1]
       const send = (json) => route.fulfill({ json })
-      if (path === 'reports/sales') return route.fulfill(await fixture(path + url.search))
+      if (reportEditing && path === 'access') {
+        if (request.method() === 'POST') reportGrant = request.postDataJSON()
+        const owner = { direct: 4, level: 4, limits: { grant: 3, remove: 3 } }
+        return send({
+          'report/sales': { ...owner, members: { 'group/sales': 1 } },
+          'group/sales': owner, 'dashboard/sales_summary': owner,
+          'dashboard/sales_comparison': owner, 'dashboard/inventory': owner,
+        })
+      }
+      if (reportEditing && path === 'batch') return route.fulfill(await fixture(path, request.postDataJSON()))
+      if (path === 'reports' || path.startsWith('reports/')) return route.fulfill(await fixture(path + url.search))
       if (url.searchParams.get('view') === 'render') reportRequests.push(path)
       if (path === 'auth/session')
         return send({
@@ -288,6 +300,10 @@ async function run(engine, name, profile, theme) {
             layout.sections = layout.sections.filter((s) => s.title !== '광고비')
           }
         }
+        if (reportEditing) {
+          response.headers['X-Flooks-Editor'] = 'enabled'
+          response.headers['X-Flooks-Sharing'] = 'enabled'
+        }
         if (catalogEditor) {
           response.headers['X-Flooks-Editor'] = 'enabled'
           response.headers['X-Flooks-Dataset-Write'] = 'enabled'
@@ -446,6 +462,60 @@ async function run(engine, name, profile, theme) {
     await p.goBack()
     await ready('main article')
     assert.match(await p.locator(active).getAttribute('href'), /sales_summary/)
+    if (name === 'chrome' || name === 'android') {
+      reportEditing = true
+      await p.goto(origin + '/?home=report')
+      await click('[aria-label="자사 매출 관리"]')
+      const editor = p.locator('.reportEditor')
+      await editor.locator('fieldset:not([disabled])').waitFor()
+      await editor.getByLabel('대시보드 검색').fill('inventory')
+      await click('.reResults button')
+      const recipient = editor.getByRole('checkbox')
+      assert.equal(await recipient.isChecked(), false)
+      await recipient.check()
+      await capture('report-editor', false)
+      assert.ok(await editor.evaluate(el => el.scrollWidth <= el.clientWidth))
+      await click('.reActions button:has-text("취소")')
+      assert.deepEqual((await fixture('reports/sales')).json.dashboards, ['sales_summary', 'sales_comparison'])
+      if (!profile.hasTouch) {
+        const id = 'test_' + theme
+        await click('.desktopActions .primary')
+        await editor.getByLabel('리포트 이름').fill('주간 실적')
+        await editor.getByLabel('리포트 ID').fill(id)
+        await click('.reResults button:has-text("sales_summary")')
+        await editor.getByLabel('표시 이름').fill('요약 보기')
+        await editor.getByLabel('섹션').fill('실적')
+        await click('.reResults button:has-text("sales_comparison")')
+        await editor.locator('.reLabel').last().press('Alt+ArrowUp')
+        assert.match(await editor.locator('.reLabel').first().innerText(), /sales_comparison/)
+        await editor.locator('.reLabel').first().dragTo(editor.locator('.reLabel').last())
+        await Promise.all([p.waitForNavigation(), click('.reActions .primary')])
+        const saved = (await fixture('reports/' + id + '?view=navigation')).json
+        assert.deepEqual(saved.dashboards.map(x => x.id), ['sales_summary','sales_comparison'])
+        assert.equal(saved.dashboards[0].title, '요약 보기')
+        assert.equal(saved.dashboards[0].section, '실적')
+        await fixture('batch', { operations: [{resource:'report',action:'delete',id}] })
+        await click('[aria-label="자사 매출 공유"]')
+        await ready('.reportGrant label')
+        assert.equal(await p.locator('.reportGrant input:checked').count(), 0)
+        await click('.reportGrant label')
+        await p.getByLabel('대상 사용자 또는 그룹').fill('someone@example.test')
+        p.once('dialog', d => d.accept())
+        await click('button.action:has-text("부여")')
+        await ready('[role=status]:has-text("저장했습니다")')
+        assert.deepEqual(reportGrant.dashboards, ['sales_summary'])
+        assert.equal(reportGrant.action, 'grant')
+        await p.getByLabel('대상 사용자 또는 그룹').fill('group/sales')
+        p.once('dialog', d => d.accept())
+        await Promise.all([
+          p.waitForResponse(r => r.url().endsWith('/api/v1/access') && r.request().method() === 'POST'),
+          click('button.action:has-text("부여")'),
+        ])
+        assert.equal(reportGrant.action, 'shareDashboards')
+        assert.equal(reportGrant.subject, 'group/sales')
+      }
+      reportEditing = false
+    }
     await p.setViewportSize(initialSize)
     await p.goto(origin)
     await ready('.cards .resource')
@@ -465,7 +535,7 @@ async function run(engine, name, profile, theme) {
     await click('.bell')
     await ready('.inbox[open]')
     await p.keyboard.press('Escape')
-    for (const tab of ['chart', 'dataset', 'account', 'dashboard']) {
+    for (const tab of ['report', 'chart', 'dataset', 'account', 'dashboard']) {
       if (tab === 'dashboard') await click('.accountBody a[href="/"]')
       else {
         await click('.navToggle')

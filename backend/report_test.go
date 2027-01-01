@@ -58,6 +58,22 @@ func TestReportResources(t *testing.T) {
 	if !strings.Contains(call("GET", "reports/sales", "", 200), `["b","other"]`) {
 		t.Fatal("reordering failed")
 	}
+	call("PATCH", "reports/sales", `{"items":{"missing":{"label":"secret"}}}`, 400)
+	call("PATCH", "reports/sales", `{"items":{"b":{"icon":"unknown"}}}`, 400)
+	call("PATCH", "reports/sales", `{"items":{"b":{"icon":"chart","section":"요약","label":"별칭"}}}`, 200)
+	nav = call("GET", "reports/sales?view=navigation", "", 200)
+	if !strings.Contains(nav, "별칭") || !strings.Contains(nav, "요약") || !strings.Contains(nav, "chart") {
+		t.Fatal(nav)
+	}
+	for _, path := range []string{"dashboards/b", "reports/another?view=navigation"} {
+		if strings.Contains(call("GET", path, "", 200), "별칭") {
+			t.Fatal("alias escaped report")
+		}
+	}
+	call("PATCH", "reports/sales", `{"dashboards":["other"]}`, 200)
+	if strings.Contains(call("GET", "reports/sales", "", 200), "별칭") {
+		t.Fatal("orphan metadata")
+	}
 	call("DELETE", "dashboards/other", "", 400)
 	call("DELETE", "reports/sales", "", 200)
 	call("GET", "reports/another", "", 200)
@@ -73,7 +89,7 @@ func TestReportViewSources(t *testing.T) {
 	d[everyone].Members["alice"] = viewer
 	d["group/team"].Members["alice"] = viewer
 	for _, id := range []string{"sales", "weekly"} {
-		if err := c.addReport(Report{id, id, []string{"first", "second"}}); err != nil {
+		if err := c.addReport(Report{Id: id, Title: id, Dashboards: []string{"first", "second"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,9 +99,12 @@ func TestReportViewSources(t *testing.T) {
 	if err := d.apply("admin", a); err != nil {
 		t.Fatal(err)
 	}
+	r := c.Reports["sales"]
+	r.Items = map[string]ReportItem{"first": {Label: "secret"}}
+	c.Reports["sales"] = r
 	g := d.permissions(c, "alice")
 	v := g.visible(c)
-	if len(v.Reports) != 1 || len(v.Reports["sales"].Dashboards) != 0 || len(c.Reports["sales"].Dashboards) != 2 {
+	if len(v.Reports["sales"].Items) != 0 || len(v.Reports) != 1 || len(v.Reports["sales"].Dashboards) != 0 || len(c.Reports["sales"].Dashboards) != 2 {
 		t.Fatal("unshared dashboard exposed or removed")
 	}
 	d["dashboard/second"].Owner = "other"
@@ -181,7 +200,17 @@ func TestReportAccessDB(t *testing.T) {
 	call(admin, "PATCH", "reports/sales", `{"dashboards":[]}`, 200)
 	call(admin, "PATCH", "reports/sales", `{"dashboards":["b"]}`, 200)
 	call(user, "GET", "dashboards/b", "", 404)
-	call(admin, "POST", "access", share, 200)
+	call(admin, "PATCH", "reports/sales", `{"dashboards":[]}`, 200)
+	const update = `{"operations":[{"resource":"report","id":"sales","action":"replace","data":{"id":"sales","title":"sales","dashboards":["b"],"items":{"b":{"label":"hidden"}}}}],"reportShares":{"user@example.com":["b"]}}`
+	call(admin, "POST", "batch", strings.Replace(update, "user@example.com", "other@example.com", 1), 403)
+	call(admin, "POST", "validate", update, 200)
+	if strings.Contains(call(admin, "GET", "reports/sales", "", 200), "hidden") {
+		t.Fatal("unexpected save")
+	}
+	call(user, "GET", "dashboards/b", "", 404)
+	call(admin, "POST", "batch", update, 200)
+	call(user, "GET", "dashboards/b", "", 200)
+	call(admin, "POST", "batch", update, 403)
 	call(admin, "POST", "access", strings.Replace(grant, "grant", "remove", 1), 200)
 	call(user, "GET", "dashboards/b", "", 404)
 	call(admin, "POST", "access", strings.Replace(grant, `}`, `,"dashboards":["b"]}`, 1), 200)

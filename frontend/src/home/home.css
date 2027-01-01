@@ -51,7 +51,7 @@
   background: #ecf0ff;
   color: #374fc1;
 }
-.rail a:nth-child(5) {
+.rail a[href="?home=favorites"] {
   margin-top: 28px;
 }
 .rail .apiLink {

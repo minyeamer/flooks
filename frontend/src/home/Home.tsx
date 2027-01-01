@@ -14,6 +14,7 @@ import {
   type Kind,
   type Library,
 } from './library'
+import ReportEditor from './ReportEditor'
 import ResourceDialog, { type Action } from './ResourceDialog'
 import './home.css'
 
@@ -112,7 +113,9 @@ export default function Home({ account = false }: { account?: boolean }) {
     ) : (
       <>
         {lib.admin && !account && <button onClick={() => location.reload()}>권한 해제</button>}
-        <button onClick={() => open({ kind, action: 'import' })}>JSON 가져오기</button>
+        {kind !== 'report' && (
+          <button onClick={() => open({ kind, action: 'import' })}>JSON 가져오기</button>
+        )}
         <button className="primary" onClick={() => open({ kind, action: 'create' })}>
           ＋ 새 {labels[kind]}
         </button>
@@ -247,7 +250,10 @@ export default function Home({ account = false }: { account?: boolean }) {
               })}
             </div>
 
-            {dialog && (
+            {dialog?.kind === 'report' && (
+              <ReportEditor lib={lib} entry={dialog.entry} close={close} />
+            )}
+            {dialog && dialog.kind !== 'report' && (
               <ResourceDialog
                 {...dialog}
                 lib={lib}

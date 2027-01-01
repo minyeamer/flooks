@@ -1,0 +1,223 @@
+dialog.reportEditor {
+  width: min(960px, 96vw);
+  max-height: 92dvh;
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  color: var(--ink, #243257);
+  background: var(--surface, white);
+  box-shadow: 0 22px 90px #0d1d4536;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+.reportEditor::backdrop {
+  background: #0c173c66;
+}
+.reportEditor fieldset {
+  padding: 0 22px 18px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.reportEditor h2,
+.reportEditor h3 {
+  margin: 0;
+}
+.reportEditor h2 {
+  font-size: 21px;
+}
+.reportEditor h3 {
+  font-size: 16px;
+  margin-bottom: 10px;
+}
+.reHead,
+.reActions,
+.reLine,
+.reResults button,
+.reLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reHead,
+.reActions {
+  padding: 14px 22px;
+  background: var(--surface, white);
+  position: sticky;
+  z-index: 2;
+}
+.reHead {
+  top: 0;
+  justify-content: space-between;
+}
+.reActions {
+  bottom: 0;
+  justify-content: flex-end;
+  border-top: 1px solid var(--border, #dfe5f0);
+}
+.reActions .reDelete {
+  margin-right: auto;
+  color: var(--increase, #b62337);
+}
+.reportEditor button {
+  min-height: 40px;
+  min-width: 36px;
+}
+.reIdentity,
+.reGrid,
+.reFields {
+  display: grid;
+  gap: 14px;
+}
+.reIdentity {
+  grid-template-columns: 2fr 1fr;
+  padding-bottom: 20px;
+}
+.reGrid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  border-top: 1px solid var(--border, #dfe5f0);
+  padding-top: 20px;
+}
+.reGrid > div:only-child {
+  grid-column: 1/-1;
+}
+.reportEditor label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.reportEditor :is(input:not([type='checkbox']), select) {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--border, #d7ddeb);
+  background: var(--surface, #fff);
+  font: inherit;
+  color: inherit;
+  padding: 10px;
+  min-height: 40px;
+  min-width: 0;
+}
+.reportEditor small {
+  display: block;
+  color: var(--muted, #65728e);
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+}
+.reResults {
+  margin-top: 8px;
+  max-height: 40dvh;
+  overflow: auto;
+}
+.reResults button,
+button.reLabel {
+  width: 100%;
+  text-align: left;
+  font-weight: 650;
+}
+.reResults button span,
+.reLabel span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.reportEditor svg {
+  flex: none;
+  color: var(--accent, #475dc3);
+}
+.reItem {
+  margin-top: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border, #dce3ef);
+  background: var(--raised, #f5f7fc);
+  padding: 5px;
+}
+.reLine {
+  gap: 2px;
+}
+.reLabel[draggable='true'] {
+  cursor: grab;
+}
+.reFields {
+  padding: 10px;
+  grid-template-columns: 1.3fr 1fr 1fr;
+  gap: 8px;
+}
+.reRecipients {
+  grid-column: 1/-1;
+}
+.reRecipients label,
+.reportGrant label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.reportEditor [role='alert'] {
+  color: var(--increase, #a72d43);
+  padding: 0 20px;
+}
+.reNotice {
+  padding: 6px 10px;
+}
+.reportGrant {
+  padding: 12px;
+  margin: 10px 0;
+  border: 1px solid var(--border, #d7ddeb);
+  border-radius: 10px;
+}
+.reportGrant input[type='checkbox'],
+.reRecipients input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  flex: none;
+  padding: 0;
+  accent-color: #475dc3;
+}
+.reportGrant small {
+  color: var(--muted, #65728e);
+}
+@media (max-width: 720px) {
+  .reportEditor fieldset {
+    padding: 0 12px 14px;
+  }
+  .reHead,
+  .reActions {
+    padding: 10px 12px;
+  }
+  .reGrid,
+  .reIdentity {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reFields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .reFields > label:first-child {
+    grid-column: 1/-1;
+  }
+  .reResults {
+    max-height: 22dvh;
+  }
+  .reportEditor button,
+  .reportGrant label,
+  .reRecipients label {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+.reItem[data-drop] {
+  outline: 2px solid var(--accent, #455ac6);
+}
+@media (max-width: 520px) {
+  .reLine {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .reLine .reLabel {
+    grid-column: 1 / -1;
+  }
+}

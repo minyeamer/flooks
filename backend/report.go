@@ -6,11 +6,18 @@ import (
 	"strings"
 )
 
+type ReportItem struct {
+	Label   string `json:"label,omitempty"`
+	Section string `json:"section,omitempty"`
+	Icon    string `json:"icon,omitempty"`
+}
+
 // A report owns the navigation order, never the dashboards themselves.
 type Report struct {
-	Id         string   `json:"id"`
-	Title      string   `json:"title"`
-	Dashboards []string `json:"dashboards"`
+	Id         string                `json:"id"`
+	Title      string                `json:"title"`
+	Dashboards []string              `json:"dashboards"`
+	Items      map[string]ReportItem `json:"items,omitempty"`
 }
 
 func (c *Config) addReport(r Report) error {
@@ -24,6 +31,11 @@ func (c *Config) addReport(r Report) error {
 		}
 		seen[id] = true
 	}
+	for id, item := range r.Items {
+		if !seen[id] || !slices.Contains([]string{"", "dashboard", "chart", "dataset", "favorites", "report"}, item.Icon) {
+			return errors.New("invalid report item")
+		}
+	}
 	c.Reports[r.Id] = r
 	return nil
 }
@@ -33,6 +45,13 @@ func (r Report) visible(g grants) Report {
 		return r
 	}
 	r.Dashboards = slices.DeleteFunc(slices.Clone(r.Dashboards), func(id string) bool { return g[id] == "" })
+	items := map[string]ReportItem{}
+	for _, id := range r.Dashboards {
+		if item, ok := r.Items[id]; ok {
+			items[id] = item
+		}
+	}
+	r.Items = items
 	return r
 }
 
@@ -109,4 +128,26 @@ func (d directory) pruneReports(c *Config, ops []operation) {
 			}
 		}
 	}
+}
+
+// Shares can only accompany a single report update and only target new links.
+func (d directory) addedShares(old, next *Config, actor string, b batch) error {
+	if len(b.Operations) != 1 {
+		return denied
+	}
+	op := b.Operations[0]
+	if op.Resource != "report" || (op.Action != "replace" && op.Action != "patch") {
+		return denied
+	}
+	for who, ids := range b.ReportShares {
+		for _, id := range ids {
+			if slices.Contains(old.Reports[op.ID].Dashboards, id) {
+				return denied
+			}
+		}
+		if err := d.shareReport(next, actor, decision{Key: target(op), Subject: who, Dashboards: ids}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

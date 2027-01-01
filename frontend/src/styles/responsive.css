@@ -47,7 +47,7 @@ dialog.navigationSheet {
 .navigationSheet .rail .wordmark {
   margin-bottom: 4px;
 }
-.navigationSheet .rail a:nth-child(5) {
+.navigationSheet .rail a[href="?home=favorites"] {
   margin-top: 10px;
 }
 dialog.actionSheet {

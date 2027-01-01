@@ -203,7 +203,18 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 				report := cfg.Reports[id]
 				items := make([]Row, 0, len(report.Dashboards))
 				for _, bid := range report.Dashboards {
-					items = append(items, Row{"id": bid, "title": cfg.Dashboards[bid].Title})
+					item := report.Items[bid]
+					row := Row{"id": bid, "title": cfg.Dashboards[bid].Title}
+					if item.Label != "" {
+						row["title"] = item.Label
+					}
+					if item.Section != "" {
+						row["section"] = item.Section
+					}
+					if item.Icon != "" {
+						row["icon"] = item.Icon
+					}
+					items = append(items, row)
 				}
 				send(200, Row{"id": id, "title": report.Title, "dashboards": items})
 				return
@@ -411,6 +422,24 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 		fail(403, "resource outside dashboard scope")
 		return
 	}
+	if len(b.ReportShares) > 0 {
+		if s.accounts == nil || user.Email == "" || user.pat || b.Preview != nil {
+			fail(403, "session required")
+			return
+		}
+		if b.DryRun {
+			d, e := policy(s.accounts.db, false)
+			if e != nil {
+				fail(503, "sharing unavailable")
+				return
+			}
+			d.sync(original)
+			if d.addedShares(original, cfg, user.Email, b) != nil {
+				fail(403, "invalid report sharing")
+				return
+			}
+		}
+	}
 	if b.Preview != nil {
 		s.mu.Unlock()
 		locked = false
@@ -440,7 +469,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request, path string) {
 	changes := difference(before, all)
 	code := 200
 	if !b.DryRun {
-		if err = s.persist(r, b.Operations, cfg, func() error { return saveFiles("config", rev, changes, author(r), restored) }); err != nil {
+		if err = s.persist(r, b, original, cfg, func() error { return saveFiles("config", rev, changes, author(r), restored) }); err != nil {
 			if errors.Is(err, denied) {
 				fail(403, err.Error())
 				return

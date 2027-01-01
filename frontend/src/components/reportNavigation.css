@@ -70,3 +70,9 @@
   height: 44px;
   flex: none;
 }
+
+.reportSection {
+  padding: 16px 12px 6px;
+  color: var(--muted, #586680);
+  font-size: 13px;
+}
